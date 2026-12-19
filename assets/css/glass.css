@@ -1,0 +1,259 @@
+/* =========================================================
+   İşleyiş Portal — "Glass" görsel katmanı
+   Referans: Glassy Dashboard (buzlu cam paneller, ikon rayı,
+   metin sekmeleri, dairesel hedef göstergesi, hover'da yükselme)
+   + iç içe köşe kuralı: dış yarıçap = iç yarıçap + iç boşluk.
+   app.css'in token'larını ezer; yapı/JS'e dokunmaz.
+   ========================================================= */
+
+:root {
+  /* Köşe sistemi (concentric radii) */
+  --pad-shell: 10px;                 /* panel iç boşluğu            */
+  --r-inner: 12px;                   /* panel içindeki öğeler        */
+  --r-shell: calc(var(--r-inner) + var(--pad-shell)); /* = 22px     */
+  --radius: 20px;                    /* kartlar                      */
+  --radius-sm: 10px;                 /* buton / input                */
+  --font-display: "Lexend", "Inter", system-ui, sans-serif;
+
+  /* Açık tema — sıcak gri, hafif şeffaf beyaz cam */
+  --bg-solid: #ebe9e5;
+  --bg: #ebe9e5;
+  --surface: rgba(255, 255, 255, .58);
+  --surface-2: rgba(255, 255, 255, .40);
+  --surface-3: rgba(20, 24, 35, .055);
+  --border: rgba(15, 23, 41, .08);
+  --border-strong: rgba(15, 23, 41, .16);
+  --glass-edge: rgba(255, 255, 255, .78);
+  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, .85);
+  --glass-strong: rgba(250, 250, 248, .86);
+  --glass-blur: saturate(160%) blur(22px);
+  --primary-50: rgba(29, 58, 114, .08);
+  --shadow-sm: 0 1px 2px rgba(30, 28, 24, .05), 0 6px 20px rgba(30, 28, 24, .05);
+  --shadow-md: 0 10px 30px rgba(30, 28, 24, .10);
+  --shadow-lg: 0 24px 60px rgba(30, 28, 24, .20);
+  --chart-surface: #f4f3f0;
+  --grid: rgba(15, 23, 41, .07);
+  --backdrop:
+    radial-gradient(38vw 30vw at 8% 12%, rgba(255, 255, 255, .95), transparent 70%),
+    radial-gradient(30vw 26vw at 92% 8%, rgba(196, 180, 160, .55), transparent 70%),
+    radial-gradient(42vw 34vw at 78% 88%, rgba(42, 120, 214, .16), transparent 70%),
+    radial-gradient(36vw 30vw at 18% 92%, rgba(170, 160, 148, .45), transparent 70%),
+    linear-gradient(160deg, #f1efeb 0%, #e4e1dc 55%, #dcd8d2 100%);
+}
+:root[data-theme="dark"] {
+  --bg-solid: #141518;
+  --bg: #141518;
+  --surface: rgba(255, 255, 255, .055);
+  --surface-2: rgba(255, 255, 255, .035);
+  --surface-3: rgba(255, 255, 255, .075);
+  --border: rgba(255, 255, 255, .075);
+  --border-strong: rgba(255, 255, 255, .15);
+  --glass-edge: rgba(255, 255, 255, .12);
+  --glass-hi: inset 0 1px 0 rgba(255, 255, 255, .08);
+  --glass-strong: rgba(32, 33, 38, .86);
+  --primary-50: rgba(110, 156, 240, .14);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
+  --shadow-md: 0 12px 32px rgba(0, 0, 0, .45);
+  --shadow-lg: 0 24px 64px rgba(0, 0, 0, .6);
+  --chart-surface: #1d1e22;
+  --grid: rgba(255, 255, 255, .06);
+  --backdrop:
+    radial-gradient(34vw 28vw at 10% 10%, rgba(150, 140, 128, .22), transparent 70%),
+    radial-gradient(30vw 26vw at 90% 6%, rgba(110, 156, 240, .16), transparent 70%),
+    radial-gradient(44vw 34vw at 72% 92%, rgba(120, 110, 98, .22), transparent 70%),
+    radial-gradient(30vw 26vw at 20% 90%, rgba(90, 96, 110, .25), transparent 70%),
+    linear-gradient(160deg, #1b1c20 0%, #121316 60%, #0e0f11 100%);
+}
+
+/* ---------- Zemin ---------- */
+body { background: var(--bg-solid); }
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: var(--backdrop); pointer-events: none; }
+h1, h2, h3, h4, .brand-text b, .kpi .value, .hero h1, .gauge-val { font-family: var(--font-display); letter-spacing: -.02em; }
+.card-head h3 { font-weight: 600; }
+
+/* ---------- Ortak cam yüzey ---------- */
+.card, .sidebar, .topbar, .bottom-nav, .wizard-foot, .tabs, .hero-glass {
+  background: var(--surface);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-hi), var(--shadow-sm);
+}
+.modal, .drawer, .dropdown, .palette, .tour-card, .chart-tip {
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-hi), var(--shadow-lg);
+}
+.modal, .palette { border-radius: 24px; }
+.modal-foot { border-radius: 0 0 24px 24px; background: var(--surface-2); }
+.dropdown { border-radius: 18px; padding: 6px; }          /* 12 + 6 */
+.dd-item, .palette-item { border-radius: var(--r-inner); }
+.overlay, .scrim { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); background: rgba(10, 12, 18, .32); }
+
+/* ---------- Kabuk: yüzen paneller ---------- */
+.app { gap: 12px; padding: 12px; }
+.sidebar {
+  top: 12px; height: calc(100vh - 24px); border-radius: var(--r-shell); overflow: hidden;
+}
+.brand { border-bottom: 0; height: 64px; padding: 0 var(--pad-shell) 0 14px; }
+.brand-mark { border-radius: var(--r-inner); box-shadow: 0 6px 16px rgba(29, 58, 114, .35); }
+.side-search { padding: 4px var(--pad-shell) 6px; }
+.side-search .input { border-radius: var(--r-inner); background: var(--surface-3); border-color: transparent; }
+.nav { padding: 4px var(--pad-shell) 12px; }
+.nav-item, .nav-group-title, .nav-leaf { border-radius: var(--r-inner); transition: background .18s ease, color .18s ease, box-shadow .18s ease; }
+.nav-item.active, .nav-leaf.active {
+  background: var(--glass-strong); color: var(--text); box-shadow: var(--glass-hi), 0 2px 10px rgba(0, 0, 0, .08);
+}
+.nav-item.active svg, .nav-leaf.active svg { color: var(--primary); }
+.nav-group-items { border-left-color: var(--border-strong); }
+.side-foot { border-top: 1px solid var(--border); padding: var(--pad-shell); }
+.app.collapsed .nav-item { min-height: 44px; }
+
+.topbar {
+  top: 12px; height: 64px; border-radius: 20px; padding: 0 10px 0 14px; margin-bottom: 4px;
+}
+.search-trigger {
+  border-radius: 99px; background: var(--surface-3); border-color: transparent; height: 42px; padding: 0 6px 0 16px;
+}
+.search-trigger:hover { border-color: var(--border-strong); }
+.icon-btn { border-radius: 99px; width: 40px; height: 40px; transition: background .18s ease, color .18s ease; }
+.top-actions .icon-btn { background: var(--surface-3); }
+.top-actions .icon-btn:hover { background: var(--glass-strong); }
+.user-btn { border-radius: 99px; padding: 3px 12px 3px 3px; }
+.avatar { box-shadow: 0 0 0 2px var(--glass-edge); }
+.dot-badge { border-color: transparent; top: 3px; right: 3px; }
+.content { padding: 20px 4px 48px; }
+
+/* ---------- Kartlar ---------- */
+.card { border-radius: var(--radius); transition: transform .22s cubic-bezier(.2, .8, .2, 1), box-shadow .22s ease, border-color .22s ease; }
+.card-head { border-bottom-color: var(--border); padding: 16px 20px; }
+.card-body { padding: 20px; }
+.card-body.flush { padding: 0 0 6px; }
+.grid { gap: 14px; }
+
+.kpi { padding: 18px 20px; gap: 8px; }
+.kpi .kpi-icon { width: 38px; height: 38px; border-radius: var(--r-inner); }
+.kpi .value { font-size: 30px; font-weight: 600; }
+a.kpi { cursor: pointer; }
+a.kpi:hover { transform: translateY(-4px); border-color: var(--glass-edge); box-shadow: var(--glass-hi), var(--shadow-md); }
+
+/* ---------- Kontroller ---------- */
+.btn { border-radius: 99px; transition: background .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
+.btn:not(.btn-primary):not(.btn-danger):not(.btn-success):not(.btn-ghost) { background: var(--surface); border-color: var(--border-strong); }
+.btn:not(.btn-primary):not(.btn-danger):not(.btn-success):not(.btn-ghost):hover { background: var(--glass-strong); }
+.btn-primary { box-shadow: 0 6px 16px rgba(29, 58, 114, .25); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.input, .select, .textarea { border-radius: var(--radius-sm); background: var(--surface); }
+.textarea { border-radius: 14px; }
+.chip { background: var(--surface); }
+.seg { border-radius: 99px; padding: 4px; }
+.seg span { border-radius: 99px; }
+.seg input:checked + span { background: var(--glass-strong); }
+.btn-group { border-radius: 99px; background: var(--surface); }
+.btn-group button { background: transparent; }
+
+/* Sekmeler → cam hap (pill) çubuğu */
+.tabs {
+  top: calc(var(--topbar-h) + 22px); border-radius: 99px; padding: 4px; gap: 2px; margin-bottom: 18px; width: max-content; max-width: 100%;
+}
+.tabs button { border: 0; border-radius: 99px; padding: 8px 16px; margin: 0; transition: background .18s ease, color .18s ease; }
+.tabs button.on { background: var(--glass-strong); color: var(--text); box-shadow: var(--glass-hi), 0 2px 8px rgba(0, 0, 0, .08); }
+
+/* ---------- Tablolar ---------- */
+table.dt thead th, table.dt tfoot td, table.dt thead tr.filters th {
+  background: var(--glass-strong); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+}
+table.dt tbody tr:hover td, table.mini tbody tr.click:hover td { background: var(--surface-3); }
+table.mini th { background: transparent; text-transform: none; color: var(--text-3); }
+table.mini tfoot td { background: var(--surface-2); }
+.table-wrap.cards table.dt tr { border-radius: 16px; border-color: var(--glass-edge); }
+.pager button { border-radius: 99px; }
+
+/* ---------- Kanban / diğer ---------- */
+.lane { border-radius: var(--radius); padding: 8px; }
+.kcard { border-radius: var(--r-inner); border-color: var(--glass-edge); background: var(--glass-strong); transition: transform .18s ease, box-shadow .18s ease; }
+.kcard:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }
+.map { border-radius: var(--radius); border-color: var(--glass-edge); }
+.quick a { border-radius: 16px; background: var(--surface-2); border-color: var(--border); }
+.quick a:hover { background: var(--glass-strong); border-color: var(--glass-edge); transform: translateY(-2px); }
+.quick a .qi, .list-plain .li-ic, .notif .n-ic, .palette-item .pi-ic { border-radius: 10px; }
+.notif .n-ic { border-radius: 50%; }
+.file-row, .acc-item { border-radius: 14px; }
+.editbar { background: transparent; }
+.wizard-foot { border-radius: 22px; }
+.timeline .t-dot, .stepper .st .n { background: var(--bg-solid); }
+
+/* Halka skoru: iç disk yerine maske (cam arka plan görünür kalsın) */
+.score-ring { position: relative; background: none; }
+.score-ring::before {
+  content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(var(--c, var(--s1)) calc(var(--p) * 1%), var(--surface-3) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
+          mask: radial-gradient(farthest-side, transparent calc(100% - 9px), #000 calc(100% - 8px));
+}
+.score-ring > div { background: transparent; position: relative; }
+
+/* ---------- Ana sayfa: cam hero + modül sekmeleri ---------- */
+.hero.hero-glass {
+  color: var(--text); padding: 18px 22px 22px; border-radius: 24px; margin-bottom: 14px;
+  background:
+    radial-gradient(600px 220px at 100% 0%, rgba(42, 120, 214, .14), transparent 70%),
+    var(--surface);
+}
+.hero.hero-glass p { color: var(--text-2); opacity: 1; }
+.hero.hero-glass h1 { font-size: 28px; font-weight: 600; margin-top: 18px; }
+.hero.hero-glass .btn { background: var(--surface); border-color: var(--border-strong); color: var(--text); }
+.hero.hero-glass .btn:hover { background: var(--glass-strong); }
+.hero.hero-glass .btn.solid { background: var(--primary); border-color: var(--primary); color: #fff; }
+:root[data-theme="dark"] .hero.hero-glass .btn.solid { color: #0d1017; }
+.hero.hero-glass svg.deco { stroke: var(--text); opacity: .07; }
+.hero-tabs { display: flex; gap: 22px; flex-wrap: wrap; font-family: var(--font-display); font-size: 14.5px; }
+.hero-tabs a { white-space: nowrap; flex: none; color: var(--text-3); text-decoration: none !important; padding: 6px 0; position: relative; transition: color .18s ease; }
+.hero-tabs a:hover { color: var(--text); }
+.hero-tabs a[aria-current="page"] { color: var(--text); font-weight: 600; }
+.hero-tabs a[aria-current="page"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 2px; background: var(--primary); }
+
+/* ---------- Dairesel hedef göstergesi ---------- */
+.gauge { display: grid; place-items: center; position: relative; padding: 4px 0 2px; }
+.gauge svg { width: min(220px, 100%); height: auto; display: block; overflow: visible; }
+.gauge .g-ticks { stroke: var(--border-strong); }
+.gauge .g-track { stroke: var(--surface-3); }
+.gauge .g-bar { stroke: var(--gc, var(--accent)); transition: stroke-dashoffset .9s cubic-bezier(.2, .8, .2, 1); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--gc, var(--accent)) 45%, transparent)); }
+.gauge .g-knob { fill: var(--gc, var(--accent)); stroke: var(--glass-strong); stroke-width: 3; }
+.gauge-center { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; }
+.gauge-val { font-size: 40px; font-weight: 600; line-height: 1; }
+.gauge-val sup { font-size: 16px; font-weight: 500; margin-left: 2px; vertical-align: top; position: relative; top: 4px; }
+.gauge-lbl { font-size: 12.5px; color: var(--text-3); margin-top: 6px; }
+.gauge-foot { display: flex; justify-content: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.gauge-foot .tag { background: var(--surface-3); padding: 3px 10px; border-radius: 99px; }
+
+/* ---------- Giriş ekranı ---------- */
+.login-form { background: transparent; }
+.login-box { background: var(--surface); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border: 1px solid var(--glass-edge); box-shadow: var(--glass-hi), var(--shadow-md); border-radius: 28px; padding: 28px 28px 22px; }
+.login-box .input { border-radius: 14px; }
+.login-box .btn-primary { border-radius: 99px; }
+
+/* ---------- Duyarlı ---------- */
+@media (max-width: 900px) {
+  .app, .app.collapsed { padding: 8px; gap: 0; }
+  .sidebar { top: 8px; left: 8px; bottom: 8px; height: auto; transform: translateX(calc(-100% - 16px)); }
+  .topbar { top: 8px; height: 58px; border-radius: 18px; }
+  .content { padding: 14px 2px 104px; }
+  .bottom-nav { left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); border-radius: 22px; padding: 6px 4px; }
+  .bottom-nav a { border-radius: var(--r-inner); min-height: 44px; justify-content: center; }
+  .bottom-nav a.active { background: var(--glass-strong); }
+  .tabs { top: calc(var(--topbar-h) + 14px); }
+  .toasts { bottom: 92px; }
+  .wizard-foot { bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .editbar { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 720px) {
+  .hero-tabs { gap: 16px; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .hero.hero-glass h1 { font-size: 23px; }
+  .modal { border-radius: 24px 24px 0 0; }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --surface: rgba(255, 255, 255, .9); }
+  :root[data-theme="dark"] { --surface: rgba(30, 31, 36, .94); }
+}
+@media print { body::before { display: none; } .card, .sidebar, .topbar { backdrop-filter: none; box-shadow: none; } }

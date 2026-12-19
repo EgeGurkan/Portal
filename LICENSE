@@ -1,0 +1,64 @@
+İşleyiş Portal - Lisans ve Kullanım Koşulları
+Telif Hakkı (c) 2026 Ege Gürkan. Tüm hakları saklıdır.
+
+1. MÜLKİYET
+Bu depodaki kaynak kod, tasarım, metinler ve diğer tüm içerik ("Yazılım") Ege Gürkan'ın
+fikri mülkiyetidir. Yazılımın herkese açık bir depoda bulunması, herhangi bir kullanım,
+kopyalama, değiştirme veya dağıtım hakkı verildiği anlamına gelmez.
+
+2. İZİN VERİLEN KULLANIM
+Yazılım yalnızca incelenmek ve kişisel, ticari olmayan değerlendirme amacıyla görüntülenebilir.
+Telif hakkı sahibinin önceden verilmiş yazılı izni olmadan Yazılımın tamamı veya bir bölümü
+kopyalanamaz, değiştirilemez, birleştirilemez, yayımlanamaz, dağıtılamaz, alt lisanslanamaz,
+satılamaz ya da ticari bir üründe veya hizmette kullanılamaz.
+
+3. VERİ VE GİZLİLİK
+Yazılım boş bir uygulama kabuğudur. Gerçek, kişisel, gizli veya herhangi bir kuruma ait veri
+içermez. Kullanıcının Yazılıma yüklediği veriler yalnızca kendi tarayıcısında saklanır ve bu
+verilerin hukuka uygunluğu, güvenliği ve gizliliği tamamen kullanıcının sorumluluğundadır.
+
+4. BAĞIMSIZLIK
+Yazılım bağımsız, kişisel bir çalışmadır. Herhangi bir şirket, banka, kurum veya kuruluşla
+bağlantılı değildir; onlar tarafından onaylanmamış, desteklenmemiş veya sponsor edilmemiştir.
+Yazılımda geçebilecek marka, ürün ve sistem adları yalnızca tanımlama amaçlıdır ve sahiplerine
+aittir.
+
+5. GARANTİ REDDİ
+YAZILIM "OLDUĞU GİBİ" VE "MEVCUT HALİYLE" SUNULUR. TİCARİ ELVERİŞLİLİK, BELİRLİ BİR AMACA
+UYGUNLUK, DOĞRULUK, KESİNTİSİZ VEYA HATASIZ ÇALIŞMA VE HAK İHLALİ OLMAMASI DAHİL ANCAK
+BUNLARLA SINIRLI OLMAMAK ÜZERE, AÇIK VEYA ZIMNİ HİÇBİR GARANTİ VERİLMEZ. Yazılımdaki deprem,
+hava durumu ve benzeri bilgiler üçüncü taraf kaynaklardan alınır; doğruluğu garanti edilmez
+ve can veya mal güvenliğine ilişkin kararlarda tek başına kullanılmamalıdır.
+
+6. SORUMLULUĞUN SINIRLANDIRILMASI
+Hiçbir durumda telif hakkı sahibi; Yazılımın kullanımından, kullanılamamasından veya Yazılımla
+ilgili herhangi bir işlemden doğan doğrudan, dolaylı, arızi, özel veya sonuç olarak ortaya
+çıkan zararlardan (veri kaybı, kâr kaybı, iş kesintisi dahil) sözleşmeden, haksız fiilden
+veya başka bir hukuki sebepten doğmuş olsun, bu zararların olasılığından haberdar edilmiş
+olsa bile sorumlu tutulamaz.
+
+7. TAZMİNAT
+Yazılımı kullanan kişi, Yazılımı bu koşullara aykırı veya hukuka aykırı biçimde kullanmasından
+doğabilecek her türlü talep, zarar ve masrafa karşı telif hakkı sahibini sorumlu tutmayacağını
+ve zararsız kılacağını kabul eder.
+
+8. ÜÇÜNCÜ TARAF BİLEŞENLER
+assets/vendor/xlsx.full.min.js dosyası SheetJS Community Edition olup kendi lisansına
+(Apache License 2.0) tabidir. Bu lisans o bileşen için geçerli değildir.
+
+9. UYGULANACAK HUKUK
+Bu koşullar Türkiye Cumhuriyeti hukukuna tabidir.
+
+Yazılımı indiren, görüntüleyen veya kullanan herkes bu koşulları kabul etmiş sayılır.
+İzin talepleri için depo sahibine GitHub üzerinden ulaşabilirsiniz.
+
+--------------------------------------------------------------------------------
+
+English summary (the Turkish text above prevails):
+Copyright (c) 2026 Ege Gürkan. All rights reserved. Viewing for personal, non-commercial
+evaluation only; no copying, modification, distribution or commercial use without prior
+written permission. The Software is an empty application shell containing no real,
+personal, confidential or organizational data, and is not affiliated with or endorsed by
+any company or institution. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND.
+IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING
+FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.

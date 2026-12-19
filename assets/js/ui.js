@@ -1,0 +1,710 @@
+/* =========================================================
+   UI bileşenleri: ikonlar, biçimlendirme, toast, modal, drawer,
+   açılır menü, grafikler, veri tablosu (grid), komut paleti, tur
+   ========================================================= */
+(function () {
+  'use strict';
+  const P = {
+    home: '<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M9 22V12h6v10"/>',
+    grid: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
+    building: '<rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M16 6h.01M12 6h.01M12 10h.01M12 14h.01M16 10h.01M16 14h.01M8 10h.01M8 14h.01"/>',
+    crane: '<path d="M2 20h20M6 20V4l12 4M6 8h12M18 8v5M16 13h4v3h-4zM6 4 3 8h3"/>',
+    wrench: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+    cart: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>',
+    truck: '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2M15 18H9M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
+    chart: '<path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/>',
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+    moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+    monitor: '<rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    user: '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+    logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+    star: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
+    chevDown: '<path d="m6 9 6 6 6-6"/>', chevRight: '<path d="m9 18 6-6-6-6"/>', chevLeft: '<path d="m15 18-6-6 6-6"/>', chevUp: '<path d="m18 15-6-6-6 6"/>',
+    chevsLeft: '<path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/>', chevsRight: '<path d="m6 17 5-5-5-5M13 17l5-5-5-5"/>',
+    x: '<path d="M18 6 6 18M6 6l12 12"/>', plus: '<path d="M5 12h14M12 5v14"/>', minus: '<path d="M5 12h14"/>',
+    filter: '<polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/>',
+    columns: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18M15 3v18"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+    upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
+    more: '<circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/>',
+    menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+    list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+    check: '<path d="M20 6 9 17l-5-5"/>',
+    checkCircle: '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+    xCircle: '<circle cx="12" cy="12" r="10"/><path d="m15 9-6 6M9 9l6 6"/>',
+    minusCircle: '<circle cx="12" cy="12" r="10"/><path d="M8 12h8"/>',
+    pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
+    map: '<polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><path d="M9 3v15M15 6v15"/>',
+    table: '<path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M3 15h18"/>',
+    kanban: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 7v7M12 7v4M16 7v9"/>',
+    refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"/>',
+    file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/>',
+    trash: '<path d="M3 6h18M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
+    edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
+    eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+    eyeOff: '<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61M2 2l20 20"/>',
+    clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+    alert: '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4M12 17h.01"/>',
+    info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
+    sliders: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M2 14h4M10 8h4M18 16h4"/>',
+    key: '<circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>',
+    zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+    help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01"/>',
+    book: '<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>',
+    arrowRight: '<path d="M5 12h14M12 5l7 7-7 7"/>', arrowLeft: '<path d="M19 12H5M12 19l-7-7 7-7"/>',
+    calendar: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+    printer: '<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect width="12" height="8" x="6" y="14"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+    copy: '<rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>',
+    panel: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/>',
+    layers: '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5M2 12l10 5 10-5"/>',
+    send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+    save: '<path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/>',
+    inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
+    archive: '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/>',
+    shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/>',
+    access: '<circle cx="16" cy="4" r="1"/><path d="m18 19 1-7-6 1M5 8l3-3 5.5 3-2.36 3.5M4.24 14.5a5 5 0 0 0 6.88 6M13.76 17.5a5 5 0 0 0-6.88-6"/>',
+    receipt: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8M12 17.5v-11"/>',
+    clipboard: '<rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M12 11h4M12 16h4M8 11h.01M8 16h.01"/>',
+    history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M12 7v5l4 2"/>',
+    flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1zM4 22v-7"/>',
+    umbrella: '<path d="M22 12a10.06 10.06 1 0 0-20 0Z"/><path d="M12 12v8a2 2 0 0 0 4 0M12 2v1"/>',
+    wallet: '<path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
+    store: '<path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4M2 7h20"/>',
+    headset: '<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>',
+    command: '<path d="M15 6v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3V6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3"/>',
+    undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+    compass: '<circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/>',
+    lock: '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    hash: '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
+    dot: '<circle cx="12" cy="12" r="3"/>',
+  };
+  const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.dot}</svg>`;
+
+  /* ---------- biçimlendirme ---------- */
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const fmtDate = (v) => { if (!v) return ''; const [y, m, d] = String(v).slice(0, 10).split('-'); return d ? `${d}.${m}.${y}` : v; };
+  const fmtNum = (v, dec = 2) => (v == null || v === '' ? '' : Number(v).toLocaleString('tr-TR', { minimumFractionDigits: dec, maximumFractionDigits: dec }));
+  const fmtInt = (v) => (v == null || v === '' ? '' : Number(v).toLocaleString('tr-TR'));
+  const fmtMoney = (v) => (v == null || v === '' ? '' : `${fmtNum(v, 2)} ₺`);
+  const fmtCompact = (v) => { const a = Math.abs(v); if (a >= 1e9) return `${+(v / 1e9).toFixed(1)} Mr`; if (a >= 1e6) return `${+(v / 1e6).toFixed(1)} Mn`; if (a >= 1e3) return `${+(v / 1e3).toFixed(a >= 1e5 ? 0 : 1)} B`; return String(Math.round(v)); };
+  const daysBetween = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
+  const relDate = (v) => { if (!v) return ''; const d = daysBetween(v, DB.iso(DB.TODAY)); if (d === 0) return 'Bugün'; if (d === 1) return 'Dün'; if (d > 0 && d < 30) return `${d} gün önce`; if (d < 0 && d > -30) return `${-d} gün sonra`; return fmtDate(v); };
+  const norm = (s) => String(s == null ? '' : s).toLocaleLowerCase('tr-TR').replace(/[ıi̇]/g, 'i').normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const initials = (n) => String(n || '?').split(' ').filter(Boolean).slice(0, 2).map((x) => x[0]).join('').toLocaleUpperCase('tr-TR');
+
+  function tone(v) {
+    const s = String(v || '');
+    if (/iptal|reddedildi|gecikmiş|sona erdi|askıda|geri çekildi|tahliye|gecikti|kapalı\/iptal|^yok$|acil/i.test(s)) return 'danger';
+    if (/bekl|onayda|taslak|doluyor|tadilat|değerlendirmede|aksiyon|yüksek|aday|ihtiyaç/i.test(s)) return 'warning';
+    if (/tamamlan|ödendi|onaylandı|faturalandı|onaylı|kullanımda|^aktif$|^evet$|^var$|değerlendirildi|^kapalı$/i.test(s)) return 'success';
+    if (/açık|devam|tanımlandı|teklif|atandı|servisinde|kiraya|kiralık|sipariş|^normal$/i.test(s)) return 'info';
+    return '';
+  }
+  const badge = (v, t) => (v === '' || v == null ? '' : `<span class="badge ${t || tone(v)}">${esc(v)}</span>`);
+
+  /* ---------- toast ---------- */
+  function toast(msg, opts = {}) {
+    let host = document.querySelector('.toasts');
+    if (!host) { host = document.createElement('div'); host.className = 'toasts'; host.setAttribute('role', 'status'); host.setAttribute('aria-live', 'polite'); document.body.appendChild(host); }
+    const el = document.createElement('div');
+    el.className = `toast ${opts.type || ''}`;
+    el.innerHTML = `<span class="t-ic">${icon(opts.type === 'error' ? 'xCircle' : opts.type === 'warn' ? 'alert' : 'checkCircle')}</span><span>${msg}</span>${opts.action ? `<button>${esc(opts.action)}</button>` : ''}`;
+    if (opts.action) el.querySelector('button').onclick = () => { opts.onAction && opts.onAction(); el.remove(); };
+    host.appendChild(el);
+    setTimeout(() => { el.style.transition = 'opacity .3s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, opts.ms || 3600);
+  }
+
+  /* ---------- modal & drawer ---------- */
+  const stack = [];
+  function openLayer({ title, body, foot, wide, drawer, onClose, icon: ic }) {
+    const ov = document.createElement('div'); ov.className = 'overlay';
+    const box = document.createElement('div');
+    box.className = drawer ? 'drawer' : `modal modal-in ${wide ? 'wide' : ''}`;
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
+    box.innerHTML = `<div class="modal-head">${ic ? `<span class="kpi-icon" style="width:32px;height:32px;border-radius:8px;display:grid;place-items:center;background:var(--primary-50);color:var(--primary)">${icon(ic)}</span>` : ''}<h3>${title}</h3><button class="icon-btn" data-close aria-label="Kapat">${icon('x')}</button></div><div class="modal-body"></div>${foot ? '<div class="modal-foot"></div>' : ''}`;
+    const bodyEl = box.querySelector('.modal-body');
+    if (typeof body === 'string') bodyEl.innerHTML = body; else if (body) bodyEl.appendChild(body);
+    if (foot) { const f = box.querySelector('.modal-foot'); if (typeof foot === 'string') f.innerHTML = foot; else f.appendChild(foot); }
+    document.body.append(ov, box);
+    const prev = document.activeElement;
+    const close = () => { ov.remove(); box.remove(); setTimeout(cleanCombos, 0); const i = stack.indexOf(layer); if (i >= 0) stack.splice(i, 1); onClose && onClose(); prev && prev.focus && prev.focus(); };
+    const layer = { el: box, close };
+    stack.push(layer);
+    ov.onclick = close; box.querySelectorAll('[data-close]').forEach((b) => (b.onclick = close));
+    setTimeout(() => { const f = box.querySelector('input:not([type=hidden]):not([disabled]),select,textarea,.btn-primary'); (f || box.querySelector('[data-close]')).focus(); }, 30);
+    return layer;
+  }
+  const modal = (o) => openLayer(o);
+  const drawer = (o) => openLayer({ ...o, drawer: true });
+  function confirmBox(title, text, okLabel = 'Onayla', danger = false) {
+    return new Promise((res) => {
+      const foot = document.createElement('div'); foot.style.display = 'contents';
+      foot.innerHTML = `<button class="btn" data-close>Vazgeç</button><button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-ok>${esc(okLabel)}</button>`;
+      let ok = false;
+      const l = modal({ title, body: `<p style="margin:0;color:var(--text-2)">${text}</p>`, foot, onClose: () => res(ok) });
+      foot.querySelector('[data-ok]').onclick = () => { ok = true; l.close(); };
+    });
+  }
+
+  /* ---------- açılır menü ---------- */
+  let openDD = null;
+  function dropdown(anchor, content, { align = 'right', cls = '' } = {}) {
+    closeDropdown();
+    const dd = document.createElement('div'); dd.className = `dropdown ${cls}`;
+    if (typeof content === 'string') dd.innerHTML = content; else dd.appendChild(content);
+    document.body.appendChild(dd);
+    const r = anchor.getBoundingClientRect();
+    const w = dd.offsetWidth; const h = dd.offsetHeight;
+    let left = align === 'right' ? r.right - w : r.left;
+    left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
+    let top = r.bottom + 6; if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
+    dd.style.left = left + 'px'; dd.style.top = top + 'px';
+    openDD = { dd, anchor };
+    setTimeout(() => document.addEventListener('mousedown', outside), 0);
+    return dd;
+  }
+  function outside(e) { if (openDD && !openDD.dd.contains(e.target) && !openDD.anchor.contains(e.target)) closeDropdown(); }
+  function closeDropdown() { if (openDD) { openDD.dd.remove(); openDD = null; document.removeEventListener('mousedown', outside); } }
+
+  /* ---------- grafikler (SVG) ---------- */
+  const SER = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)', 'var(--s7)', 'var(--s8)'];
+  const niceScale = (v) => { if (v <= 0) return { max: 4, n: 4 }; const x = v / 4; const e = 10 ** Math.floor(Math.log10(x)); const step = [1, 2, 5, 10].find((m) => m * e >= x) * e; const n = Math.max(2, Math.ceil(v / step)); return { max: step * n, n }; };
+  // grafiği kabın gerçek genişliğinde çizer; genişlik değişince yeniden çizer
+  function responsive(build) {
+    const host = document.createElement('div'); host.className = 'chart-host'; let W = 0;
+    const draw = (w) => { W = w; host.innerHTML = ''; host.appendChild(build(Math.max(280, Math.round(w)))); };
+    draw(640);
+    if (window.ResizeObserver) { const ro = new ResizeObserver((en) => { const w = en[0].contentRect.width; if (w && Math.abs(w - W) > 6) draw(w); if (!host.isConnected && W) ro.disconnect(); }); ro.observe(host); }
+    return host;
+  }
+  const roundTop = (x, y, w, h, r) => { r = Math.min(r, w / 2, h); return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`; };
+  const roundRight = (x, y, w, h, r) => { r = Math.min(r, h / 2, w); return `M${x},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h - r}Q${x + w},${y + h} ${x + w - r},${y + h}H${x}Z`; };
+  function wireTips(root) {
+    const tip = document.createElement('div'); tip.className = 'chart-tip hide'; root.appendChild(tip);
+    root.addEventListener('mousemove', (e) => {
+      const t = e.target.closest('[data-tip]');
+      root.querySelectorAll('.mark').forEach((m) => m.classList.toggle('dim', !!t && m.dataset.g !== t.dataset.g));
+      if (!t) { tip.classList.add('hide'); return; }
+      const rr = root.getBoundingClientRect();
+      tip.innerHTML = t.dataset.tip; tip.classList.remove('hide');
+      let x = e.clientX - rr.left; const half = tip.offsetWidth / 2;
+      x = Math.max(half, Math.min(x, rr.width - half));
+      tip.style.left = x + 'px'; tip.style.top = (e.clientY - rr.top) + 'px';
+    });
+    root.addEventListener('mouseleave', () => { tip.classList.add('hide'); root.querySelectorAll('.mark').forEach((m) => m.classList.remove('dim')); });
+  }
+  const tipHtml = (title, rows) => `<b>${esc(title)}</b>${rows.map((r) => `<div class="tv">${r.c ? `<i style="background:${r.c}"></i>` : ''}<span>${esc(r.l)}</span>&nbsp;<strong>${esc(r.v)}</strong></div>`).join('')}`;
+  const legendHtml = (series) => `<div class="legend" style="margin-bottom:10px">${series.map((s, i) => `<span><i style="background:${s.color || SER[i]}"></i>${esc(s.name)}</span>`).join('')}</div>`;
+
+  // dikey çubuk (tek ya da gruplu seri)
+  function vbarAt(W, labels, series, { h = 240, fmt = fmtInt, axisFmt = fmtCompact, onClick } = {}) {
+    const padL = 46, padB = 26, padT = 14, H = h;
+    const { max, n: nt } = niceScale(Math.max(1, ...series.flatMap((s) => s.values)));
+    const iw = W - padL - 8, ih = H - padB - padT;
+    const gw = iw / labels.length; const n = series.length;
+    const bw = Math.max(4, Math.min(34, (gw * 0.7) / n - 2));
+    let g = '';
+    for (let k = 0; k <= nt; k++) { const y = padT + ih - (ih * k) / nt; g += `<line class="${k ? 'gridline' : 'baseline'}" x1="${padL}" x2="${W - 8}" y1="${y}" y2="${y}"/><text x="${padL - 8}" y="${y + 4}" text-anchor="end">${axisFmt((max * k) / nt)}</text>`; }
+    const step = Math.ceil(labels.length / Math.max(3, Math.floor(iw / 64)));
+    labels.forEach((lb, i) => {
+      const cx = padL + gw * i + gw / 2; const total = n * bw + (n - 1) * 2; let x0 = cx - total / 2;
+      series.forEach((s, j) => {
+        const v = s.values[i] || 0; const bh = (v / max) * ih; const x = x0 + j * (bw + 2);
+        if (bh > 0) g += `<path class="mark" data-g="${i}" d="${roundTop(x, padT + ih - bh, bw, bh, 4)}" fill="${s.color || SER[j]}"/>`;
+      });
+      const tipRows = series.map((s, j) => ({ c: s.color || SER[j], l: s.name, v: fmt(s.values[i] || 0) }));
+      g += `<rect class="hit" data-g="${i}" data-i="${i}" x="${padL + gw * i}" y="${padT}" width="${gw}" height="${ih}" data-tip="${esc(tipHtml(lb, tipRows))}"/>`;
+      if (i % step === 0) g += `<text class="lbl" x="${cx}" y="${H - 8}" text-anchor="middle">${esc(lb)}</text>`;
+    });
+    const el = document.createElement('div'); el.className = 'chart';
+    el.innerHTML = (n > 1 ? legendHtml(series) : '') + `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Çubuk grafik">${g}</svg>`;
+    wireTips(el);
+    if (onClick) el.addEventListener('click', (e) => { const t = e.target.closest('[data-i]'); if (t) onClick(+t.dataset.i); });
+    return el;
+  }
+  // yatay çubuk (kategori listesi)
+  function hbarAt(W, items, { fmt = fmtInt, color = 'var(--s1)', onClick, max: mx } = {}) {
+    const rowH = 30, labelW = Math.min(190, Math.round(W * 0.36)), valW = 84; const H = items.length * rowH + 4;
+    const maxChars = Math.max(10, Math.floor(labelW / 6.6));
+    const max = mx || Math.max(1, ...items.map((d) => d.value));
+    let g = '';
+    items.forEach((d, i) => {
+      const y = i * rowH + 4; const w = Math.max(2, (d.value / max) * (W - labelW - valW));
+      const lbl = d.label.length > maxChars ? d.label.slice(0, maxChars - 1) + '…' : d.label;
+      g += `<text class="lbl" x="${labelW - 10}" y="${y + rowH / 2}" text-anchor="end" dominant-baseline="middle">${esc(lbl)}</text>`;
+      g += `<path class="mark" data-g="${i}" d="${roundRight(labelW, y + 7, w, rowH - 14, 4)}" fill="${d.color || color}"/>`;
+      g += `<text class="val" x="${labelW + w + 8}" y="${y + rowH / 2}" dominant-baseline="middle">${esc(fmt(d.value))}</text>`;
+      g += `<rect class="hit" data-g="${i}" data-i="${i}" x="0" y="${y}" width="${W}" height="${rowH}" data-tip="${esc(tipHtml(d.label, [{ l: d.metric || 'Değer', v: fmt(d.value) }]))}"/>`;
+    });
+    const el = document.createElement('div'); el.className = 'chart';
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Yatay çubuk grafik">${g}</svg>`;
+    wireTips(el);
+    if (onClick) el.addEventListener('click', (e) => { const t = e.target.closest('[data-i]'); if (t) onClick(items[+t.dataset.i]); });
+    return el;
+  }
+  // halka grafik
+  function donut(items, { fmt = fmtInt, center, onClick } = {}) {
+    const total = items.reduce((s, d) => s + d.value, 0) || 1;
+    const R = 80, r = 54, C = 100; let a0 = -Math.PI / 2; let g = '';
+    const gap = items.filter((d) => d.value > 0).length > 1 ? 0.012 : 0;
+    items.forEach((d, i) => {
+      if (!d.value) return;
+      const a1 = a0 + (d.value / total) * Math.PI * 2;
+      const s = a0 + gap, e = Math.max(s + 0.001, a1 - gap); const large = e - s > Math.PI ? 1 : 0;
+      const p = (rad, rr) => `${C + rr * Math.cos(rad)},${C + rr * Math.sin(rad)}`;
+      const col = d.color || SER[i % 8];
+      const path = items.filter((x) => x.value).length === 1
+        ? `M${C},${C - R}A${R},${R} 0 1 1 ${C - 0.01},${C - R}L${C - 0.01},${C - r}A${r},${r} 0 1 0 ${C},${C - r}Z`
+        : `M${p(s, R)}A${R},${R} 0 ${large} 1 ${p(e, R)}L${p(e, r)}A${r},${r} 0 ${large} 0 ${p(s, r)}Z`;
+      g += `<path class="mark" data-g="${i}" data-i="${i}" d="${path}" fill="${col}" data-tip="${esc(tipHtml(d.label, [{ c: col, l: 'Değer', v: fmt(d.value) }, { l: 'Oran', v: '%' + ((d.value / total) * 100).toFixed(1) }]))}" style="cursor:${onClick ? 'pointer' : 'default'}"/>`;
+      a0 = a1;
+    });
+    g += `<text x="${C}" y="${C - 4}" text-anchor="middle" style="font-size:22px;font-weight:700;fill:var(--text)">${esc(center != null ? center : fmtInt(total))}</text><text x="${C}" y="${C + 16}" text-anchor="middle">toplam</text>`;
+    const wrap = document.createElement('div'); wrap.className = 'donut-wrap';
+    const el = document.createElement('div'); el.className = 'chart';
+    el.innerHTML = `<svg viewBox="0 0 200 200" role="img" aria-label="Halka grafik">${g}</svg>`;
+    wireTips(el);
+    const lg = document.createElement('div'); lg.className = 'donut-legend';
+    lg.innerHTML = items.map((d, i) => `<div><i style="background:${d.color || SER[i % 8]}"></i><span>${esc(d.label)}</span><span class="v">${esc(fmt(d.value))}</span><span class="p">%${((d.value / total) * 100).toFixed(0)}</span></div>`).join('');
+    wrap.append(el, lg);
+    if (onClick) el.addEventListener('click', (e) => { const t = e.target.closest('[data-i]'); if (t) onClick(items[+t.dataset.i]); });
+    return wrap;
+  }
+  // çizgi grafik (artı imleç + ipucu)
+  function lineAt(W, labels, series, { h = 230, fmt = fmtInt, axisFmt = fmtCompact } = {}) {
+    const padL = 46, padB = 26, padT = 14, H = h;
+    const { max, n: nt } = niceScale(Math.max(1, ...series.flatMap((s) => s.values)));
+    const iw = W - padL - 12, ih = H - padB - padT;
+    const X = (i) => padL + (labels.length === 1 ? iw / 2 : (iw * i) / (labels.length - 1));
+    const Yv = (v) => padT + ih - (v / max) * ih;
+    let g = '';
+    for (let k = 0; k <= nt; k++) { const y = padT + ih - (ih * k) / nt; g += `<line class="${k ? 'gridline' : 'baseline'}" x1="${padL}" x2="${W - 12}" y1="${y}" y2="${y}"/><text x="${padL - 8}" y="${y + 4}" text-anchor="end">${axisFmt((max * k) / nt)}</text>`; }
+    const step = Math.ceil(labels.length / Math.max(3, Math.floor(iw / 64)));
+    labels.forEach((lb, i) => { if (i % step === 0) g += `<text class="lbl" x="${X(i)}" y="${H - 8}" text-anchor="middle">${esc(lb)}</text>`; });
+    series.forEach((s, j) => {
+      const col = s.color || SER[j];
+      const d = s.values.map((v, i) => `${i ? 'L' : 'M'}${X(i)},${Yv(v)}`).join('');
+      if (series.length === 1) g += `<path d="${d}L${X(s.values.length - 1)},${padT + ih}L${X(0)},${padT + ih}Z" fill="${col}" opacity=".08"/>`;
+      g += `<path d="${d}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      const li = s.values.length - 1;
+      g += `<circle cx="${X(li)}" cy="${Yv(s.values[li])}" r="4" fill="${col}" stroke="var(--chart-surface)" stroke-width="2"/>`;
+    });
+    g += `<line class="xh" x1="0" x2="0" y1="${padT}" y2="${padT + ih}" stroke="var(--axis)" stroke-dasharray="3 3" style="display:none"/>`;
+    series.forEach((s, j) => { g += `<circle class="xd" data-j="${j}" r="4.5" fill="${s.color || SER[j]}" stroke="var(--chart-surface)" stroke-width="2" style="display:none"/>`; });
+    labels.forEach((lb, i) => {
+      const x0 = i === 0 ? padL : (X(i - 1) + X(i)) / 2; const x1 = i === labels.length - 1 ? W - 12 : (X(i) + X(i + 1)) / 2;
+      g += `<rect class="hit" data-i="${i}" x="${x0}" y="${padT}" width="${x1 - x0}" height="${ih}" data-tip="${esc(tipHtml(lb, series.map((s, j) => ({ c: s.color || SER[j], l: s.name, v: fmt(s.values[i]) }))))}"/>`;
+    });
+    const el = document.createElement('div'); el.className = 'chart';
+    el.innerHTML = (series.length > 1 ? legendHtml(series) : '') + `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Çizgi grafik">${g}</svg>`;
+    wireTips(el);
+    const svg = el.querySelector('svg'); const xh = svg.querySelector('.xh');
+    svg.addEventListener('mousemove', (e) => { const t = e.target.closest('[data-i]'); if (!t) return; const i = +t.dataset.i; xh.setAttribute('x1', X(i)); xh.setAttribute('x2', X(i)); xh.style.display = ''; svg.querySelectorAll('.xd').forEach((c) => { const s = series[+c.dataset.j]; c.setAttribute('cx', X(i)); c.setAttribute('cy', Yv(s.values[i])); c.style.display = ''; }); });
+    svg.addEventListener('mouseleave', () => { xh.style.display = 'none'; svg.querySelectorAll('.xd').forEach((c) => (c.style.display = 'none')); });
+    return el;
+  }
+
+  const vbar = (...a) => responsive((w) => vbarAt(w, ...a));
+  const hbar = (...a) => responsive((w) => hbarAt(w, ...a));
+  const line = (...a) => responsive((w) => lineAt(w, ...a));
+
+  /* ---------- Leaflet (isteğe bağlı, tembel yükleme) ---------- */
+  let leafletP = null;
+  function loadLeaflet() {
+    if (window.L) return Promise.resolve(window.L);
+    if (leafletP) return leafletP;
+    leafletP = new Promise((res, rej) => {
+      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; document.head.appendChild(css);
+      const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+      s.onload = () => res(window.L); s.onerror = () => { leafletP = null; rej(new Error('Harita kütüphanesi yüklenemedi')); };
+      document.head.appendChild(s);
+      setTimeout(() => { if (!window.L) { leafletP = null; rej(new Error('zaman aşımı')); } }, 9000);
+    });
+    return leafletP;
+  }
+  function renderMap(el, points, { zoom, center } = {}) {
+    el.innerHTML = '<div class="map-fallback"><div><div class="skeleton" style="width:160px;margin:0 auto 10px"></div>Harita yükleniyor…</div></div>';
+    loadLeaflet().then((L) => {
+      el.innerHTML = '';
+      const m = L.map(el, { scrollWheelZoom: true, zoomControl: true });
+      // Esri karoları API anahtarı ve Referer istemez (OSM karo sunucusu file:// ve bazı ağlarda 403 verir).
+      const SOURCES = [
+        ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', 'Harita &copy; Esri, HERE, Garmin, &copy; OpenStreetMap katkıcıları'],
+        ['https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png', '&copy; OpenStreetMap katkıcıları, HOT'],
+      ];
+      let si = 0; let errs = 0; let layer;
+      const addLayer = () => { layer = L.tileLayer(SOURCES[si][0], { attribution: SOURCES[si][1], maxZoom: 19, subdomains: 'abc' }).addTo(m); layer.on('tileerror', () => { if (++errs >= 4 && si < SOURCES.length - 1) { errs = 0; m.removeLayer(layer); si++; addLayer(); } }); };
+      addLayer();
+      const bounds = [];
+      points.forEach((p) => {
+        if (p.lat == null) return;
+        const mk = L.circleMarker([p.lat, p.lng], { radius: p.r || 7, color: '#fff', weight: 2, fillColor: p.color || '#2a78d6', fillOpacity: 0.9 }).addTo(m);
+        if (p.popup) mk.bindPopup(p.popup);
+        bounds.push([p.lat, p.lng]);
+      });
+      if (center) m.setView(center, zoom || 14);
+      else if (bounds.length) m.fitBounds(bounds, { padding: [30, 30], maxZoom: 13 });
+      else m.setView([39, 35], 6);
+      setTimeout(() => m.invalidateSize(), 50);
+      el._map = m;
+    }).catch(() => {
+      el.innerHTML = `<div class="map-fallback"><div>${icon('map', 'lg')}<p><b>Harita yüklenemedi</b><br>Harita için internet bağlantısı gerekir. ${points.length} konum listede mevcut.</p></div></div>`;
+    });
+  }
+
+  /* ---------- CSV dışa aktarım ---------- */
+  const safeName = (n) => String(n).replace(/[\\/:*?"<>|]/g, '-');
+  function download(name, content, type = 'application/octet-stream') {
+    const blob = content instanceof Blob ? content : new Blob([content], { type });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = safeName(name);
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  }
+  function toCSV(cols, rows) {
+    const q = (v) => { const s = String(v == null ? '' : v); return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    return '﻿' + [cols.map((c) => q(c.label)).join(';')].concat(rows.map((r) => cols.map((c) => q(cellText(c, r))).join(';'))).join('\r\n');
+  }
+  // Liste dışa aktarımı: gerçek Excel (.xlsx); tutar/sayılar sayısal, diğerleri ekrandaki metin
+  const fieldId = (k) => String(k).replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+  async function exportCSV(name, cols, rows, { silent } = {}) {
+    if (!window.EXCEL) { download(`${name}.csv`, toCSV(cols, rows), 'text/csv;charset=utf-8'); if (!silent) toast(`${rows.length} kayıt CSV olarak indirildi`); return; }
+    const isNum = (c) => ['num', 'money', 'int'].includes(c.type);
+    const aoa = [cols.map((c) => c.label)].concat(rows.map((r) => cols.map((c) => { if (isNum(c)) { const v = rawVal(c, r); const n = Number(v); return v === '' || v == null || !Number.isFinite(n) ? '' : n; } return cellText(c, r); })));
+    try {
+      const buf = await EXCEL.run('write', { sheets: [{ name: String(name).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) || 'Liste', filter: true, widths: cols.map((c) => Math.min(40, Math.max(10, String(c.label).length + 4))), aoa }] });
+      download(`${name}.xlsx`, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      if (!silent) toast(`${rows.length} kayıt Excel olarak indirildi`);
+    } catch (e) { toast('Excel oluşturulamadı: ' + e.message, { type: 'error' }); }
+  }
+  // .xlsx ilk sayfasını metin satırlarına çevirir (içe aktarma ekranı CSV ile aynı ayrıştırmayı kullanır)
+  async function readXlsxRows(file) {
+    const wb = await EXCEL.run('read', { buf: await file.arrayBuffer() });
+    const rows = wb.sheets[wb.names[0]] || [];
+    return rows.map((r) => r.map((v) => (typeof v === 'number' ? String(v).replace('.', ',') : v == null ? '' : String(v)))).filter((r) => r.some((c) => String(c).trim() !== ''));
+  }
+  // Excel'in ; ile kaydettiği CSV dahil: ayırıcıyı otomatik bulur, tırnaklı alanları ve satır içi yeni satırları destekler
+  function parseCSV(text) {
+    text = String(text).replace(/^﻿/, '');
+    const head = text.slice(0, text.search(/\r?\n/) === -1 ? text.length : text.search(/\r?\n/));
+    const delim = [';', '\t', ','].map((d) => [d, head.split(d).length]).sort((a, b) => b[1] - a[1])[0][0];
+    const rows = []; let row = [], cur = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; continue; }
+      if (ch === '"' && cur === '') q = true;
+      else if (ch === delim) { row.push(cur); cur = ''; }
+      else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+      else cur += ch;
+    }
+    if (cur !== '' || row.length) { row.push(cur); rows.push(row); }
+    return rows.filter((r) => r.some((c) => String(c).trim() !== ''));
+  }
+  const readFile = (file) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(new Error('Dosya okunamadı')); fr.readAsText(file, 'utf-8'); });
+
+  /* ---------- Veri tablosu ---------- */
+  const rawVal = (c, r) => (c.value ? c.value(r) : r[c.key]);
+  function cellText(c, r) {
+    const v = rawVal(c, r);
+    if (c.type === 'date') return fmtDate(v);
+    if (c.type === 'money') return v ? fmtNum(v) : '';
+    if (c.type === 'num') return v === '' || v == null ? '' : fmtNum(v, c.dec ?? 2);
+    if (c.type === 'int') return fmtInt(v);
+    if (c.type === 'bool') return v ? 'Evet' : 'Hayır';
+    if (c.type === 'progress') return `%${v}`;
+    return v == null ? '' : String(v);
+  }
+  function cellHtml(c, r) {
+    if (c.render) return c.render(r);
+    const v = rawVal(c, r);
+    switch (c.type) {
+      case 'badge': return badge(v);
+      case 'bool': return v ? `<span class="ok-ic">${icon('check', 'sm')}</span>` : '<span class="muted">—</span>';
+      case 'progress': return `<div class="progress-cell"><div class="progress" style="width:80px"><span style="width:${v}%"></span></div><span class="num">%${v}</span></div>`;
+      case 'link': return `<span class="cell-link">${esc(v)}</span>`;
+      case 'strong': return `<span class="cell-strong">${esc(v)}</span>`;
+      case 'person': return v ? `<span class="row" style="gap:6px"><span class="avatar sm" style="width:22px;height:22px;font-size:9px">${initials(v)}</span>${esc(v)}</span>` : '';
+      default: return esc(cellText(c, r));
+    }
+  }
+  function matchFilter(c, r, f) {
+    const fv = f.trim(); if (!fv) return true;
+    const v = rawVal(c, r);
+    if (['num', 'money', 'int'].includes(c.type)) {
+      const m = fv.match(/^([<>]=?|=)\s*([\d.,]+)$/);
+      if (m) { const n = parseFloat(m[2].replace(/\./g, '').replace(',', '.')); const x = Number(v) || 0; return m[1] === '>' ? x > n : m[1] === '>=' ? x >= n : m[1] === '<' ? x < n : m[1] === '<=' ? x <= n : x === n; }
+    }
+    return norm(cellText(c, r)).includes(norm(fv));
+  }
+
+  // Liste filtreleme: hızlı durum çipi, arama, sütun filtreleri ve sıralama (ekran ve raporlar aynı mantığı kullanır)
+  function filterRows(rows, cs, chips, s = {}) {
+    if (chips && s.chip && s.chip !== 'all') rows = rows.filter((r) => (chips.test ? chips.test(r, s.chip) : String(r[chips.key]) === s.chip));
+    if (s.q) { const terms = norm(s.q).split(/\s+/).filter(Boolean); rows = rows.filter((r) => { const hay = norm(cs.map((c) => cellText(c, r)).join(' ')); return terms.every((t) => hay.includes(t)); }); }
+    Object.keys(s.f || {}).forEach((k) => { const c = cs.find((x) => x.key === k); if (c && s.f[k]) rows = rows.filter((r) => matchFilter(c, r, s.f[k])); });
+    if (s.sort) {
+      const c = cs.find((x) => x.key === s.sort.key); const dir = s.sort.dir === 'desc' ? -1 : 1;
+      if (c) rows = rows.slice().sort((a, b) => { const va = rawVal(c, a), vb = rawVal(c, b); if (['num', 'money', 'int', 'progress'].includes(c.type)) return ((Number(va) || 0) - (Number(vb) || 0)) * dir; return String(va == null ? '' : va).localeCompare(String(vb == null ? '' : vb), 'tr', { numeric: true }) * dir; });
+    }
+    return rows;
+  }
+
+  /* ---------- Aranabilir seçim kutusu (combobox) ----------
+     items: [{ value, label, sub, group }] — yalnızca listeden seçilen değer kabul edilir. */
+  const COMBOS = new Set();
+  function cleanCombos() { COMBOS.forEach((x) => { if (!x.input.isConnected) { x.list.remove(); COMBOS.delete(x); } }); }
+  function combo(input, items, { max = 60, onPick, top = [] } = {}) {
+    const wrap = document.createElement('div'); wrap.className = 'combo';
+    input.parentNode.insertBefore(wrap, input); wrap.appendChild(input);
+    input.setAttribute('autocomplete', 'off'); input.setAttribute('role', 'combobox'); input.setAttribute('aria-expanded', 'false');
+    // Liste body'ye eklenir ve alana göre konumlanır: modal/kart taşma kırpmasından etkilenmez, alttaki alanlarla çakışmaz
+    const list = document.createElement('div'); list.className = 'combo-list combo-float hide'; list.setAttribute('role', 'listbox'); document.body.appendChild(list);
+    COMBOS.add({ input, list });
+    const place = () => { const r = input.getBoundingClientRect(); const below = innerHeight - r.bottom - 12; const h = Math.min(320, Math.max(160, below > 200 ? below : r.top - 12)); list.style.left = `${Math.round(r.left)}px`; list.style.width = `${Math.round(r.width)}px`; list.style.maxHeight = `${h}px`; if (below > 200 || below >= r.top) { list.style.top = `${Math.round(r.bottom + 4)}px`; list.style.bottom = ''; } else { list.style.top = ''; list.style.bottom = `${Math.round(innerHeight - r.top + 4)}px`; } };
+    const caret = document.createElement('button'); caret.type = 'button'; caret.className = 'combo-caret'; caret.tabIndex = -1; caret.setAttribute('aria-label', 'Listeyi aç'); caret.innerHTML = icon('chevDown', 'sm'); wrap.appendChild(caret);
+    let shown = []; let act = 0; let picked = items.find((x) => x.value === input.value) || null;
+    const topSet = new Set(top);
+    function draw() {
+      const terms = norm(input.value.trim()).split(/\s+/).filter(Boolean);
+      const showAll = picked && picked.value === input.value;
+      const m = (x) => showAll || terms.every((t) => norm(`${x.label} ${x.sub || ''} ${x.value}`).includes(t));
+      const pri = items.filter((x) => topSet.has(x.value) && m(x)); const rest = items.filter((x) => !topSet.has(x.value) && m(x));
+      shown = pri.concat(rest).slice(0, max); const total = pri.length + rest.length;
+      act = Math.max(0, shown.findIndex((x) => picked && x.value === picked.value));
+      let g = null;
+      list.innerHTML = shown.length ? shown.map((x, i) => { const grp = topSet.has(x.value) ? 'Önerilen' : (pri.length ? 'Tümü' : null); const head = grp && grp !== g ? `<div class="combo-grp">${esc(grp)}</div>` : ''; g = grp; return `${head}<div class="combo-opt ${i === act ? 'on' : ''} ${picked && picked.value === x.value ? 'sel' : ''}" data-i="${i}" role="option"><b>${esc(x.label)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</div>`; }).join('') + (total > shown.length ? `<div class="combo-more">${total - shown.length} sonuç daha — aramayı daraltın</div>` : '') : '<div class="combo-more">Eşleşen kayıt yok</div>';
+    }
+    const open = () => { cleanCombos(); if (!input.isConnected) return; draw(); place(); list.classList.remove('hide'); const loop = () => { if (list.classList.contains('hide') || !input.isConnected) return; place(); requestAnimationFrame(loop); }; requestAnimationFrame(loop); input.setAttribute('aria-expanded', 'true'); const on = list.querySelector('.on'); on && on.scrollIntoView({ block: 'nearest' }); };
+    const close = () => { list.classList.add('hide'); input.setAttribute('aria-expanded', 'false'); if (!input.isConnected) list.remove(); };
+    const onMove = () => { if (!list.classList.contains('hide')) { if (!input.isConnected) close(); else place(); } };
+    window.addEventListener('scroll', onMove, true); window.addEventListener('resize', onMove);
+    const pick = (x) => { picked = x; input.value = x.value; input.classList.remove('invalid'); close(); onPick && onPick(x); input.dispatchEvent(new Event('change', { bubbles: true })); };
+    // Değer önceden seçiliyse odaklanınca açılmaz (form altındaki alanları kapatmasın); tıklayınca açılır
+    input.addEventListener('focus', () => { if (!picked) open(); });
+    input.addEventListener('mousedown', () => { if (list.classList.contains('hide')) setTimeout(open, 0); });
+    input.addEventListener('input', () => { picked = null; open(); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (list.classList.contains('hide')) open(); act = Math.max(0, Math.min(shown.length - 1, act + (e.key === 'ArrowDown' ? 1 : -1))); list.querySelectorAll('.combo-opt').forEach((o, i) => o.classList.toggle('on', i === act)); const on = list.querySelector('.on'); on && on.scrollIntoView({ block: 'nearest' }); }
+      else if (e.key === 'Enter') { if (!list.classList.contains('hide') && shown[act]) { e.preventDefault(); pick(shown[act]); } }
+      else if (e.key === 'Escape') { if (!list.classList.contains('hide')) { e.stopPropagation(); close(); } }
+      else if (e.key === 'Tab') close();
+    });
+    list.addEventListener('mousedown', (e) => { e.preventDefault(); const o = e.target.closest('[data-i]'); if (o) pick(shown[+o.dataset.i]); });
+    caret.addEventListener('mousedown', (e) => { e.preventDefault(); if (list.classList.contains('hide')) { input.focus(); open(); } else close(); });
+    input.addEventListener('blur', () => { setTimeout(close, 120); if (!picked) { const ex = items.find((x) => norm(x.value) === norm(input.value.trim()) || norm(x.label) === norm(input.value.trim())); if (ex) pick(ex); } });
+    return { value: () => (picked ? picked.value : null), item: () => picked, set: (v) => { const x = items.find((i) => i.value === v); if (x) { picked = x; input.value = x.value; } } };
+  }
+
+  function Grid(root, o) {
+    const prefsAll = DB.LS.get('prefs', {}); const pr = prefsAll[o.id] || {};
+    const st = {
+      q: '', f: {}, sort: o.sort || null, page: 1, size: pr.size || 25, dense: !!pr.dense,
+      hidden: new Set(pr.hidden || o.columns.filter((c) => c.hidden).map((c) => c.key)),
+      chip: o.chipDefault || 'all', mode: pr.mode && (o.modes || ['table']).includes(pr.mode) ? pr.mode : (o.modes || ['table'])[0], sel: new Set(), showF: !!pr.showF,
+    };
+    const savePrefs = () => { const all = DB.LS.get('prefs', {}); all[o.id] = { size: st.size, dense: st.dense, hidden: [...st.hidden], mode: st.mode, showF: st.showF }; DB.LS.set('prefs', all); };
+    const keyOf = (r) => String(r[o.key]);
+    const cols = () => o.columns.filter((c) => !st.hidden.has(c.key));
+    // dışa aktarımda kayıt anahtarı her zaman bulunur (içe aktarırken eşleştirme için)
+    const exportCols = () => { const cs = cols(); if (o.key && !cs.some((c) => c.key === o.key)) cs.unshift({ key: o.key, label: o.keyLabel || 'Kayıt No' }); return cs; };
+    const modes = o.modes || ['table'];
+    const modeIcon = { table: 'table', board: 'kanban', map: 'map' }; const modeLabel = { table: 'Tablo', board: 'Pano', map: 'Harita' };
+
+    root.innerHTML = `
+      <div class="toolbar">
+        <div class="search input-icon">${icon('search', 'sm')}<input class="input" type="search" placeholder="Bu listede ara…" aria-label="Listede ara" data-grid-search></div>
+        <div class="chips" data-chips></div>
+        <div class="spacer"></div>
+        ${modes.length > 1 ? `<div class="btn-group" role="tablist">${modes.map((m) => `<button data-mode="${m}" class="${m === st.mode ? 'on' : ''}" title="${modeLabel[m]} görünümü">${icon(modeIcon[m], 'sm')}<span>${modeLabel[m]}</span></button>`).join('')}</div>` : ''}
+        <button class="icon-btn ${st.showF ? 'active' : ''}" data-act="filters" title="Sütun filtreleri">${icon('filter', 'sm')}</button>
+        <button class="icon-btn" data-act="cols" title="Sütunları seç">${icon('columns', 'sm')}</button>
+        <button class="icon-btn ${st.dense ? 'active' : ''}" data-act="dense" title="Sıkı görünüm">${icon('list', 'sm')}</button>
+        <button class="icon-btn" data-act="export" title="Excel'e gönder (.xlsx indir)">${icon('download', 'sm')}</button>
+        ${o.onImport ? `<button class="icon-btn" data-act="import" title="Excel'den içe aktar (.xlsx)">${icon('upload', 'sm')}</button>` : ''}
+        <button class="icon-btn" data-act="print" title="Yazdır">${icon('printer', 'sm')}</button>
+      </div>
+      <div class="bulkbar hide" data-bulk></div>
+      <div data-host></div>`;
+    const host = root.querySelector('[data-host]');
+    const search = root.querySelector('[data-grid-search]');
+    let deb; search.addEventListener('input', () => { clearTimeout(deb); deb = setTimeout(() => { st.q = search.value; st.page = 1; refresh(); }, 120); });
+
+    function filtered() { return filterRows(o.rows(), o.columns, o.chips, st); }
+    function renderChips() {
+      const el = root.querySelector('[data-chips]'); if (!el) return; if (!o.chips) { el.remove(); return; }
+      const all = o.rows(); const opts = o.chips.options || [...new Set(all.map((r) => r[o.chips.key]))].filter(Boolean).map((v) => ({ value: v, label: v }));
+      const count = (v) => (o.chips.test ? all.filter((r) => o.chips.test(r, v)).length : all.filter((r) => String(r[o.chips.key]) === v).length);
+      el.innerHTML = `<button class="chip ${st.chip === 'all' ? 'on' : ''}" data-chip="all">Tümü <span class="count">${fmtInt(all.length)}</span></button>` + opts.map((x) => `<button class="chip ${st.chip === x.value ? 'on' : ''}" data-chip="${esc(x.value)}">${esc(x.label)} <span class="count">${fmtInt(count(x.value))}</span></button>`).join('');
+      el.onclick = (e) => { const b = e.target.closest('[data-chip]'); if (!b) return; st.chip = b.dataset.chip; st.page = 1; el.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c === b)); refresh(); };
+    }
+
+    /* --- tablo --- */
+    function buildTable() {
+      host.innerHTML = `<div class="card table-card ${st.dense ? 'dense' : ''}"><div class="table-wrap cards"><table class="dt"><thead></thead><tbody></tbody><tfoot></tfoot></table></div><div class="table-foot"></div></div>`;
+      buildHead();
+      const tb = host.querySelector('tbody');
+      tb.addEventListener('click', (e) => {
+        const cb = e.target.closest('input[type=checkbox]');
+        const tr = e.target.closest('tr[data-id]'); if (!tr) return;
+        if (cb) { e.stopPropagation(); cb.checked ? st.sel.add(tr.dataset.id) : st.sel.delete(tr.dataset.id); tr.classList.toggle('selected', cb.checked); renderBulk(); syncAll(); return; }
+        if (e.target.closest('td.cb')) return;
+        const r = o.rows().find((x) => keyOf(x) === tr.dataset.id); if (r && o.onRow) o.onRow(r);
+      });
+      tb.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('tr[data-id]')) e.target.click(); });
+    }
+    function buildHead() {
+      const th = host.querySelector('thead'); if (!th) return;
+      const cs = cols();
+      th.innerHTML = `<tr><th class="cb"><input type="checkbox" aria-label="Tümünü seç" data-all></th>${cs.map((c) => `<th class="${c.sortable === false ? '' : 'sortable'} ${['num', 'money', 'int'].includes(c.type) ? 'right' : ''} ${st.sort && st.sort.key === c.key ? 'sorted ' + st.sort.dir : ''}" data-k="${c.key}" title="Alan kimliği: ${esc(fieldId(c.key))}" style="${c.w ? `min-width:${c.w}px` : ''}"><span class="th">${esc(c.label)}<span class="sort-ind">${icon('chevUp', 'sm')}</span></span></th>`).join('')}</tr>` +
+        (st.showF ? `<tr class="filters"><th class="cb"></th>${cs.map((c) => `<th><input class="input" data-f="${c.key}" value="${esc(st.f[c.key] || '')}" placeholder="${['num', 'money', 'int'].includes(c.type) ? '>1000' : 'Filtrele'}" aria-label="${esc(c.label)} filtresi"></th>`).join('')}</tr>` : '');
+      th.querySelectorAll('th.sortable').forEach((h) => h.addEventListener('click', () => {
+        const k = h.dataset.k; if (!st.sort || st.sort.key !== k) st.sort = { key: k, dir: 'asc' }; else if (st.sort.dir === 'asc') st.sort.dir = 'desc'; else st.sort = null;
+        th.querySelectorAll('th.sortable').forEach((x) => { x.classList.remove('sorted', 'asc', 'desc'); if (st.sort && x.dataset.k === st.sort.key) x.classList.add('sorted', st.sort.dir); });
+        renderBody();
+      }));
+      th.querySelectorAll('[data-f]').forEach((inp) => { let d; inp.addEventListener('input', () => { clearTimeout(d); d = setTimeout(() => { st.f[inp.dataset.f] = inp.value; st.page = 1; renderBody(); }, 150); }); });
+      const all = th.querySelector('[data-all]');
+      all.addEventListener('change', () => { const pageRows = currentPage(); pageRows.forEach((r) => (all.checked ? st.sel.add(keyOf(r)) : st.sel.delete(keyOf(r)))); renderBody(); renderBulk(); });
+    }
+    let lastRows = [];
+    function currentPage() { const s = (st.page - 1) * st.size; return lastRows.slice(s, s + st.size); }
+    function syncAll() { const all = host.querySelector('[data-all]'); if (!all) return; const pr = currentPage(); all.checked = pr.length > 0 && pr.every((r) => st.sel.has(keyOf(r))); all.indeterminate = !all.checked && pr.some((r) => st.sel.has(keyOf(r))); }
+    function renderBody() {
+      const tb = host.querySelector('tbody'); if (!tb) return;
+      lastRows = filtered();
+      const pages = Math.max(1, Math.ceil(lastRows.length / st.size)); if (st.page > pages) st.page = pages;
+      const cs = cols(); const pr = currentPage();
+      if (!pr.length) tb.innerHTML = `<tr><td colspan="${cs.length + 1}" style="height:auto;max-width:none"><div class="empty"><div class="ill">${icon('inbox', 'lg')}</div><b>Kayıt bulunamadı</b>${st.q || Object.values(st.f).some(Boolean) ? 'Arama veya filtreleri temizlemeyi deneyin.' : (o.emptyText || 'Bu görünümde henüz kayıt yok.')}</div></td></tr>`;
+      else tb.innerHTML = pr.map((r) => { const id = keyOf(r); const rc = o.rowClass ? o.rowClass(r) : ''; return `<tr data-id="${esc(id)}" tabindex="0" class="${st.sel.has(id) ? 'selected' : ''} ${rc}"><td class="cb"><input type="checkbox" ${st.sel.has(id) ? 'checked' : ''} aria-label="Seç"></td>${cs.map((c) => `<td data-label="${esc(c.label)}" class="${['num', 'money', 'int'].includes(c.type) ? 'right num' : ''}" title="${esc(cellText(c, r))}">${cellHtml(c, r)}</td>`).join('')}</tr>`; }).join('');
+      // toplamlar
+      const tf = host.querySelector('tfoot'); const sums = cs.filter((c) => c.sum);
+      tf.innerHTML = sums.length && lastRows.length ? `<tr><td class="cb"></td>${cs.map((c, i) => (c.sum ? `<td class="right num">${c.type === 'money' ? fmtNum(lastRows.reduce((s, r) => s + (Number(rawVal(c, r)) || 0), 0)) : fmtNum(lastRows.reduce((s, r) => s + (Number(rawVal(c, r)) || 0), 0), c.dec ?? 2)}</td>` : `<td class="tot-l" title="Ekrandaki filtreye uyan tüm kayıtların toplamı (yalnızca bu sayfa değil)">${i === 0 ? `Toplam · ${fmtInt(lastRows.length)} Kayıt` : ''}</td>`)).join('')}</tr>` : '';
+      renderFoot(pages); syncAll();
+      if (o.onCount) o.onCount(lastRows.length);
+    }
+    function renderFoot(pages) {
+      const f = host.querySelector('.table-foot'); if (!f) return;
+      const s = lastRows.length ? (st.page - 1) * st.size + 1 : 0; const e = Math.min(st.page * st.size, lastRows.length);
+      const nums = []; const p = st.page;
+      for (let i = 1; i <= pages; i++) { if (i === 1 || i === pages || Math.abs(i - p) <= 1) nums.push(i); else if (nums[nums.length - 1] !== '…') nums.push('…'); }
+      f.innerHTML = `<span>Sayfa başına</span><select class="select size-select" aria-label="Sayfa başına kayıt">${[10, 25, 50, 100].map((n) => `<option ${n === st.size ? 'selected' : ''}>${n}</option>`).join('')}</select><span class="num">${fmtInt(s)}–${fmtInt(e)} / ${fmtInt(lastRows.length)}</span>
+        <div class="pager"><button data-p="1" ${p === 1 ? 'disabled' : ''} aria-label="İlk">${icon('chevsLeft', 'sm')}</button><button data-p="${p - 1}" ${p === 1 ? 'disabled' : ''} aria-label="Önceki">${icon('chevLeft', 'sm')}</button>${nums.map((n) => (n === '…' ? '<span class="gap">…</span>' : `<button data-p="${n}" class="${n === p ? 'on' : ''}">${n}</button>`)).join('')}<button data-p="${p + 1}" ${p === pages ? 'disabled' : ''} aria-label="Sonraki">${icon('chevRight', 'sm')}</button><button data-p="${pages}" ${p === pages ? 'disabled' : ''} aria-label="Son">${icon('chevsRight', 'sm')}</button></div>`;
+      f.querySelector('select').onchange = (e) => { st.size = +e.target.value; st.page = 1; savePrefs(); renderBody(); };
+      f.querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => { st.page = +b.dataset.p; renderBody(); host.querySelector('.table-wrap').scrollTop = 0; }));
+    }
+    function renderBulk() {
+      const b = root.querySelector('[data-bulk]');
+      if (!st.sel.size) { b.classList.add('hide'); return; }
+      b.classList.remove('hide');
+      b.innerHTML = `${icon('checkCircle', 'sm')}<span>${st.sel.size} kayıt seçildi</span><span class="grow"></span><button class="btn btn-sm" data-b="export">${icon('download', 'sm')}Seçilenleri indir</button>${(o.bulk || []).map((x, i) => `<button class="btn btn-sm" data-b="${i}">${icon(x.icon || 'check', 'sm')}${esc(x.label)}</button>`).join('')}<button class="btn btn-sm btn-ghost" data-b="clear">Seçimi temizle</button>`;
+      b.onclick = (e) => {
+        const t = e.target.closest('[data-b]'); if (!t) return; const sel = o.rows().filter((r) => st.sel.has(keyOf(r)));
+        if (t.dataset.b === 'export') exportCSV(o.title || 'liste', exportCols(), sel);
+        else if (t.dataset.b === 'clear') { st.sel.clear(); renderBulk(); renderBody(); }
+        else { o.bulk[+t.dataset.b].fn(sel, () => { st.sel.clear(); renderBulk(); refresh(); }); }
+      };
+    }
+
+    /* --- pano (kanban) --- */
+    function renderBoard() {
+      const b = o.board; const rows = filtered();
+      host.innerHTML = `<div class="board">${b.lanes.map((l) => { const lr = rows.filter((r) => b.laneOf(r) === l.key); return `<div class="lane" data-lane="${esc(l.key)}"><div class="lane-head"><span class="lane-dot" style="background:${l.color}"></span>${esc(l.label)}<span class="count-pill">${lr.length}</span></div>${lr.slice(0, 30).map((r) => `<div class="kcard" draggable="${b.onMove ? 'true' : 'false'}" data-id="${esc(keyOf(r))}" tabindex="0">${b.card(r)}</div>`).join('')}${lr.length > 30 ? `<div class="more">+${lr.length - 30} kayıt daha — tablo görünümünde inceleyin</div>` : ''}${!lr.length ? '<div class="more">Kayıt yok</div>' : ''}</div>`; }).join('')}</div>`;
+      if (o.onCount) o.onCount(rows.length);
+      host.querySelectorAll('.kcard').forEach((c) => {
+        c.addEventListener('click', () => { const r = o.rows().find((x) => keyOf(x) === c.dataset.id); r && o.onRow && o.onRow(r); });
+        c.addEventListener('keydown', (e) => { if (e.key === 'Enter') c.click(); });
+        c.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', c.dataset.id); c.classList.add('dragging'); });
+        c.addEventListener('dragend', () => c.classList.remove('dragging'));
+      });
+      host.querySelectorAll('.lane').forEach((l) => {
+        l.addEventListener('dragover', (e) => { e.preventDefault(); l.classList.add('drag-over'); });
+        l.addEventListener('dragleave', () => l.classList.remove('drag-over'));
+        l.addEventListener('drop', (e) => { e.preventDefault(); l.classList.remove('drag-over'); const id = e.dataTransfer.getData('text/plain'); const r = o.rows().find((x) => keyOf(x) === id); if (r && b.laneOf(r) !== l.dataset.lane) { b.onMove(r, l.dataset.lane); renderBoard(); } });
+      });
+    }
+    /* --- harita --- */
+    function renderMapMode() {
+      const rows = filtered(); if (o.onCount) o.onCount(rows.length);
+      host.innerHTML = `<div class="card" style="padding:12px"><div class="row" style="margin-bottom:10px;flex-wrap:wrap">${o.map.legend ? `<div class="legend">${o.map.legend.map((x) => `<span><i style="background:${x.color}"></i>${esc(x.label)}</span>`).join('')}</div>` : ''}<span class="muted" style="margin-left:auto;font-size:12.5px">${fmtInt(rows.length)} konum</span></div><div class="map"></div></div>`;
+      renderMap(host.querySelector('.map'), rows.map((r) => ({ lat: o.map.lat(r), lng: o.map.lng(r), color: o.map.color(r), popup: o.map.popup(r) })));
+      host.querySelector('.map').addEventListener('click', (e) => { const a = e.target.closest('[data-open]'); if (a) { e.preventDefault(); const r = o.rows().find((x) => keyOf(x) === a.dataset.open); r && o.onRow && o.onRow(r); } });
+    }
+
+    function refresh() {
+      if (st.mode === 'table') { if (!host.querySelector('table.dt')) buildTable(); renderBody(); }
+      else if (st.mode === 'board') renderBoard();
+      else renderMapMode();
+      root.querySelectorAll('[data-act=filters],[data-act=cols],[data-act=dense],[data-act=print]').forEach((b) => (b.style.display = st.mode === 'table' ? '' : 'none'));
+    }
+
+    root.querySelector('.toolbar').addEventListener('click', (e) => {
+      const m = e.target.closest('[data-mode]');
+      if (m) { st.mode = m.dataset.mode; root.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('on', x === m)); host.innerHTML = ''; savePrefs(); refresh(); return; }
+      const a = e.target.closest('[data-act]'); if (!a) return;
+      if (a.dataset.act === 'filters') { st.showF = !st.showF; a.classList.toggle('active', st.showF); if (!st.showF) { st.f = {}; } savePrefs(); buildHead(); renderBody(); if (st.showF) { const f = host.querySelector('[data-f]'); f && f.focus(); } }
+      if (a.dataset.act === 'dense') { st.dense = !st.dense; a.classList.toggle('active', st.dense); host.querySelector('.table-card').classList.toggle('dense', st.dense); savePrefs(); }
+      if (a.dataset.act === 'export') exportCSV(o.title || 'liste', exportCols(), filtered());
+      if (a.dataset.act === 'import') o.onImport();
+      if (a.dataset.act === 'print') window.print();
+      if (a.dataset.act === 'cols') {
+        const box = document.createElement('div');
+        box.innerHTML = `<div class="dd-label">Görünen sütunlar</div>${o.columns.map((c) => `<label class="dd-item"><input type="checkbox" data-c="${c.key}" ${st.hidden.has(c.key) ? '' : 'checked'} style="accent-color:var(--primary)"> ${esc(c.label)}</label>`).join('')}<div class="dd-sep"></div><button class="dd-item" data-reset>${icon('undo', 'sm')} Varsayılana dön</button>`;
+        box.addEventListener('change', (ev) => { const k = ev.target.dataset.c; if (!k) return; ev.target.checked ? st.hidden.delete(k) : st.hidden.add(k); savePrefs(); buildHead(); renderBody(); });
+        box.querySelector('[data-reset]').onclick = () => { st.hidden = new Set(o.columns.filter((c) => c.hidden).map((c) => c.key)); savePrefs(); closeDropdown(); buildHead(); renderBody(); };
+        dropdown(a, box);
+      }
+    });
+
+    renderChips();
+    refresh();
+    // Raporlama için ekrandaki filtre durumunun kopyası
+    const snapshot = () => ({ q: st.q || '', f: Object.fromEntries(Object.entries(st.f).filter(([, v]) => v && v.trim())), chip: st.chip, sort: st.sort ? { ...st.sort } : null, cols: cols().map((c) => c.key) });
+    return { refresh: () => { renderChips(); if (st.mode === 'table') { buildHead(); } refresh(); }, focusSearch: () => search.focus(), state: st, snapshot, count: () => filtered().length };
+  }
+
+  /* ---------- Tur (Hızlı Gezinti) ---------- */
+  function tour(steps, onDone) {
+    let i = 0; const spot = document.createElement('div'); spot.className = 'tour-spot'; const card = document.createElement('div'); card.className = 'tour-card';
+    document.body.append(spot, card);
+    const end = () => { spot.remove(); card.remove(); document.removeEventListener('keydown', key); onDone && onDone(); };
+    const key = (e) => { if (e.key === 'Escape') end(); if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); };
+    document.addEventListener('keydown', key);
+    function go(d) { i += d; if (i < 0) i = 0; if (i >= steps.length) { end(); return; } show(); }
+    function show() {
+      const s = steps[i]; let el = document.querySelector(s.el);
+      if (!el || !el.offsetParent) el = null;
+      const r = el ? el.getBoundingClientRect() : { left: window.innerWidth / 2 - 1, top: window.innerHeight / 2 - 1, width: 2, height: 2, right: window.innerWidth / 2, bottom: window.innerHeight / 2 };
+      Object.assign(spot.style, { left: r.left - 6 + 'px', top: r.top - 6 + 'px', width: r.width + 12 + 'px', height: r.height + 12 + 'px' });
+      card.innerHTML = `<div class="muted" style="font-size:12px;margin-bottom:4px">Adım ${i + 1} / ${steps.length}</div><h4>${esc(s.title)}</h4><p>${s.text}</p><div class="row"><button class="btn btn-ghost btn-sm" data-t="skip">Turu atla</button><div class="row">${i ? '<button class="btn btn-sm" data-t="prev">Geri</button>' : ''}<button class="btn btn-primary btn-sm" data-t="next">${i === steps.length - 1 ? 'Bitir' : 'İleri'}</button></div></div>`;
+      const cw = 320; let left = r.right + 16; let top = r.top;
+      if (left + cw > window.innerWidth - 12) { left = Math.max(12, Math.min(r.left, window.innerWidth - cw - 12)); top = r.bottom + 16; }
+      if (top + 190 > window.innerHeight) top = Math.max(12, r.top - 200);
+      Object.assign(card.style, { left: left + 'px', top: top + 'px' });
+      card.querySelector('[data-t=next]').onclick = () => go(1);
+      card.querySelector('[data-t=skip]').onclick = end;
+      const pv = card.querySelector('[data-t=prev]'); if (pv) pv.onclick = () => go(-1);
+      card.querySelector('[data-t=next]').focus();
+    }
+    show();
+  }
+
+  /* ---------- Başlık düzeni (Türkçe) ----------
+     Arayüz etiketlerinde (düğme, başlık, rozet, menü, sütun adı…) her kelimenin ilk harfi büyük yazılır.
+     CSS text-transform Türkçe "i → İ" dönüşümünü yapmadığı için metin düğümleri tr-TR kuralıyla düzenlenir.
+     Veri hücreleri, açıklamalar ve kullanıcı metni değişmez. */
+  const TC_SEL = '.btn, .badge, .tag, .chip, .chip-link span, .seg span, .tabs button, .card-head h3, .kpi .kpi-top, .kpi .foot, .nav-item .label, .nav-leaf .nl, .nav-group-title .gl, .dd-item, .dd-label, .field > label, .field > .label, table th, .mini th, .page-head h1, .crumbs, .hero-tabs a, .quick a, .modal-head h3, .legend span, .stepper .st, .empty > b, .afet-kpi small, .afet-foot .btn, .gauge-lbl, .wp-head b, .palette-group, .np-head b, .section > summary, .kv > div > span:first-child, .tour-card h4, .faq summary, .user-btn .meta small, .combo-grp, .tc-list li, .checklist li, .auto-list .li-t > b';
+  const tcWord = (s) => s.replace(/(^|[\s(/·–—-])([a-zçğıöşüâîû])/g, (m, a, b) => a + b.toLocaleUpperCase('tr-TR'));
+  function titleCaseIn(root) {
+    const els = root.matches && root.matches(TC_SEL) ? [root] : [];
+    root.querySelectorAll && els.push(...root.querySelectorAll(TC_SEL));
+    els.forEach((el) => { if (el.closest('[data-notc], input, textarea, [contenteditable]')) return; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { if (n.parentElement && n.parentElement.closest('kbd, .kbd, code, a[href^="mailto"]')) continue; const v = n.nodeValue; if (!/[a-zçğıöşü]/.test(v)) continue; const t = tcWord(v); if (t !== v) n.nodeValue = t; } });
+  }
+  let tcQ = new Set(); let tcT = 0;
+  const tcObs = new MutationObserver((ms) => { ms.forEach((m) => { if (m.type === 'characterData') tcQ.add(m.target.parentElement); else m.addedNodes.forEach((x) => tcQ.add(x.nodeType === 1 ? x : x.parentElement)); }); if (!tcT) tcT = requestAnimationFrame(() => { tcT = 0; const q = [...tcQ]; tcQ = new Set(); q.forEach((el) => { if (!el || !el.isConnected) return; const host = el.closest ? el.closest(TC_SEL) : null; titleCaseIn(host || el); }); }); });
+  const startTc = () => { titleCaseIn(document.body); tcObs.observe(document.body, { childList: true, subtree: true, characterData: true }); };
+  if (document.body) startTc(); else document.addEventListener('DOMContentLoaded', startTc);
+
+  window.UI = { icon, esc, fmtDate, fmtNum, fmtInt, fmtMoney, fmtCompact, relDate, daysBetween, norm, initials, tone, badge, toast, modal, drawer, confirmBox, dropdown, closeDropdown, vbar, hbar, donut, line, renderMap, exportCSV, exportXLSX: exportCSV, readXlsxRows, fieldId, toCSV, download, parseCSV, readFile, cellText, Grid, filterRows, combo, tour, SER, layers: stack };
+})();

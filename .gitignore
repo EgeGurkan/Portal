@@ -1,0 +1,9 @@
+.claude/
+.vscode/
+.idea/
+*.log
+*.xlsx
+*.xls
+*.csv
+Thumbs.db
+.DS_Store
