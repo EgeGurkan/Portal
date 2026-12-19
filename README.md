@@ -2,6 +2,8 @@
 
 İnşaat, gayrimenkul, talep ve satın alma süreçlerini tek bir modern, mobil uyumlu web arayüzünde toplayan bir yönetim platformu.
 
+- **Canlı Uygulama:** https://egegurkan.github.io/Portal/
+
 > **Boş kabuk:** Bu depo yalnızca uygulamanın kendisini (arayüz ve iş kurallarını) içerir. İçinde hiçbir veri yoktur. Portal ilk açıldığında boştur; veriler kullanıcının kendi Excel dosyasından yüklenir ve yalnızca o kişinin tarayıcısında tutulur.
 
 > **Hassas bilgi içermez:** Depoda gerçek, kişisel, gizli, ticari ya da herhangi bir kuruma ait veri, belge, kaynak kod, parola veya erişim anahtarı **yer almaz**. Uygulama hiçbir sunucuya veri göndermez. Bu proje bağımsız, kişisel bir çalışmadır; herhangi bir kurum veya kuruluşla bağlantılı değildir, onlar tarafından desteklenmez ve resmi bir ürün değildir. Geçen marka ve sistem adları sahiplerine aittir.
