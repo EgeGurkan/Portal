@@ -40,9 +40,91 @@
       const rows = UI.filterRows(base, all, leaf.chips, p.filtre || {});
       const ft = window.RAPOR ? RAPOR.filtreTxt(`${p.mid}/${p.lid}`, p.filtre) : '';
       const card = PAGES.card(`${esc(p.title)} <span class="count-pill">${fmtInt(rows.length)}</span>`, PAGES.miniTable(cols.map((c) => ({ l: c.label, right: ['num', 'money', 'int'].includes(c.type), f: (r) => (c.render ? c.render(r) : c.type === 'badge' ? badge(r[c.key]) : esc(UI.cellText(c, r))) })), rows.slice(0, 8), { onRow: (r) => PAGES.openRecord(ds, r) }), { flush: true, actions: `${ft ? `<span class="muted" style="font-size:12px" title="${esc(ft)}">${icon('filter', 'sm')}</span>` : ''}<a class="btn btn-sm btn-ghost" href="${p.route}">Tümü ${icon('arrowRight', 'sm')}</a><button class="icon-btn sm" data-unpin="${esc(p.route)}" title="Ana Sayfadan Kaldır">${icon('x', 'sm')}</button>` });
+      card.dataset.wid = `pin:${p.route}`; card.dataset.wname = p.title;
       host.appendChild(card);
     });
-    host.addEventListener('click', (e) => { const b = e.target.closest('[data-unpin]'); if (b) { APP.togglePin({ route: b.dataset.unpin, title: '' }); rerender(); } });
+  }
+
+  /* ---------------- Ana sayfa bileşen düzeni (taşı / boyutlandır / kaldır) ---------------- */
+  let homeEditing = false;
+  const HW_NAME = { kural: 'Notlar ve Eksik Veriler', kpi: 'Size Ait İşler', afet: 'Şube Risk Takibi', onay: 'Onay Bekleyen Formlar', hedef: 'Hedef', aksiyon: 'Aksiyon Bekleyenler', hizli: 'Hızlı Erişim', satinalma: 'Bölümümün Satın Alma Talepleri', yaklasan: 'Yaklaşan Tarihler', favori: 'Favori Menüler', son: 'Son Görüntülenenler' };
+  const hwLoad = () => Object.assign({ order: [], span: {}, h: {}, hidden: [] }, LS.get('homeLayout', {}));
+  function homeLayout(root) {
+    const lay = hwLoad();
+    const q = (s) => root.querySelector(s);
+    const items = [];
+    const take = (id, el, def) => { if (el) items.push({ id, el, def, name: el.dataset.wname || HW_NAME[id] || id }); };
+    take('kural', q('[data-kural]'), 12); take('kpi', q('[data-wid=kpi]'), 12); take('afet', q('[data-wid=afet]'), 12);
+    const L = q('[data-left]'), R = q('[data-right]'), B = q('[data-bottom]'), CH = q('[data-charts]');
+    take('onay', L.children[0], 8); take('hedef', R.children[0], 4); take('aksiyon', L.children[1], 8); take('hizli', R.children[1], 4);
+    root.querySelectorAll('[data-pins] > [data-wid]').forEach((c) => take(c.dataset.wid, c, 6));
+    take('satinalma', CH.children[0], 6); take('yaklasan', CH.children[1], 6); take('favori', B.children[0], 6); take('son', B.children[1], 6);
+    const byId = new Map(items.map((x) => [x.id, x]));
+    const order = lay.order.filter((id) => byId.has(id));
+    items.forEach((x, i) => { if (order.includes(x.id)) return; let pos = 0; for (let j = i - 1; j >= 0; j--) { const k = order.indexOf(items[j].id); if (k >= 0) { pos = k + 1; break; } } order.splice(pos, 0, x.id); });
+    const grid = document.createElement('div'); grid.className = 'home-grid' + (homeEditing ? ' home-edit' : ''); grid.dataset.hgrid = '';
+    const anchor = q('[data-nodata]') || q('.hero'); anchor.after(grid);
+    const hidden = [];
+    order.forEach((id) => {
+      const x = byId.get(id);
+      if (lay.hidden.includes(id)) { hidden.push(x); return; }
+      const w = document.createElement('div'); w.className = 'hw'; w.dataset.w = id;
+      const sp = Math.min(12, Math.max(3, lay.span[id] || x.def)); w.style.gridColumn = `span ${sp}`;
+      if (lay.h[id]) { w.style.height = `${lay.h[id]}px`; w.classList.add('sized'); }
+      w.appendChild(x.el);
+      w.insertAdjacentHTML('beforeend', `<div class="hw-tools"><span class="hw-grip" title="Sürükleyerek Taşı">${icon('grid', 'sm')}</span><b>${esc(x.name)}</b><button type="button" class="hw-x" title="Ana Sayfadan Kaldır">${icon('x', 'sm')}</button></div><span class="hw-rs" title="Sürükleyerek Boyutlandır · Çift Tıkla: Otomatik Yükseklik"></span>`);
+      grid.appendChild(w);
+    });
+    ['.home-main', '[data-pins]', '[data-charts]', '[data-bottom]'].forEach((s) => { const e = q(s); if (e) e.remove(); });
+    const save = (fn) => { const l = hwLoad(); fn(l); l.order = [...grid.children].map((w) => w.dataset.w).concat(l.order.filter((id) => !grid.querySelector(`[data-w="${CSS.escape(id)}"]`) && !byId.has(id))).concat(hidden.map((x) => x.id)); l.order = [...new Set(l.order)]; LS.set('homeLayout', l); };
+    // düzenleme çubuğu
+    if (homeEditing) {
+      grid.insertAdjacentHTML('beforebegin', `<div class="home-editbar" data-heditbar>${icon('sliders', 'sm')}<span class="grow">Bileşenleri sol üstteki tutamaçtan sürükleyerek taşıyın, sağ alt köşeden boyutlandırın, çarpı ile kaldırın.</span>${hidden.length ? `<select class="select" data-hadd><option value="">Bileşen Ekle (${hidden.length})</option>${hidden.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select>` : ''}<button class="btn btn-sm" data-hreset>${icon('undo', 'sm')}Varsayılana Dön</button><button class="btn btn-sm btn-primary" data-hdone>${icon('check', 'sm')}Bitti</button></div>`);
+      const bar = q('[data-heditbar]');
+      bar.querySelector('[data-hdone]').onclick = () => { homeEditing = false; rerender(); };
+      bar.querySelector('[data-hreset]').onclick = () => { LS.del('homeLayout'); toast('Ana Sayfa Düzeni Varsayılana Döndü'); rerender(); };
+      const add = bar.querySelector('[data-hadd]'); if (add) add.onchange = () => { const id = add.value; if (!id) return; const l = hwLoad(); l.hidden = l.hidden.filter((x) => x !== id); LS.set('homeLayout', l); rerender(); };
+    }
+    grid.addEventListener('click', (e) => {
+      const un = e.target.closest('[data-unpin]'); if (un && !homeEditing) { APP.togglePin({ route: un.dataset.unpin, title: '' }); rerender(); return; }
+      const x = e.target.closest('.hw-x'); if (!x) return;
+      const id = x.closest('.hw').dataset.w;
+      if (id.startsWith('pin:')) { APP.togglePin({ route: id.slice(4), title: '' }); } else { save((l) => { l.hidden = [...new Set(l.hidden.concat(id))]; }); toast('Bileşen Kaldırıldı · Düzenle › Bileşen Ekle ile geri getirebilirsiniz'); }
+      rerender();
+    });
+    // taşıma
+    grid.addEventListener('pointerdown', (e) => {
+      const grip = e.target.closest('.hw-grip'); const rs = e.target.closest('.hw-rs');
+      if (!grip && !rs) return; e.preventDefault();
+      const w = (grip || rs).closest('.hw');
+      if (grip) {
+        w.classList.add('dragging');
+        const mv = (ev) => {
+          const t = document.elementFromPoint(ev.clientX, ev.clientY); const tw = t && t.closest('.hw');
+          if (!tw || tw === w || tw.parentNode !== grid) return;
+          const r = tw.getBoundingClientRect(); const wide = r.width > grid.clientWidth * 0.7; const before = wide ? ev.clientY < r.top + r.height / 2 : ev.clientX < r.left + r.width / 2;
+          grid.insertBefore(w, before ? tw : tw.nextSibling);
+        };
+        const up = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); w.classList.remove('dragging'); save(() => {}); };
+        document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up);
+        return;
+      }
+      // boyutlandırma
+      const gap = parseFloat(getComputedStyle(grid).columnGap) || 16; const colW = (grid.clientWidth + gap) / 12;
+      const r0 = w.getBoundingClientRect(); const x0 = e.clientX, y0 = e.clientY;
+      let sp = Math.round((r0.width + gap) / colW), h = Math.round(r0.height);
+      const tag = document.createElement('span'); tag.className = 'hw-size'; w.appendChild(tag); w.classList.add('resizing');
+      const show = () => { tag.textContent = `${sp}/12 · ${h} px`; };
+      show();
+      const mv = (ev) => {
+        sp = Math.min(12, Math.max(3, Math.round((r0.width + (ev.clientX - x0) + gap) / colW)));
+        h = Math.max(120, Math.round((r0.height + (ev.clientY - y0)) / 10) * 10);
+        w.style.gridColumn = `span ${sp}`; w.style.height = `${h}px`; w.classList.add('sized'); show();
+      };
+      const up = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); tag.remove(); w.classList.remove('resizing'); const id = w.dataset.w; save((l) => { l.span[id] = sp; l.h[id] = h; }); };
+      document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up);
+    });
+    grid.addEventListener('dblclick', (e) => { const rs = e.target.closest('.hw-rs'); if (!rs) return; const w = rs.closest('.hw'); w.style.height = ''; w.classList.remove('sized'); const id = w.dataset.w; save((l) => { delete l.h[id]; }); });
   }
 
   /* ---------------- Sayaçlar & bildirimler ---------------- */
@@ -469,14 +551,14 @@
     root.innerHTML = `
       <section class="hero hero-glass"><nav class="hero-tabs" aria-label="Modüller"><a href="#/" aria-current="page">Genel Bakış</a><a href="#/m/insaat/tum-projeler">İnşaat</a><a href="#/m/emlak/bina-kartlari">Emlak</a><a href="#/m/talep/aksiyon-bekleyen-gorevlerim">Talep</a><a href="#/m/satinalma/olusturdugum">Satın Alma</a></nav><svg class="deco" viewBox="0 0 220 150" fill="none" stroke-width="2"><path d="M10 150V70h40v80M60 150V30h50v120M120 150V55h35v95M165 150V90h45v60"/><path d="M75 45h8M90 45h8M75 60h8M90 60h8M75 75h8M90 75h8M75 90h8M90 90h8M130 70h6M142 70h6M130 85h6M142 85h6M20 85h6M32 85h6M20 100h6M32 100h6"/></svg>
         <h1>${greet}, ${esc(ME.ad.split(' ')[0])}</h1><p>${esc(ME.birim)} · ${esc(ME.ekip)} · ${esc(ME.unvan)} · Sicil ${ME.sicil}</p>
-        <div class="hero-actions" data-tour="new"><a class="btn btn-primary solid" href="#/sa/yeni">${icon('plus', 'sm')}Yeni Satın Alma Talebi</a><button class="btn" data-h="talep">${icon('wrench', 'sm')}Arıza Talebi Aç</button><button class="btn" data-h="search">${icon('search', 'sm')}Bina / Şube Bul</button></div></section>
-      <div class="grid g-4" data-tour="kpi" style="margin-bottom:20px">
+        <div class="hero-actions" data-tour="new"><a class="btn btn-primary solid" href="#/sa/yeni">${icon('plus', 'sm')}Yeni Satın Alma Talebi</a><button class="btn" data-h="talep">${icon('wrench', 'sm')}Arıza Talebi Aç</button><button class="btn" data-h="search">${icon('search', 'sm')}Bina / Şube Bul</button><button class="btn" data-h="edit" aria-pressed="${homeEditing}">${icon('sliders', 'sm')}${homeEditing ? 'Düzenlemeyi Bitir' : 'Ana Sayfayı Düzenle'}</button></div></section>
+      <div class="grid g-4" data-tour="kpi" data-wid="kpi" style="margin-bottom:20px">
         ${PAGES.kpi('Onayımı Bekleyen Formlar', fmtInt(c.onay), { ic: 'inbox', tone: c.onay ? 'danger' : 'success', href: '#/m/satinalma/onayimda', foot: c.onay ? 'Kibele · Satın Alma' : 'Bekleyen Onay Yok' })}
         ${PAGES.kpi('Aksiyon Bekleyen Görevlerim', fmtInt(c.gorev), { ic: 'clipboard', tone: 'warning', href: '#/m/talep/aksiyon-bekleyen-gorevlerim', foot: c.gorevLate ? `<span style="color:var(--danger)">${c.gorevLate} Gecikme</span>` : 'Gecikme Yok' })}
         ${PAGES.kpi('Aktif Projelerim', fmtInt(c.proje), { ic: 'crane', href: '#/m/insaat/aksiyon-bekleyen-projelerim', foot: 'Mimar Olarak Atandığınız' })}
         ${PAGES.kpi('Aksiyon Bekleyen Faturalar', fmtInt(c.fatura), { ic: 'receipt', tone: 'violet', href: '#/m/insaat/aksiyon-bekleyen-faturalarim', foot: `${c.dask} DASK Poliçesi Yenilenecek` })}
       </div>
-      ${APP.autoOn('afet') ? '<div data-afet style="margin-bottom:16px"></div>' : ''}
+      ${APP.autoOn('afet') ? '<div data-afet data-wid="afet" style="margin-bottom:16px"></div>' : ''}
       <div class="grid g-main home-main"><div class="stack" data-left></div><div class="stack" data-right></div></div>
       <div class="grid g-2 home-pins" style="margin-top:16px" data-pins></div>
       <div class="grid g-2" style="margin-top:16px" data-charts></div>
@@ -484,10 +566,11 @@
     const af = root.querySelector('[data-afet]');
     if (af && window.AFET) { const tab = { deprem: 'uyari', yagis: 'uyari' }[params.afet] || params.afet; AFET.renderCard(af, tab ? { tab } : {}); if (params.afet) setTimeout(() => af.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120); }
     if (!DB.hasData()) {
-      root.querySelector('.hero').insertAdjacentHTML('afterend', `<div class="card" style="margin-bottom:16px;border:2px dashed var(--warning)"><div class="card-body row" style="gap:14px;flex-wrap:wrap"><span class="kpi-icon warning" style="width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--warning-bg);color:var(--warning)">${icon('upload')}</span><div style="flex:1;min-width:240px"><b>Henüz veri yüklenmedi</b><div class="muted" style="font-size:13px">Portal boş kabuk olarak açılır. Veri dosyanızı (.xlsx) yükleyin; tüm modüller anında bu veriyle çalışır. Denemek için kurgusal deneme dosyasını kullanabilirsiniz.</div></div><a class="btn btn-primary" href="#/ayarlar">${icon('upload', 'sm')}Veri Dosyasını Geri Yükle</a></div></div>`);
+      root.querySelector('.hero').insertAdjacentHTML('afterend', `<div class="card" data-nodata style="margin-bottom:16px;border:2px dashed var(--warning)"><div class="card-body row" style="gap:14px;flex-wrap:wrap"><span class="kpi-icon warning" style="width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--warning-bg);color:var(--warning)">${icon('upload')}</span><div style="flex:1;min-width:240px"><b>Henüz veri yüklenmedi</b><div class="muted" style="font-size:13px">Portal boş kabuk olarak açılır. Veri dosyanızı (.xlsx) yükleyin; tüm modüller anında bu veriyle çalışır. Denemek için kurgusal deneme dosyasını kullanabilirsiniz.</div></div><a class="btn btn-primary" href="#/ayarlar">${icon('upload', 'sm')}Veri Dosyasını Geri Yükle</a></div></div>`);
     }
     root.querySelector('[data-h=talep]').onclick = () => APP.newTalep();
     root.querySelector('[data-h=search]').onclick = openPalette;
+    root.querySelector('[data-h=edit]').onclick = () => { homeEditing = !homeEditing; rerender(); };
     const L = root.querySelector('[data-left]'), R = root.querySelector('[data-right]');
     const saCols = [{ l: 'Tarih', f: (r) => fmtDate(r.tarih) }, { l: 'Form Numarası', f: (r) => `<span class="cell-link">${esc(r.talNo)}</span>` }, { l: 'Form Konusu', f: (r) => esc(r.konu) }, { l: 'Statü', f: (r) => badge(r.durum) }, { l: 'Düzenleyen', f: (r) => esc(r.talepEden) }];
     L.appendChild(PAGES.card(`Onay Bekleyen Formlar <span class="count-pill">${onay.length}</span>`, PAGES.miniTable(saCols, onay.slice(0, 6), { onRow: (r) => (location.hash = `#/r/sa/${r.talNo}`) }), { flush: true, actions: `<a class="btn btn-sm btn-ghost" href="#/m/satinalma/onayimda">Tümü ${icon('arrowRight', 'sm')}</a>` }));
@@ -515,8 +598,8 @@
     up.sort((a, b) => (a.d < b.d ? -1 : 1));
     ch.appendChild(PAGES.card('Yaklaşan tarihler', up.length ? `<ul class="list-plain">${up.slice(0, 7).map((x) => `<li><span class="li-ic">${icon(x.ic, 'sm')}</span><div class="li-t"><a href="${x.r}">${esc(x.t)}</a><small>${esc(x.s)}</small></div><span class="tag nowrap">${UI.relDate(x.d)}</span></li>`).join('')}</ul>` : '<p class="muted" style="padding:18px;margin:0">Yaklaşan tarih yok.</p>', { flush: true }));
     pinnedCards(root.querySelector('[data-pins]'));
-    if (!root.querySelector('[data-pins]').children.length) root.querySelector('[data-pins]').remove();
     if (window.KURAL) KURAL.home(root);
+    homeLayout(root);
     if (params.not) setTimeout(() => { const n = root.querySelector('#notlar'); n && n.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 120);
     if (!LS.get('toured', false)) setTimeout(() => { if (location.hash === '#/' || location.hash === '') toast('Yeni arayüze hoş geldiniz! Kısa bir tur ister misiniz?', { action: 'Turu başlat', onAction: startTour, ms: 9000 }); LS.set('toured', true); }, 800);
   }
@@ -572,7 +655,7 @@
             <small class="muted" data-xcount>Hiçbir tablo seçilmedi</small>
             <div class="row" style="flex-wrap:wrap"><button class="btn" data-s="xpout">${icon('download', 'sm')}Seçilenleri yedekle</button><label class="btn">${icon('upload', 'sm')}Kısmi geri yükle<input type="file" accept=".xlsx" hidden data-s="xpin"></label></div></div>
         </div>
-        <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn btn-danger" data-s="reset">${icon('trash', 'sm')}Tüm veriyi ve tercihleri sil</button></div></div></div>`;
+        <div class="row" style="margin-top:16px;justify-content:flex-end;flex-wrap:wrap"><button class="btn" data-s="homereset">${icon('home', 'sm')}Ana Sayfayı Sıfırla</button><button class="btn" data-s="favreset">${icon('star', 'sm')}Favorileri Sıfırla</button><button class="btn btn-danger" data-s="reset">${icon('trash', 'sm')}Tüm veriyi ve tercihleri sil</button></div></div></div>`;
     const busy = (on) => root.querySelectorAll('#veri .btn').forEach((b) => b.classList.toggle('disabled', on));
     const selSheets = () => [...root.querySelectorAll('[data-xt]:checked')].map((x) => x.dataset.xt);
     async function doRestore(f, full) {
@@ -606,8 +689,10 @@
       if (a === 'xdemo' && (await UI.confirmBox('Deneme Verisi Oluştur', 'Portal kurgusal örnek veriyle doldurulacak. Bu tarayıcıdaki mevcut verinin yerini alır.', 'Oluştur', true))) wrap(async () => { await DB.replaceData(JSON.parse(JSON.stringify(DB.DEMO)), { kaynak: 'Deneme verisi' }, { full: true }); window.AFET && AFET.reset(); EXCEL.resetCatalog(); APP.applyUser(); renderNav(); rerender(); }, 'Deneme Verisi Oluşturuldu');
       if (a === 'xtpl') wrap(EXCEL.template, 'Boş Şablon İndirildi');
       if (a === 'xpout') { const sel = selSheets(); if (!sel.length) { toast('En az bir tablo işaretleyin', { type: 'error' }); return; } wrap(() => EXCEL.backupPartial(sel), `${sel.length} alt başlık indirildi`); }
-      if (a === 'setout') { const keys = ['theme', 'collapsed', 'favs', 'auto', 'prefs', 'navGroups', 'openMods', 'rapor.plan', 'afet.tab', 'afet.big', 'slaOpenOnly', 'vekalet']; const m = LS.get('rapor.mail', null); const ayarlar = Object.fromEntries(keys.map((k) => [k, LS.get(k, null)]).filter(([, v]) => v != null)); if (m) ayarlar['rapor.mail'] = { url: m.url, token: '' }; UI.download(`IsleyisPortal_Ayarlar_${TODAY}.json`, JSON.stringify({ uygulama: 'isleyis-portal-ayarlar', tarih: new Date().toISOString(), ayarlar }, null, 1), 'application/json'); toast('Ayarlar indirildi (güvenlik anahtarı hariç)'); }
+      if (a === 'setout') { const keys = ['theme', 'collapsed', 'favs', 'auto', 'prefs', 'navGroups', 'openMods', 'rapor.plan', 'afet.tab', 'afet.big', 'slaOpenOnly', 'vekalet', 'homeLayout', 'homeTables']; const m = LS.get('rapor.mail', null); const ayarlar = Object.fromEntries(keys.map((k) => [k, LS.get(k, null)]).filter(([, v]) => v != null)); if (m) ayarlar['rapor.mail'] = { url: m.url, token: '' }; UI.download(`IsleyisPortal_Ayarlar_${TODAY}.json`, JSON.stringify({ uygulama: 'isleyis-portal-ayarlar', tarih: new Date().toISOString(), ayarlar }, null, 1), 'application/json'); toast('Ayarlar indirildi (güvenlik anahtarı hariç)'); }
       if (a === 'vek') openVekalet(); if (a === 'oto') openAutomation(); if (a === 'tour') startTour();
+      if (a === 'homereset' && (await UI.confirmBox('Ana Sayfayı Sıfırla', 'Ana sayfadaki bileşenlerin yeri, boyutu ve kaldırdığınız bileşenler varsayılana döner; ana sayfaya eklediğiniz tablolar kaldırılır. Verileriniz silinmez.', 'Sıfırla', true))) { LS.del('homeLayout'); LS.del('homeTables'); toast('Ana Sayfa Varsayılana Döndü'); }
+      if (a === 'favreset' && (await UI.confirmBox('Favorileri Sıfırla', `${fmtInt(LS.get('favs', []).length)} favori menü kaldırılacak. Verileriniz silinmez.`, 'Sıfırla', true))) { LS.del('favs'); renderNav(); toast('Favoriler Sıfırlandı'); }
       if (a === 'reset' && (await UI.confirmBox('Tüm veriyi sil', 'Bu tarayıcıdaki tüm veri, taslaklar ve tercihler silinecek. Önce Veri Dosyasını Yedekle ile yedek almanız önerilir. Bu işlem geri alınamaz.', 'Sil', true))) { await DB.resetAll(); location.hash = '#/'; location.reload(); } });
   }
 
@@ -626,7 +711,6 @@
         <div class="login-meta"><label class="check"><input type="checkbox" id="lr"> Beni hatırla</label><a href="#" id="forgot">Şifremi unuttum</a></div>
         <button class="btn btn-primary" type="submit">Giriş yap ${icon('arrowRight', 'sm')}</button>
         <div class="demo-note">${icon('info', 'sm')}<span>Demo sürümü: herhangi bir kullanıcı adı ve şifre ile giriş yapabilirsiniz. Veriler örnek amaçlıdır.</span></div>
-        <div class="login-foot">v2.0 · İşleyiş + Kibele birleşik arayüz · ${fmtDate(TODAY)}</div>
       </form></div></div>`;
     const f = $('.login-box'); const u = $('#lu'), p = $('#lp');
     $('#pwT').onclick = () => { p.type = p.type === 'password' ? 'text' : 'password'; $('#pwT').innerHTML = icon(p.type === 'password' ? 'eye' : 'eyeOff', 'sm'); };

@@ -13,9 +13,9 @@
 Kurulum, bağımlılık veya derleme adımı gerekmez.
 
 | Yöntem | Nasıl |
-|---|---|
+| --- | --- |
 | **GitHub Pages** | Depo ayarlarında *Pages › Branch: main / root* seçin; site `https://<kullanıcı>.github.io/Portal/` adresinde açılır. |
-| **Yerel sunucu** | Klasörde `py -m http.server 5517` çalıştırın, ardından <http://localhost:5517> adresini açın. |
+| **Yerel sunucu** | Klasörde `py -m http.server 5517` çalıştırın, ardından [http://localhost:5517](http://localhost:5517) adresini açın. |
 | **Doğrudan dosya** | `index.html` dosyasına çift tıklayın (Excel işlemleri için yerel sunucu önerilir). |
 
 Giriş ekranında herhangi bir kullanıcı adı ve parola ile oturum açılır. Gerçek bir kimlik doğrulama yoktur; kurumsal kullanımda bir kimlik sağlayıcıya bağlanmalıdır.
@@ -27,7 +27,7 @@ Giriş ekranında herhangi bir kullanıcı adı ve parola ile oturum açılır. 
 3. **Veri Dosyasını Geri Yükle** ile yükleyin. Önizlemede hangi tabloların alınacağını tek tek seçebilirsiniz (kısmi geri yükleme yalnızca seçilen sekmeleri değiştirir).
 4. **Veri Dosyasını Yedekle** ile istediğiniz an tüm verinin yedeğini alın.
 
-```mermaid
+```
 flowchart LR
   A[Boş Şablon] --> B[Excel'i Doldur]
   B --> C[Geri Yükle]
@@ -46,7 +46,7 @@ flowchart LR
 ## Modüller
 
 | Modül | İçerik |
-|---|---|
+| --- | --- |
 | **İnşaat Yönetimi** | Projeler, faturalar, raporlar, proje değerlendirme |
 | **Emlak Yönetimi** | Bina ve şube kartları, gayrimenkuller, vergi ödemeleri, şube reklamları, DASK, erişilebilirlik |
 | **Talep Yönetimi** | Talepler, iş emirleri, görevler, firmalar ve iş yükü, hakediş |
@@ -60,6 +60,7 @@ flowchart LR
 - **Otomatik Raporlama:** Herhangi bir liste (o anki filtresiyle) veya bir Atölye çalışması günlük, haftalık ya da aylık `.xlsx` raporuna dönüşür. Rapor tarayıcıda indirilmeye hazır tutulur ve isteğe bağlı olarak e-posta ile gönderilir.
 - **Eksik Bilgi Uyarıları:** Disipline göre (mimari, inşaat, mekanik, elektrik) eksik alanlar ilgili sorumluya gösterilir; Müdür Yardımcısı tek tuşla eksikleri sorumlulara bildirebilir.
 - **Yönetici Notları:** Süreli notlar, canlı geri sayım ve hatırlatma.
+- **Kişiselleştirilebilir Ana Sayfa:** *Ana Sayfayı Düzenle* ile bileşenler sürüklenerek taşınır, sağ alt köşeden boyutlandırılır, kaldırılır ve geri eklenir. Düzen tarayıcıda saklanır; *Ayarlar › Ana Sayfayı Sıfırla* ve *Favorileri Sıfırla* ile varsayılana dönülür.
 - **Arama ve Gezinme:** Komut paleti (Ctrl+K), favori menüler, son görüntülenenler, ana sayfaya tablo sabitleme, rehberli tanıtım turu.
 - **Görünümler:** Tablo, Kanban panosu, harita; sütun seçimi, toplu işlemler, yazdırma.
 - **Tema:** Açık, koyu ve sistem teması; mobilde alt gezinme çubuğu.
@@ -74,7 +75,7 @@ flowchart LR
 ## Dosya Yapısı
 
 | Dosya | İçerik |
-|---|---|
+| --- | --- |
 | `index.html` | Giriş noktası |
 | `assets/css/app.css` | Tasarım sistemi (açık/koyu tema, duyarlı yerleşim, animasyonlar) |
 | `assets/css/glass.css` | Cam görünüm katmanı |
