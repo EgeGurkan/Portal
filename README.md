@@ -27,7 +27,7 @@ Giriş ekranında herhangi bir kullanıcı adı ve parola ile oturum açılır. 
 3. **Veri Dosyasını Geri Yükle** ile yükleyin. Önizlemede hangi tabloların alınacağını tek tek seçebilirsiniz (kısmi geri yükleme yalnızca seçilen sekmeleri değiştirir).
 4. **Veri Dosyasını Yedekle** ile istediğiniz an tüm verinin yedeğini alın.
 
-```
+```mermaid
 flowchart LR
   A[Boş Şablon] --> B[Excel'i Doldur]
   B --> C[Geri Yükle]
@@ -38,10 +38,11 @@ flowchart LR
 
 ### Excel Dosya Düzeni
 
-- Sekme sırası: `_Bilgi`, `Kullanicilar`, `Notlar`, `Atolyeler`, ardından her modül için önce genel bilgi sekmesi, sonra o modüle ait tablo sekmeleri (ör. `EmlakYonetimi`, `Emlak_Subeler`, `Emlak_SubeReklamlar`, `Kibele_Kalemler`, `Kibele_Tedarikciler`).
+- Sekme sırası: `_Bilgi`, `Kullanicilar`, `Notlar`, `Atolyeler`, `Degisiklikler` (değişiklik geçmişi), ardından her modül için önce genel bilgi sekmesi, sonra o modüle ait tablo sekmeleri (ör. `EmlakYonetimi`, `Emlak_Subeler`, `Emlak_SubeReklamlar`, `Kibele_Kalemler`, `Kibele_Tedarikciler`).
 - Başlıklar alan kimlikleridir (`snake_case`). Ekrandaki her sütunun Excel'de bir karşılığı vardır; ekranda bir sütun başlığının üzerine gelince alan kimliği görünür.
 - Alt tablolar, üst kayda bir anahtar sütunu ve bir `sira` sütunu ile bağlanır.
-- Excel okuma ve yazma, ekranı dondurmamak için ayrı bir iş parçacığında (Web Worker) çalışır.
+- Excel okuma ve yazma, ekranı dondurmamak için ayrı bir iş parçacığında (Web Worker) çalışır; veri dosyası, liste dışa aktarımı, Atölye ve zamanlanmış raporlar aynı katmanı kullanır.
+- Geri yüklemeden önce önizleme gösterilir: sekme başına eklenecek / güncellenecek / silinecek kayıt sayısı, değişecek hücre örnekleri (eski → yeni) ve satır bazlı doğrulama uyarıları (bozuk tarih, sayı olmayan değer, boş veya yinelenen anahtar, eşleşmeyen alt kayıt, tanınmayan sütun).
 
 ## Modüller
 
@@ -64,6 +65,42 @@ flowchart LR
 - **Arama ve Gezinme:** Komut paleti (Ctrl+K), favori menüler, son görüntülenenler, ana sayfaya tablo sabitleme, rehberli tanıtım turu.
 - **Görünümler:** Tablo, Kanban panosu, harita; sütun seçimi, toplu işlemler, yazdırma.
 - **Tema:** Açık, koyu ve sistem teması; mobilde alt gezinme çubuğu.
+
+### Veri Yönetimi ve Hızlı İşlem
+
+- **Portal Asistanı:** Sağ alttaki sohbet penceresine doğal Türkçe soru yazılır (“Ataşehir/İstanbul şubesi çalışma ruhsatı var mı?”, “2026-0624 metrekaresi kaç?”, ardından “peki bütçesi?”). Soru, kayıt kimliği ve alan kimliğiyle eşleştirilir; cevapta Kayıt ID ve Alan ID gösterilir, karta tek tıkla gidilir. Harici servis veya yapay zekâ kullanmaz, tamamen tarayıcıda çalışır.
+- **Kayıtlı Görünümler:** Liste ekranlarında hazır sekmeler (Geciken İşler, Son 30 Gün, Eksik Verisi Olan, Disiplin Eksiklerim, Sorumluluğumdakiler) ve kullanıcının adlandırıp kaydettiği filtre kombinasyonları.
+- **Filtreli veya Tüm Veri Dışa Aktarımı:** Excel'e aktarırken “mevcut filtrelenmiş görünüm” ya da “tüm veri” seçilir.
+- **Doğrulamalı İçe Aktarım:** Önizlemede satır bazlı hatalar ve değişecek hücreler (eski → yeni) renk kodlarıyla gösterilir.
+
+### Takip, Uyarı ve Hesap Verebilirlik
+
+- **Eksik Veri ve Risk Radarı:** Üst çubukta eksik veri ve kritik gecikme sayaçları; tıklayınca kayıt türüne ve disipline göre döküm açılır, seçilen satır listesi süzülmüş olarak gelir.
+- **Değişiklik Geçmişi:** Her düzenleme “kim, ne zaman, eski değer → yeni değer” olarak kaydedilir; kartlardaki *Geçmiş* düğmesiyle görülür ve Excel yedeğine dahildir.
+- **Son Tarihler:** Görev hedefleri, vergi ve fatura vadeleri, DASK bitişleri için görsel geri sayım (Son 3 Gün, Gecikti); geciken işler listenin başında; listeyi e-posta / mesaj formatında özet metin olarak kopyalama.
+- **Sabitlenmiş Yönetici Notları:** Şube, bina, gayrimenkul, proje ve görev kartlarında en güncel not üstte sabit, öncekiler kronolojik arşivde.
+
+### Kullanıcı Deneyimi ve Veri Güvenliği
+
+- **Geri Al:** Kayıt ve içe aktarım sonrası 9 saniyelik *Geri Al* bildirimi ve Ctrl+Z. Değişiklikler anında tarayıcıya kaydedilir; üst çubukta son kayıt, son yedek ve son dışa aktarma zamanı görünür.
+- **Sütun ve Yoğunluk:** Sütun gizleme ve Rahat / Normal / Kompakt satır yüksekliği.
+- **Yönetici Özeti Yazdır:** Özet metrikler, kritik uyarılar ve listelerden seçilen kayıtlar A4 yazdırılabilir tek sayfada.
+
+### Operasyonel Akış ve Karar Destek
+
+- **Vade ve Yenileme Takvimi:** DASK, emlak vergisi, proje etap / hedef bitiş / geçici kabul, görev hedefi, fatura vadesi ve yönetici notu son tarihleri tek zaman çizelgesinde; 30 / 60 / 90 gün ve süresi geçmiş filtreleri.
+- **Bütçe → Taahhüt → Gerçekleşen:** Satın alma sihirbazında isteğe bağlı *İlgili Proje / Şube Kodu*; proje kartında üçlü grafik ve erken bütçe aşımı uyarısı.
+- **Karşılaştırma Modu:** Listede 2–4 kayıt seçilip yan yana karşılaştırılır (şubelerde m², kira/m², erişilebilirlik skoru, deprem ivmesi, açık talep sayısı); en iyi ve en zayıf değerler renklenir.
+- **Brifingi Kopyala:** Kartın özet bilgilerini, eksik veri uyarılarını, açık işlerini ve notlarını e-posta / Teams mesajına hazır metin olarak panoya kopyalar.
+- **Görev Kapanış Kontrol Listesi:** Görev onaylanırken veya hakediş girilirken kategoriye göre zorunlu maddeler ve fotoğraf / doküman bağlantısı.
+- **Kural Ayarları:** Eksik veri kuralları arayüzden pasife alınabilir, yeni zorunlu alan kuralı eklenebilir (yönetici rolleri).
+- **Hızlı Rol Değiştirici:** Kullanıcı menüsünden tek tıkla Mimar / Müdür Yardımcısı / İş Emri Sahibi görünümü.
+
+### Teknik
+
+- **Çevrimdışı Çalışma (PWA):** `manifest.webmanifest` ve `sw.js` ile uygulama kurulabilir; internet kesildiğinde arayüz önbellekten açılır, veriler zaten tarayıcıdadır.
+- **Sekmeler Arası Eşitleme:** Portal birden fazla sekmede açıksa bir sekmede kaydedilen veri diğerlerine anında yansır; veriler birbirini ezmez.
+- **IndexedDB Depolama:** Veri kümeleri ve hazır rapor dosyaları IndexedDB'de tutulur; localStorage yalnızca küçük tercihler için kullanılır.
 
 ## Gizlilik ve Güvenlik
 
@@ -88,6 +125,8 @@ flowchart LR
 | `assets/js/excel.js`, `excel-worker.js` | Çok sekmeli Excel içe ve dışa aktarma |
 | `assets/js/kurallar.js` | Eksik bilgi kuralları ve yönetici notları |
 | `assets/js/atolye.js` | Atölye çalışma alanı |
+| `assets/js/asistan.js` | Portal Asistanı (kayıt ve alan eşleştirmeli sohbet) |
+| `manifest.webmanifest`, `sw.js`, `assets/icon*` | Çevrimdışı çalışma (PWA) ve uygulama simgeleri |
 | `assets/vendor/xlsx.full.min.js` | SheetJS Community Edition 0.20.3 (Apache 2.0) |
 | `apps-script/RaporMail.gs` | İsteğe bağlı e-posta servisi |
 

@@ -118,6 +118,24 @@
     setTimeout(() => { el.style.transition = 'opacity .3s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, opts.ms || 3600);
   }
 
+  /* ---------- panoya kopyalama ---------- */
+  async function copyText(text, msg = 'Panoya kopyalandı') {
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) { const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0;left:-9999px'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e2) { toast('Kopyalanamadı: tarayıcı panoya erişime izin vermedi', { type: 'error' }); ta.remove(); return false; } ta.remove(); }
+    toast(msg); return true;
+  }
+  /* ---------- son tarih geri sayımı ---------- */
+  // Açık işler için görsel etiket: gecikti / bugün / son N gün / N gün
+  function countdown(iso, open = true) {
+    if (!iso || !open) return '';
+    const d = Math.round((new Date(String(iso).slice(0, 10)) - new Date(DB.iso(DB.TODAY))) / 864e5);
+    if (d < 0) return `<span class="badge danger cd">${-d} Gün Gecikti</span>`;
+    if (d === 0) return '<span class="badge danger cd">Bugün Son Gün</span>';
+    if (d <= 3) return `<span class="badge warning cd">Son ${d} Gün</span>`;
+    if (d <= 7) return `<span class="badge info plain cd">${d} Gün</span>`;
+    return '';
+  }
+
   /* ---------- modal & drawer ---------- */
   const stack = [];
   function openLayer({ title, body, foot, wide, drawer, onClose, icon: ic }) {
@@ -145,7 +163,7 @@
       const foot = document.createElement('div'); foot.style.display = 'contents';
       foot.innerHTML = `<button class="btn" data-close>Vazgeç</button><button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-ok>${esc(okLabel)}</button>`;
       let ok = false;
-      const l = modal({ title, body: `<p style="margin:0;color:var(--text-2)">${text}</p>`, foot, onClose: () => res(ok) });
+      const l = modal({ title, wide: String(text).length > 1200, body: `<div style="margin:0;color:var(--text-2)">${text}</div>`, foot, onClose: () => res(ok) });
       foot.querySelector('[data-ok]').onclick = () => { ok = true; l.close(); };
     });
   }
@@ -376,7 +394,7 @@
     try {
       const buf = await EXCEL.run('write', { sheets: [{ name: String(name).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) || 'Liste', filter: true, widths: cols.map((c) => Math.min(40, Math.max(10, String(c.label).length + 4))), aoa }] });
       download(`${name}.xlsx`, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-      if (!silent) toast(`${rows.length} kayıt Excel olarak indirildi`);
+      if (!silent) { toast(`${rows.length} kayıt Excel olarak indirildi`); DB.LS.set('lastExport', new Date().toISOString()); window.dispatchEvent(new Event('db:backup')); }
     } catch (e) { toast('Excel oluşturulamadı: ' + e.message, { type: 'error' }); }
   }
   // .xlsx ilk sayfasını metin satırlarına çevirir (içe aktarma ekranı CSV ile aynı ayrıştırmayı kullanır)
@@ -500,11 +518,18 @@
   function Grid(root, o) {
     const prefsAll = DB.LS.get('prefs', {}); const pr = prefsAll[o.id] || {};
     const st = {
-      q: '', f: {}, sort: o.sort || null, page: 1, size: pr.size || 25, dense: !!pr.dense,
+      q: '', f: {}, sort: o.sort || null, page: 1, size: pr.size || 25, density: pr.density || (pr.dense ? 'kompakt' : 'normal'),
       hidden: new Set(pr.hidden || o.columns.filter((c) => c.hidden).map((c) => c.key)),
       chip: o.chipDefault || 'all', mode: pr.mode && (o.modes || ['table']).includes(pr.mode) ? pr.mode : (o.modes || ['table'])[0], sel: new Set(), showF: !!pr.showF,
+      preset: null, view: null,
     };
-    const savePrefs = () => { const all = DB.LS.get('prefs', {}); all[o.id] = { size: st.size, dense: st.dense, hidden: [...st.hidden], mode: st.mode, showF: st.showF }; DB.LS.set('prefs', all); };
+    const savePrefs = () => { const all = DB.LS.get('prefs', {}); all[o.id] = { size: st.size, density: st.density, hidden: [...st.hidden], mode: st.mode, showF: st.showF }; DB.LS.set('prefs', all); };
+    // Kayıtlı görünümler: hazır (preset) + kullanıcının kaydettiği filtre kombinasyonları, tek tıkla açılan sekmeler
+    const presets = o.presets || [];
+    const userViews = () => (DB.LS.get('views', {})[o.id] || []);
+    const saveViews = (l) => { const all = DB.LS.get('views', {}); all[o.id] = l; DB.LS.set('views', all); };
+    const DENS = [['rahat', 'Rahat'], ['normal', 'Normal'], ['kompakt', 'Kompakt']];
+    const densCls = () => (st.density === 'kompakt' ? 'dense' : st.density === 'rahat' ? 'comfy' : '');
     const keyOf = (r) => String(r[o.key]);
     const cols = () => o.columns.filter((c) => !st.hidden.has(c.key));
     // dışa aktarımda kayıt anahtarı her zaman bulunur (içe aktarırken eşleştirme için)
@@ -520,18 +545,88 @@
         ${modes.length > 1 ? `<div class="btn-group" role="tablist">${modes.map((m) => `<button data-mode="${m}" class="${m === st.mode ? 'on' : ''}" title="${modeLabel[m]} görünümü">${icon(modeIcon[m], 'sm')}<span>${modeLabel[m]}</span></button>`).join('')}</div>` : ''}
         <button class="icon-btn ${st.showF ? 'active' : ''}" data-act="filters" title="Sütun filtreleri">${icon('filter', 'sm')}</button>
         <button class="icon-btn" data-act="cols" title="Sütunları seç">${icon('columns', 'sm')}</button>
-        <button class="icon-btn ${st.dense ? 'active' : ''}" data-act="dense" title="Sıkı görünüm">${icon('list', 'sm')}</button>
+        <button class="icon-btn ${st.density !== 'normal' ? 'active' : ''}" data-act="dense" title="Satır yoğunluğu: Rahat / Normal / Kompakt">${icon('list', 'sm')}</button>
+        <button class="icon-btn" data-act="copy" title="Özet metni kopyala (e-posta / mesaj için)">${icon('copy', 'sm')}</button>
         <button class="icon-btn" data-act="export" title="Excel'e gönder (.xlsx indir)">${icon('download', 'sm')}</button>
         ${o.onImport ? `<button class="icon-btn" data-act="import" title="Excel'den içe aktar (.xlsx)">${icon('upload', 'sm')}</button>` : ''}
         <button class="icon-btn" data-act="print" title="Yazdır">${icon('printer', 'sm')}</button>
       </div>
+      <div class="view-tabs" data-views></div>
       <div class="bulkbar hide" data-bulk></div>
       <div data-host></div>`;
     const host = root.querySelector('[data-host]');
     const search = root.querySelector('[data-grid-search]');
     let deb; search.addEventListener('input', () => { clearTimeout(deb); deb = setTimeout(() => { st.q = search.value; st.page = 1; refresh(); }, 120); });
 
-    function filtered() { return filterRows(o.rows(), o.columns, o.chips, st); }
+    function filtered() {
+      let rows = o.rows();
+      const p = st.preset && presets.find((x) => x.id === st.preset); if (p) rows = rows.filter(p.test);
+      rows = filterRows(rows, o.columns, o.chips, st);
+      // Geciken işler, kullanıcı başka bir sıralama seçmediyse en üstte
+      if (o.lateFirst && !st.sort) { const late = [], rest = []; rows.forEach((r) => (o.lateFirst(r) ? late : rest).push(r)); rows = late.concat(rest); }
+      return rows;
+    }
+    function renderViews() {
+      const el = root.querySelector('[data-views]'); if (!el) return;
+      const uv = userViews(); const base = o.rows();
+      const cnt = (p) => { try { return fmtInt(base.filter(p.test).length); } catch (e) { return ''; } };
+      el.innerHTML = `<button class="vtab ${!st.preset && !st.view ? 'on' : ''}" data-v="">${icon('list', 'sm')}Tüm Görünüm</button>${presets.map((p) => `<button class="vtab ${st.preset === p.id && !st.view ? 'on' : ''}" data-p="${esc(p.id)}" title="${esc(p.desc || '')}">${icon(p.icon || 'filter', 'sm')}${esc(p.label)} <span class="count">${cnt(p)}</span></button>`).join('')}${uv.map((v) => `<span class="vtab user ${st.view === v.id ? 'on' : ''}" data-u="${esc(v.id)}" role="button" tabindex="0">${icon('star', 'sm')}${esc(v.ad)}<button class="vx" data-del="${esc(v.id)}" title="Görünümü sil" aria-label="Görünümü sil">${icon('x', 'sm')}</button></span>`).join('')}<button class="vtab add" data-save title="Ekrandaki arama, durum, sütun filtreleri, sıralama ve sütunları ad vererek kaydet">${icon('plus', 'sm')}Görünümü Kaydet</button>`;
+      el.onclick = async (e) => {
+        const del = e.target.closest('[data-del]'); if (del) { e.stopPropagation(); saveViews(userViews().filter((v) => v.id !== del.dataset.del)); if (st.view === del.dataset.del) st.view = null; renderViews(); toast('Görünüm silindi'); return; }
+        if (e.target.closest('[data-save]')) { saveViewDialog(); return; }
+        const p = e.target.closest('[data-p]'); if (p) { applyState({ preset: p.dataset.p }); return; }
+        const u = e.target.closest('[data-u]'); if (u) { const v = userViews().find((x) => x.id === u.dataset.u); if (v) { applyState(v.st); st.view = v.id; renderViews(); } return; }
+        if (e.target.closest('[data-v]')) applyState({});
+      };
+    }
+    function applyState(s = {}) {
+      st.q = s.q || ''; st.f = { ...(s.f || {}) }; st.chip = s.chip || o.chipDefault || 'all'; st.sort = s.sort ? { ...s.sort } : o.sort || null; st.preset = s.preset || null; st.view = null; st.page = 1;
+      if (Array.isArray(s.cols) && s.cols.length) st.hidden = new Set(o.columns.filter((c) => !s.cols.includes(c.key)).map((c) => c.key));
+      if (Object.keys(st.f).length) st.showF = true;
+      search.value = st.q; renderChips(); renderViews(); if (st.mode === 'table') buildHead(); refresh();
+    }
+    function saveViewDialog() {
+      const foot = document.createElement('div'); foot.style.display = 'contents'; foot.innerHTML = '<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>Kaydet</button>';
+      const m = modal({ title: 'Görünümü Kaydet', icon: 'star', body: `<div class="field"><label for="vw_ad">Görünüm adı</label><input class="input" id="vw_ad" maxlength="40" placeholder="örn. İstanbul'daki geciken işler"></div><p class="muted" style="font-size:12.5px;margin:6px 0 0">Kaydedilenler: ${esc([st.preset ? `hazır görünüm “${(presets.find((p) => p.id === st.preset) || {}).label}”` : '', st.q ? `arama “${st.q}”` : '', st.chip !== 'all' ? `durum “${st.chip}”` : '', Object.values(st.f).filter(Boolean).length ? `${Object.values(st.f).filter(Boolean).length} sütun filtresi` : '', st.sort ? 'sıralama' : '', `${cols().length} sütun`].filter(Boolean).join(', '))}. Görünüm bu tarayıcıda saklanır ve ayar dosyasıyla taşınır.</p>`, foot });
+      const inp = m.el.querySelector('#vw_ad'); setTimeout(() => inp.focus(), 40);
+      const ok = () => { const ad = inp.value.trim(); if (!ad) { inp.classList.add('invalid'); return; } const v = { id: 'V' + Date.now().toString(36), ad, st: snapshot() }; saveViews(userViews().concat([v])); st.view = v.id; m.close(); renderViews(); toast(`“${esc(ad)}” görünümü kaydedildi`); };
+      foot.querySelector('[data-ok]').onclick = ok; inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') ok(); });
+    }
+    // Özet metni: e-posta / Teams mesajına yapıştırmaya hazır
+    function summaryText() {
+      const rows = filtered(); const cs = exportCols().slice(0, 5); const p = st.preset && presets.find((x) => x.id === st.preset);
+      const parts = [`${o.title || 'Liste'} · ${fmtInt(rows.length)} kayıt (${new Date().toLocaleDateString('tr-TR')})`];
+      const ft = [p ? `Görünüm: ${p.label}` : '', st.q ? `Arama: ${st.q}` : '', st.chip !== 'all' ? `Durum: ${st.chip}` : '', ...Object.entries(st.f).filter(([, v]) => v).map(([k, v]) => `${(o.columns.find((c) => c.key === k) || { label: k }).label}: ${v}`)].filter(Boolean);
+      if (ft.length) parts.push(`Filtre: ${ft.join(' · ')}`);
+      if (o.lateFirst) { const n = rows.filter(o.lateFirst).length; if (n) parts.push(`⚠ ${fmtInt(n)} kayıt gecikmede (listenin başında)`); }
+      parts.push('');
+      rows.slice(0, 20).forEach((r, i) => parts.push(`${i + 1}. ${cs.map((c) => cellText(c, r)).filter(Boolean).join(' · ')}${o.lateFirst && o.lateFirst(r) ? ' [GECİKTİ]' : ''}`));
+      if (rows.length > 20) parts.push(`… ve ${fmtInt(rows.length - 20)} kayıt daha`);
+      parts.push('', 'İşleyiş Portal');
+      return parts.join('\n');
+    }
+    // 2–4 kaydı yan yana karşılaştırma
+    function compareDialog(sel) {
+      const cmp = o.compare || {}; const extra = cmp.extra || [];
+      const fields = cols().map((c) => ({ l: c.label, num: ['num', 'money', 'int', 'progress'].includes(c.type), v: (r) => rawVal(c, r), t: (r) => cellText(c, r), better: c.better })).concat(extra.map((x) => ({ l: x.l, num: x.num !== false, v: x.f, t: (r) => { const v = x.f(r); return v == null || v === '' ? '—' : x.fmt ? x.fmt(v) : typeof v === 'number' ? fmtNum(v, x.dec ?? 0) : String(v); }, better: x.better, extra: true })));
+      const head = sel.map((r) => `<th>${esc(cmp.title ? cmp.title(r) : keyOf(r))}</th>`).join('');
+      const body = fields.map((f) => {
+        const vals = sel.map((r) => f.v(r)); const nums = vals.map((v) => (v === '' || v == null ? null : Number(v))); const ok = f.num && nums.filter((n) => Number.isFinite(n)).length > 1;
+        const mx = ok ? Math.max(...nums.filter(Number.isFinite)) : null; const mn = ok ? Math.min(...nums.filter(Number.isFinite)) : null;
+        const same = new Set(sel.map((r) => f.t(r))).size === 1;
+        return `<tr class="${same ? 'same' : 'differs'} ${f.extra ? 'xtra' : ''}"><th>${esc(f.l)}</th>${sel.map((r, i) => { let cls = ''; if (ok && mx !== mn && f.better) { if (nums[i] === mx) cls = f.better === 'high' ? 'best' : 'worst'; if (nums[i] === mn) cls = f.better === 'low' ? 'best' : 'worst'; } return `<td class="${cls} ${f.num ? 'right num' : ''}">${esc(f.t(r)) || '<span class="muted">—</span>'}</td>`; }).join('')}</tr>`;
+      }).join('');
+      const foot = document.createElement('div'); foot.style.display = 'contents'; foot.innerHTML = `<label class="check" style="margin-right:auto"><input type="checkbox" data-onlydiff> Yalnızca farklı olanlar</label><button class="btn" data-copy>${icon('copy', 'sm')}Metin Olarak Kopyala</button><button class="btn btn-primary" data-close>Kapat</button>`;
+      const m = modal({ title: `Karşılaştır · ${sel.length} kayıt`, icon: 'columns', wide: true, body: `<div class="mini-wrap cmp-wrap"><table class="mini cmp"><thead><tr><th></th>${head}</tr></thead><tbody>${body}</tbody></table></div><p class="muted" style="font-size:12px;margin:8px 0 0"><span class="cmp-key best"></span> en iyi değer <span class="cmp-key worst"></span> en zayıf değer · farklı satırlar vurgulanır</p>`, foot });
+      foot.querySelector('[data-onlydiff]').onchange = (e) => m.el.querySelector('table.cmp').classList.toggle('only-diff', e.target.checked);
+      foot.querySelector('[data-copy]').onclick = () => copyText([`Karşılaştırma · ${o.title || ''}`, ['Alan', ...sel.map((r) => (cmp.title ? cmp.title(r) : keyOf(r)))].join(' | '), ...fields.map((f) => [f.l, ...sel.map((r) => f.t(r) || '—')].join(' | '))].join('\n'));
+    }
+    function exportMenu(anchor) {
+      const all = o.rows(); const fr = filtered(); const box = document.createElement('div');
+      box.innerHTML = `<div class="dd-label">Excel'e Aktar</div><button class="dd-item" data-x="view">${icon('filter', 'sm')}<span><b>Mevcut Filtrelenmiş Görünüm</b><small class="muted" style="display:block">${fmtInt(fr.length)} kayıt · ${cols().length} görünen sütun</small></span></button><button class="dd-item" data-x="all">${icon('table', 'sm')}<span><b>Tüm Veri</b><small class="muted" style="display:block">${fmtInt(all.length)} kayıt · tüm ${o.columns.length} sütun, filtresiz</small></span></button>`;
+      box.onclick = (e) => { const b = e.target.closest('[data-x]'); if (!b) return; closeDropdown(); if (b.dataset.x === 'view') exportCSV(o.title || 'liste', exportCols(), fr); else { const cs = o.columns.slice(); if (o.key && !cs.some((c) => c.key === o.key)) cs.unshift({ key: o.key, label: o.keyLabel || 'Kayıt No' }); exportCSV(`${o.title || 'liste'} - tüm veri`, cs, all); } };
+      dropdown(anchor, box);
+    }
     function renderChips() {
       const el = root.querySelector('[data-chips]'); if (!el) return; if (!o.chips) { el.remove(); return; }
       const all = o.rows(); const opts = o.chips.options || [...new Set(all.map((r) => r[o.chips.key]))].filter(Boolean).map((v) => ({ value: v, label: v }));
@@ -542,7 +637,7 @@
 
     /* --- tablo --- */
     function buildTable() {
-      host.innerHTML = `<div class="card table-card ${st.dense ? 'dense' : ''}"><div class="table-wrap cards"><table class="dt"><thead></thead><tbody></tbody><tfoot></tfoot></table></div><div class="table-foot"></div></div>`;
+      host.innerHTML = `<div class="card table-card ${densCls()}"><div class="table-wrap cards"><table class="dt"><thead></thead><tbody></tbody><tfoot></tfoot></table></div><div class="table-foot"></div></div>`;
       buildHead();
       const tb = host.querySelector('tbody');
       tb.addEventListener('click', (e) => {
@@ -598,10 +693,11 @@
       const b = root.querySelector('[data-bulk]');
       if (!st.sel.size) { b.classList.add('hide'); return; }
       b.classList.remove('hide');
-      b.innerHTML = `${icon('checkCircle', 'sm')}<span>${st.sel.size} kayıt seçildi</span><span class="grow"></span><button class="btn btn-sm" data-b="export">${icon('download', 'sm')}Seçilenleri indir</button>${(o.bulk || []).map((x, i) => `<button class="btn btn-sm" data-b="${i}">${icon(x.icon || 'check', 'sm')}${esc(x.label)}</button>`).join('')}<button class="btn btn-sm btn-ghost" data-b="clear">Seçimi temizle</button>`;
+      b.innerHTML = `${icon('checkCircle', 'sm')}<span>${st.sel.size} kayıt seçildi</span><span class="grow"></span><button class="btn btn-sm" data-b="export">${icon('download', 'sm')}Seçilenleri indir</button><button class="btn btn-sm" data-b="cmp" ${st.sel.size < 2 || st.sel.size > 4 ? 'disabled title="Karşılaştırmak için 2–4 kayıt seçin"' : 'title="Seçilen kayıtları yan yana karşılaştır"'}>${icon('columns', 'sm')}Karşılaştır (2–4 Kayıt)</button>${(o.bulk || []).map((x, i) => `<button class="btn btn-sm" data-b="${i}">${icon(x.icon || 'check', 'sm')}${esc(x.label)}</button>`).join('')}<button class="btn btn-sm btn-ghost" data-b="clear">Seçimi temizle</button>`;
       b.onclick = (e) => {
         const t = e.target.closest('[data-b]'); if (!t) return; const sel = o.rows().filter((r) => st.sel.has(keyOf(r)));
         if (t.dataset.b === 'export') exportCSV(o.title || 'liste', exportCols(), sel);
+        else if (t.dataset.b === 'cmp') { if (sel.length >= 2 && sel.length <= 4) compareDialog(sel); }
         else if (t.dataset.b === 'clear') { st.sel.clear(); renderBulk(); renderBody(); }
         else { o.bulk[+t.dataset.b].fn(sel, () => { st.sel.clear(); renderBulk(); refresh(); }); }
       };
@@ -644,8 +740,14 @@
       if (m) { st.mode = m.dataset.mode; root.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('on', x === m)); host.innerHTML = ''; savePrefs(); refresh(); return; }
       const a = e.target.closest('[data-act]'); if (!a) return;
       if (a.dataset.act === 'filters') { st.showF = !st.showF; a.classList.toggle('active', st.showF); if (!st.showF) { st.f = {}; } savePrefs(); buildHead(); renderBody(); if (st.showF) { const f = host.querySelector('[data-f]'); f && f.focus(); } }
-      if (a.dataset.act === 'dense') { st.dense = !st.dense; a.classList.toggle('active', st.dense); host.querySelector('.table-card').classList.toggle('dense', st.dense); savePrefs(); }
-      if (a.dataset.act === 'export') exportCSV(o.title || 'liste', exportCols(), filtered());
+      if (a.dataset.act === 'dense') {
+        const box = document.createElement('div');
+        box.innerHTML = `<div class="dd-label">Satır Yoğunluğu</div>${DENS.map(([v, l]) => `<button class="dd-item ${st.density === v ? 'on' : ''}" data-d="${v}">${st.density === v ? icon('check', 'sm') : '<span style="width:16px;display:inline-block"></span>'} ${l}</button>`).join('')}`;
+        box.onclick = (ev) => { const b = ev.target.closest('[data-d]'); if (!b) return; st.density = b.dataset.d; a.classList.toggle('active', st.density !== 'normal'); const tc = host.querySelector('.table-card'); if (tc) { tc.classList.remove('dense', 'comfy'); if (densCls()) tc.classList.add(densCls()); } savePrefs(); closeDropdown(); };
+        dropdown(a, box);
+      }
+      if (a.dataset.act === 'copy') copyText(summaryText(), 'Özet metni panoya kopyalandı');
+      if (a.dataset.act === 'export') exportMenu(a);
       if (a.dataset.act === 'import') o.onImport();
       if (a.dataset.act === 'print') window.print();
       if (a.dataset.act === 'cols') {
@@ -657,11 +759,13 @@
       }
     });
 
+    // Raporlama ve kayıtlı görünümler için ekrandaki filtre durumunun kopyası
+    const snapshot = () => ({ q: st.q || '', f: Object.fromEntries(Object.entries(st.f).filter(([, v]) => v && v.trim())), chip: st.chip, sort: st.sort ? { ...st.sort } : null, cols: cols().map((c) => c.key), preset: st.preset || null });
+    if (o.initialPreset && presets.some((p) => p.id === o.initialPreset)) st.preset = o.initialPreset;
     renderChips();
+    renderViews();
     refresh();
-    // Raporlama için ekrandaki filtre durumunun kopyası
-    const snapshot = () => ({ q: st.q || '', f: Object.fromEntries(Object.entries(st.f).filter(([, v]) => v && v.trim())), chip: st.chip, sort: st.sort ? { ...st.sort } : null, cols: cols().map((c) => c.key) });
-    return { refresh: () => { renderChips(); if (st.mode === 'table') { buildHead(); } refresh(); }, focusSearch: () => search.focus(), state: st, snapshot, count: () => filtered().length };
+    return { refresh: () => { renderChips(); renderViews(); if (st.mode === 'table') { buildHead(); } refresh(); }, focusSearch: () => search.focus(), state: st, snapshot, apply: applyState, rows: filtered, summaryText, count: () => filtered().length };
   }
 
   /* ---------- Tur (Hızlı Gezinti) ---------- */
@@ -695,7 +799,8 @@
      CSS text-transform Türkçe "i → İ" dönüşümünü yapmadığı için metin düğümleri tr-TR kuralıyla düzenlenir.
      Veri hücreleri, açıklamalar ve kullanıcı metni değişmez. */
   const TC_SEL = '.btn, .badge, .tag, .chip, .chip-link span, .seg span, .tabs button, .card-head h3, .kpi .kpi-top, .kpi .foot, .nav-item .label, .nav-leaf .nl, .nav-group-title .gl, .dd-item, .dd-label, .field > label, .field > .label, table th, .mini th, .page-head h1, .crumbs, .hero-tabs a, .quick a, .modal-head h3, .legend span, .stepper .st, .empty > b, .afet-kpi small, .afet-foot .btn, .gauge-lbl, .wp-head b, .palette-group, .np-head b, .section > summary, .kv > div > span:first-child, .tour-card h4, .faq summary, .user-btn .meta small, .combo-grp, .tc-list li, .checklist li, .auto-list .li-t > b';
-  const tcWord = (s) => s.replace(/(^|[\s(/·–—-])([a-zçğıöşüâîû])/g, (m, a, b) => a + b.toLocaleUpperCase('tr-TR'));
+  // Birimler küçük harf kalır: m², (g), (km), (mm), (m)
+  const tcWord = (s) => s.replace(/(^|[\s(/·–—-])([a-zçğıöşüâîû])/g, (m, a, b) => a + b.toLocaleUpperCase('tr-TR')).replace(/M²/g, 'm²').replace(/\((G|Km|Mm|M|Kg|Sn|Dk|Sa)\)/g, (m) => m.toLocaleLowerCase('tr-TR'));
   function titleCaseIn(root) {
     const els = root.matches && root.matches(TC_SEL) ? [root] : [];
     root.querySelectorAll && els.push(...root.querySelectorAll(TC_SEL));
@@ -706,5 +811,5 @@
   const startTc = () => { titleCaseIn(document.body); tcObs.observe(document.body, { childList: true, subtree: true, characterData: true }); };
   if (document.body) startTc(); else document.addEventListener('DOMContentLoaded', startTc);
 
-  window.UI = { icon, esc, fmtDate, fmtNum, fmtInt, fmtMoney, fmtCompact, relDate, daysBetween, norm, initials, tone, badge, toast, modal, drawer, confirmBox, dropdown, closeDropdown, vbar, hbar, donut, line, renderMap, exportCSV, exportXLSX: exportCSV, readXlsxRows, fieldId, toCSV, download, parseCSV, readFile, cellText, Grid, filterRows, combo, tour, SER, layers: stack };
+  window.UI = { icon, esc, copyText, countdown, fmtDate, fmtNum, fmtInt, fmtMoney, fmtCompact, relDate, daysBetween, norm, initials, tone, badge, toast, modal, drawer, confirmBox, dropdown, closeDropdown, vbar, hbar, donut, line, renderMap, exportCSV, exportXLSX: exportCSV, readXlsxRows, fieldId, toCSV, download, parseCSV, readFile, cellText, Grid, filterRows, combo, tour, SER, layers: stack };
 })();

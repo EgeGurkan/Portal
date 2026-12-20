@@ -41,10 +41,24 @@
       { f: 'gecici', l: 'Geçici kabul tarihi girilmemiş', d: DIS.insaat, t: (r) => r.statu === 'Proje Tamamlandı' && MISS(r.gecici) },
     ],
   };
+  RULES.gayrimenkuller = [];
   K.RULES = RULES;
-  const NAME = { subeler: (r) => r.ad, binalar: (r) => r.ad, projeler: (r) => r.ad };
-  const TUR = { subeler: 'Şube', binalar: 'Bina', projeler: 'Proje' };
-  const ROUTE = { subeler: (r) => `#/r/sube/${r.kod}`, binalar: (r) => `#/r/bina/${r.id}`, projeler: (r) => `#/r/proje/${r.kod}` };
+  /* Kural ayarları: yöneticiler kodda tanımlı kuralları geçici olarak pasife alabilir, yeni zorunlu alan kuralı ekleyebilir.
+     Ayarlar bu tarayıcıda saklanır ve Ayarlar › Ayarları Dışa Aktar ile diğer kullanıcılara taşınır. */
+  const ruleKey = (ds, x) => `${ds}.${x.f}`;
+  let CFG = null; const RCACHE = {};
+  const cfg = () => CFG || (CFG = Object.assign({ off: [], custom: [] }, LS.get('kurallar', {})));
+  const saveCfg = (c) => { LS.set('kurallar', c); CFG = null; Object.keys(RCACHE).forEach((k) => delete RCACHE[k]); };
+  window.addEventListener('ls:external', (e) => { if (e.detail && e.detail.key === 'kurallar') { CFG = null; Object.keys(RCACHE).forEach((k) => delete RCACHE[k]); } });
+  function rulesOf(ds) {
+    if (RCACHE[ds]) return RCACHE[ds];
+    const c = cfg(); const off = new Set(c.off);
+    return (RCACHE[ds] = (RULES[ds] || []).filter((x) => !off.has(ruleKey(ds, x))).concat(c.custom.filter((x) => x.ds === ds && x.aktif !== false).map((x) => ({ f: x.f, l: x.l, d: x.d, custom: true }))));
+  }
+  K.rulesOf = rulesOf;
+  const NAME = { subeler: (r) => r.ad, binalar: (r) => r.ad, projeler: (r) => r.ad, gayrimenkuller: (r) => r.binaAdi };
+  const TUR = { subeler: 'Şube', binalar: 'Bina', projeler: 'Proje', gayrimenkuller: 'Gayrimenkul' };
+  const ROUTE = { subeler: (r) => `#/r/sube/${r.kod}`, binalar: (r) => `#/r/bina/${r.id}`, projeler: (r) => `#/r/proje/${r.kod}`, gayrimenkuller: (r) => `#/r/gm/${r.no}` };
   // Kaydın ilgili disiplindeki sorumlusu (yoksa null: o disiplinin tüm personeli görür)
   // Kaydın ilgili disiplindeki sorumlusu: her şubenin her disiplinde bir sorumlusu vardır.
   // Bina → bağlı şubenin sorumlusu; proje → projeye atanan kişi, yoksa projenin şubesinin sorumlusu.
@@ -55,11 +69,12 @@
   const ilSube = (il) => DB.subeler.find((x) => x.il === il && x.tip === 'ŞUBE' && !x.anaSube) || DB.subeler.find((x) => x.il === il);
   function sorumlu(ds, r, d) {
     if (ds === 'projeler' && r[PROJE_F[d]]) return r[PROJE_F[d]];
+    if (ds === 'gayrimenkuller') { const b = DB.get('binalar', r.binaId); return b ? sorumlu('binalar', b, d) : null; }
     let s = subeOf(ds, r);
     if (!s) { const b = ds === 'binalar' ? r : DB.binalar.find((x) => x.id === r.binaId); if (b) s = ilSube(b.il); }
     return (s && s[SUBE_F[d]]) || null;
   }
-  function issues(ds, r) { return (RULES[ds] || []).filter((x) => (x.t ? x.t(r) : MISS(r[x.f]))).map((x) => ({ ...x, sorumlu: sorumlu(ds, r, x.d) })); }
+  function issues(ds, r) { return rulesOf(ds).filter((x) => (x.t ? x.t(r) : MISS(r[x.f]))).map((x) => ({ ...x, sorumlu: sorumlu(ds, r, x.d) })); }
   K.issues = issues;
   // Tüm kayıtlar; disiplin ve kişi filtresi
   function all({ disiplin, kisi, sadeceAtanan } = {}) {
@@ -126,12 +141,13 @@
     if (!APP.isYonetici()) { toast('Not göndermek için Yönetici, Müdür Yardımcısı, Birim Müdürü veya Bölüm Müdürü rolü gerekir.', { type: 'warn', ms: 6000 }); return; }
     const foot = document.createElement('div'); foot.style.display = 'contents';
     foot.innerHTML = `<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>${icon('send', 'sm')}Gönder</button>`;
-    const m = modal({ title: 'Not / görev gönder', icon: 'send', body: `<div class="form-grid"><div class="field span-2"><label for="nt_a">Alıcı <span class="req">*</span></label><input class="input" id="nt_a" placeholder="Ad, sicil, rol veya disiplin yazın…" value="${esc(pre.alici || '')}"></div><div class="field span-2"><label for="nt_m">Not / görev <span class="req">*</span></label><textarea class="textarea" id="nt_m" placeholder="örn. Kadıköy şubesinin çalışma ruhsatı bilgisini girin">${esc(pre.metin || '')}</textarea></div><div class="field"><label for="nt_t">Son teslim tarihi <span class="req">*</span></label><input class="input" type="date" id="nt_t" min="${TODAY}" value="${DB.ahead(3)}"></div><div class="field"><span class="label">Öncelik</span><div class="seg">${['Normal', 'Yüksek', 'Acil'].map((x) => `<label><input type="radio" name="nt_o" value="${x}" ${x === 'Normal' ? 'checked' : ''}><span>${x}</span></label>`).join('')}</div></div></div>`, foot });
+    const bagli = pre.kayitDs ? DB.get(pre.kayitDs, pre.kayitId) : null;
+    const m = modal({ title: 'Not / görev gönder', icon: 'send', body: `${bagli ? `<div class="notice" style="margin-bottom:12px">${icon('pin', 'sm')}<span>Bu not <b>${esc(TUR[pre.kayitDs] || '')} · ${esc((NAME[pre.kayitDs] || ((r) => r[DB.KEYS[pre.kayitDs]]))(bagli))}</b> kartına bağlanır ve kartta en üstte sabit görünür.</span></div>` : ''}<div class="form-grid"><div class="field span-2"><label for="nt_a">Alıcı <span class="req">*</span></label><input class="input" id="nt_a" placeholder="Ad, sicil, rol veya disiplin yazın…" value="${esc(pre.alici || '')}"></div><div class="field span-2"><label for="nt_m">Not / görev <span class="req">*</span></label><textarea class="textarea" id="nt_m" placeholder="örn. Kadıköy şubesinin çalışma ruhsatı bilgisini girin">${esc(pre.metin || '')}</textarea></div><div class="field"><label for="nt_t">Son teslim tarihi <span class="req">*</span></label><input class="input" type="date" id="nt_t" min="${TODAY}" value="${DB.ahead(3)}"></div><div class="field"><span class="label">Öncelik</span><div class="seg">${['Normal', 'Yüksek', 'Acil'].map((x) => `<label><input type="radio" name="nt_o" value="${x}" ${x === 'Normal' ? 'checked' : ''}><span>${x}</span></label>`).join('')}</div></div></div>`, foot });
     const pick = UI.combo(m.el.querySelector('#nt_a'), DB.kullanicilar.filter((u) => String(u.sicil) !== String(DB.ME.sicil)).map((u) => ({ value: u.ad, label: u.ad, sub: `${u.sicil} · ${u.rol}${u.disiplin ? ' · ' + u.disiplin : ''}` })));
     foot.querySelector('[data-ok]').onclick = () => {
       const u = DB.kullanicilar.find((x) => x.ad === pick.value()); const metin = m.el.querySelector('#nt_m').value.trim(); const son = m.el.querySelector('#nt_t').value;
       if (!u || metin.length < 3 || !son) { toast('Alıcı, not ve son tarih zorunlu', { type: 'error' }); return; }
-      send(u, metin, son, m.el.querySelector('[name=nt_o]:checked').value); m.close(); toast(`Not ${esc(u.ad)} kişisine gönderildi`); APP.rerender();
+      send(u, metin, son, m.el.querySelector('[name=nt_o]:checked').value, bagli ? { kayitDs: pre.kayitDs, kayitId: String(pre.kayitId) } : {}); m.close(); toast(`Not ${esc(u.ad)} kişisine gönderildi`); APP.rerender();
     };
   }
   K.sendDialog = sendDialog;
@@ -188,4 +204,106 @@
     });
     return { n, ozet };
   };
+
+  /* ---------------- Kart araçları: sabit yönetici notu, brifing kopyalama, değişiklik geçmişi ---------------- */
+  const KEYF = { subeler: 'kod', binalar: 'id', projeler: 'kod', gayrimenkuller: 'no', gorevler: 'gorevNo' };
+  const fieldLabel = (ds, k) => { if (k === '(kayıt)') return 'Kayıt'; const c = (PAGES.COLS[ds] || []).find((x) => x.key === k); if (c) return c.label; for (const cs of Object.values(PAGES.COLS)) { const x = cs.find((y) => y.key === k); if (x) return x.label; } return k; };
+  const recNotes = (ds, id) => DB.notlar.filter((n) => n.kayitDs === ds && String(n.kayitId) === String(id)).sort((a, b) => (String(a.olusturma) < String(b.olusturma) ? 1 : -1));
+  K.recNotes = recNotes;
+  const defaultAlici = (ds, r) => (ds === 'subeler' ? r.sorumluMimar : ds === 'projeler' ? r.mimar || r.insaatMuh : ds === 'binalar' || ds === 'gayrimenkuller' ? sorumlu(ds, r, DIS.mimar) : ds === 'gorevler' ? r.isEmriSahibi : '') || '';
+  const noteLi = (n) => { const u = urgency(n); return `<li class="${n.durum === 'Tamamlandı' ? 'done' : u}"><div class="li-t"><b>${esc(n.metin)}</b><small>${esc(n.gonderen)} (${esc(n.gonderenRol || '')}) → ${esc(n.alici)} · ${fmtDate(n.olusturma)} · son tarih ${fmtDate(n.sonTarih)}${n.durum === 'Tamamlandı' ? ` · tamamlandı ${fmtDate(n.tamamlanma)}` : ''}</small></div>${n.durum === 'Tamamlandı' ? UI.badge('Tamamlandı', 'success') : `<span class="badge ${u === 'ok' ? 'info' : 'danger'} plain" data-notc data-cd="${esc(n.sonTarih)}">${kalan(n.sonTarih).txt}</span>`}</li>`; };
+  function notesPanel(page, ds, id, r) {
+    const head = page.querySelector('.detail-head'); if (!head) return;
+    const ns = recNotes(ds, id); const yon = APP.isYonetici();
+    if (!ns.length && !yon) return;
+    const [top, ...rest] = ns;
+    const html = `<div class="card pin-note" data-pinnote><div class="pn-head">${icon('pin', 'sm')}<b>Yönetici Notları</b>${ns.length ? `<span class="count-pill">${ns.length}</span>` : ''}<span class="grow"></span>${yon ? `<button class="btn btn-sm" data-pn-add>${icon('send', 'sm')}Bu Kayda Not Ekle</button>` : ''}</div>
+      ${top ? `<ul class="pn-list pinned">${noteLi(top)}</ul>` : '<p class="muted" style="margin:6px 0 0;font-size:13px">Bu kayda bağlı not yok. Eklediğiniz not kartın en üstünde sabit görünür.</p>'}
+      ${rest.length ? `<details class="pn-arch"><summary>${icon('history', 'sm')} Önceki Notlar (${rest.length}) · kronolojik arşiv</summary><ul class="pn-list">${rest.map(noteLi).join('')}</ul></details>` : ''}</div>`;
+    const wp = page.querySelector('.warn-panel'); (wp || head).insertAdjacentHTML('afterend', html);
+    const box = page.querySelector('[data-pinnote]'); const add = box.querySelector('[data-pn-add]');
+    if (add) add.onclick = () => sendDialog({ kayitDs: ds, kayitId: id, alici: defaultAlici(ds, r) });
+  }
+  // Yönetici brifingi: kaydın özeti, eksikler, açık işler ve son not; e-posta / Teams mesajına yapıştırmaya hazır metin
+  function briefing(ds, r) {
+    const L = []; const line = (k, v) => { if (v !== '' && v != null) L.push(`${k}: ${v}`); };
+    const its = issues(ds, r); const ns = recNotes(ds, r[KEYF[ds]]).filter((n) => n.durum !== 'Tamamlandı');
+    if (ds === 'subeler') {
+      L.push(`ŞUBE BRİFİNGİ · ${r.kod} ${r.ad}`, `${r.ilce}/${r.il} · ${r.tip} · ${r.aktif ? 'Aktif' : 'Kapalı'}`, '');
+      line('Sorumlu Mimar', r.sorumluMimar); line('Sorumlu İnşaat Mühendisi', r.sorumluInsaat); line('Sorumlu Mekanik Mühendisi', r.sorumluMekanik); line('Sorumlu Elektrik Mühendisi', r.sorumluElektrik);
+      const sc = PAGES.accScore(r); line('Erişilebilirlik Skoru', sc == null ? 'veri yok' : `%${sc}`); line('Çalışma Ruhsatı', r.calismaRuhsati);
+      const tal = DB.talepler.filter((t) => t.subeKod === r.kod && t.durum === 'Açık'); const gor = DB.gorevler.filter((g) => g.servis === r.ad && PAGES.sla(g)?.open);
+      L.push('', `Açık Talepler (${tal.length}):`, ...tal.slice(0, 5).map((t) => `  - ${t.talepNo} · ${t.konu} · ${t.oncelik}`));
+      L.push('', `Açık Görevler (${gor.length}):`, ...gor.slice(0, 5).map((g) => `  - ${g.gorevNo} · ${g.konu} · ${g.firma} · ${PAGES.sla(g).label}`));
+    } else if (ds === 'binalar') {
+      L.push(`BİNA BRİFİNGİ · ${r.ad}`, `${r.ilce}/${r.il} · ${r.mulkiyet}`, '');
+      line('Toplam Alan', `${fmtInt(r.toplamAlan)} m²`); line('Kat Sayısı', (r.katlar || []).length); line('İskan Belgesi', r.iskanBelgesi); line('Yangın Merdiveni', r.yanginMerdiveni); line('Yapım Yılı', r.yapimYili);
+      const pr = DB.projeler.filter((p) => p.binaId === r.id && ['Devam Ediyor', 'Proje Tanımlandı', 'Beklemede'].includes(p.statu));
+      L.push('', `Aktif Projeler (${pr.length}):`, ...pr.slice(0, 5).map((p) => `  - ${p.kod} · ${p.ad} · %${p.ilerleme}`));
+    } else if (ds === 'projeler') {
+      L.push(`PROJE BRİFİNGİ · ${r.kod} ${r.ad}`, `${r.tur} · ${r.statu} · İlerleme %${r.ilerleme}`, '');
+      line('Bina', r.binaAdi); line('Mimar', r.mimar); line('İnşaat Mühendisi', r.insaatMuh); line('Hedef Bitiş', fmtDate(r.hedefBitis));
+      const t = PAGES.commitOf(r.kod); line('Bütçe', UI.fmtMoney(r.butce)); line('Taahhüt (Onaylı Satın Alma)', UI.fmtMoney(t)); line('Gerçekleşen', UI.fmtMoney(r.gerceklesen));
+      if (Number(r.butce) && (Number(r.gerceklesen) > r.butce || t > r.butce)) L.push('⚠ Bütçe aşımı riski var');
+    } else if (ds === 'gayrimenkuller') {
+      L.push(`GAYRİMENKUL BRİFİNGİ · ${r.no} ${r.binaAdi}`, `${r.ilce}/${r.il} · ${r.kullanim} · ${r.mulkiyet}`, '');
+      line('Alan', `${UI.fmtNum(r.alan)} m²`); line('Aylık Kira', r.kiraBedeli ? UI.fmtMoney(r.kiraBedeli) : ''); line('Deprem İvmesi', r.depremIvme ? `${r.depremIvme} g` : ''); line('Sorumlu Şube', r.sorumluSube);
+    } else if (ds === 'gorevler') {
+      const s = PAGES.sla(r); L.push(`GÖREV BRİFİNGİ · ${r.gorevNo}`, `${r.konu} · ${r.statu}`, '');
+      line('Servis Verilecek', r.servis); line('Firma', r.firma); line('İş Emri Sahibi', r.isEmriSahibi); line('Hedef', `${fmtDate(r.hedef)}${s ? ` (${s.label})` : ''}`); line('Hakediş', r.hakedis ? UI.fmtMoney(r.hakedis) : 'girilmedi');
+    }
+    if (RULES[ds]) L.push('', `Eksik Veriler (${its.length}):`, ...(its.length ? its.map((x) => `  - ${x.l} · ${KISA[x.d] || ''}${x.sorumlu ? ` · ${x.sorumlu}` : ''}`) : ['  - Yok']));
+    if (ns.length) L.push('', 'Açık Yönetici Notları:', ...ns.map((n) => `  - ${n.metin} (son tarih ${fmtDate(n.sonTarih)}, ${n.gonderen})`));
+    L.push('', `Kart: ${location.origin}${location.pathname}${location.hash}`, `İşleyiş Portal · ${new Date().toLocaleString('tr-TR')}`);
+    return L.join('\n');
+  }
+  K.briefing = briefing;
+  function historyDrawer(ds, id) {
+    const hs = DB.history(ds, id);
+    UI.drawer({ title: 'Değişiklik Geçmişi', icon: 'history', body: hs.length ? `<p class="muted" style="margin-top:0;font-size:13px">Kim, ne zaman, eski değer → yeni değer. Son ${fmtInt(hs.length)} değişiklik.</p><ul class="timeline audit">${hs.map((h) => `<li><span class="t-dot ${h.yeni === 'Silindi' ? 'bad' : 'done'}">${icon(h.alan === '(kayıt)' ? 'file' : 'edit', 'sm')}</span><div class="t-title">${esc(fieldLabel(ds, h.alan))} <span class="tag">${esc(h.kaynak)}</span></div><div class="t-meta">${esc(h.kim)} · ${new Date(h.zaman).toLocaleString('tr-TR')}</div><div class="t-note diff-line"><span class="diff-old">${esc(h.eski) || '<i>boş</i>'}</span> → <span class="diff-new">${esc(h.yeni) || '<i>boş</i>'}</span></div></li>`).join('')}</ul>` : `<div class="empty"><div class="ill">${icon('history', 'lg')}</div><b>Henüz Değişiklik Yok</b>Bu kayıtta yapılan düzenlemeler burada “kim, ne zaman, eski → yeni” olarak listelenir.</div>` });
+  }
+  K.historyDrawer = historyDrawer;
+  K.cardTools = (page, ds, id) => {
+    const r = DB.get(ds, id); const acts = page.querySelector('.detail-head .actions'); if (!r || !acts) return;
+    const n = DB.history(ds, id).length;
+    acts.insertAdjacentHTML('afterbegin', `<button class="btn" data-ct="brief" title="Kaydın özetini, eksik verileri ve açık işleri e-posta / mesaj formatında panoya kopyala">${icon('copy', 'sm')}Brifingi Kopyala</button><button class="btn" data-ct="hist" title="Kim, ne zaman, eski → yeni">${icon('history', 'sm')}Geçmiş${n ? ` <span class="count-pill">${n}</span>` : ''}</button>`);
+    acts.addEventListener('click', (e) => { const b = e.target.closest('[data-ct]'); if (!b) return; if (b.dataset.ct === 'brief') UI.copyText(briefing(ds, DB.get(ds, id)), 'Yönetici brifingi panoya kopyalandı'); else historyDrawer(ds, id); });
+    if (['subeler', 'binalar', 'projeler', 'gayrimenkuller', 'gorevler'].includes(ds)) notesPanel(page, ds, id, r);
+  };
+
+  /* ---------------- Kural Ayarları ekranı ---------------- */
+  const DS_TR = { subeler: 'Şube Kartları', binalar: 'Bina Kartları', projeler: 'Projeler', gayrimenkuller: 'Gayrimenkuller' };
+  K.renderRules = (root) => {
+    const yon = APP.isYonetici(); const c = cfg(); const off = new Set(c.off);
+    const row = (ds, x, custom) => { const key = custom ? x.id : ruleKey(ds, x); const on = custom ? x.aktif !== false : !off.has(key); const cnt = DB[ds].filter((r) => (x.t ? x.t(r) : MISS(r[x.f]))).length; return `<tr class="${on ? '' : 'off'}"><td><b>${esc(x.l)}</b>${custom ? ' <span class="badge violet plain">Özel</span>' : ''}</td><td><code>${esc(UI.fieldId(x.f))}</code></td><td>${esc(KISA[x.d] || x.d)}</td><td>${x.t ? '<span class="muted">Koşullu (kodda)</span>' : 'Alan boşsa'}</td><td class="right num">${fmtInt(cnt)}</td><td><label class="switch" title="${yon ? 'Aç / kapat' : 'Yalnızca yönetici rolleri değiştirebilir'}"><input type="checkbox" data-tg="${esc(key)}" data-cu="${custom ? 1 : 0}" ${on ? 'checked' : ''} ${yon ? '' : 'disabled'}><span></span></label></td><td>${custom && yon ? `<button class="icon-btn sm" data-del="${esc(x.id)}" title="Kuralı sil">${icon('trash', 'sm')}</button>` : ''}</td></tr>`; };
+    root.innerHTML = `${PAGES.crumbs([{ label: 'Ana Sayfa', href: '#/' }, { label: 'Ayarlar', href: '#/ayarlar' }, { label: 'Kural Ayarları' }])}
+      <div class="page-head"><div><h1>Eksik Veri Kural Ayarları</h1><div class="sub">Kartlardaki uyarı panelleri, “Eksik Verilerim” ekranı, üst bardaki sayaç ve Müdür Yardımcısı bildirimleri bu kurallara göre çalışır. Bir kuralı geçici olarak pasife alabilir veya yeni bir zorunlu alan kuralı ekleyebilirsiniz.</div></div><div class="actions">${yon ? `<button class="btn btn-primary" data-new>${icon('plus', 'sm')}Yeni Kural</button>` : ''}</div></div>
+      ${yon ? '' : `<div class="notice warning" style="margin-bottom:14px">${icon('lock', 'sm')}<span>Kuralları yalnızca Yönetici, Müdür Yardımcısı, Birim Müdürü ve Bölüm Müdürü rolleri değiştirebilir. Kullanıcı menüsünden rol değiştirebilirsiniz.</span></div>`}
+      ${Object.keys(DS_TR).map((ds) => { const base = RULES[ds] || []; const cu = c.custom.filter((x) => x.ds === ds); if (!base.length && !cu.length) return ''; return `<div class="card" style="margin-bottom:14px"><div class="card-head"><h3>${esc(DS_TR[ds])}</h3><span class="count-pill">${base.length + cu.length}</span></div><div class="mini-wrap"><table class="mini rules"><thead><tr><th>Kural</th><th>Alan Kimliği</th><th>Disiplin</th><th>Koşul</th><th class="right">Eksik Kayıt</th><th>Aktif</th><th></th></tr></thead><tbody>${base.map((x) => row(ds, x, false)).join('')}${cu.map((x) => row(ds, x, true)).join('')}</tbody></table></div></div>`; }).join('')}
+      <p class="muted" style="font-size:12.5px">Kural ayarları bu tarayıcıda saklanır; Ayarlar › Ayarları Dışa Aktar dosyasıyla diğer kullanıcılara taşınabilir.</p>`;
+    root.addEventListener('change', (e) => {
+      const t = e.target.closest('[data-tg]'); if (!t) return; const cc = cfg(); const k = t.dataset.tg;
+      if (t.dataset.cu === '1') cc.custom = cc.custom.map((x) => (x.id === k ? { ...x, aktif: t.checked } : x));
+      else cc.off = t.checked ? cc.off.filter((x) => x !== k) : [...new Set(cc.off.concat(k))];
+      saveCfg({ ...cc }); toast(t.checked ? 'Kural etkinleştirildi' : 'Kural pasife alındı'); APP.refreshNav(); APP.rerender();
+    });
+    root.addEventListener('click', async (e) => {
+      const d = e.target.closest('[data-del]'); if (d) { if (!(await UI.confirmBox('Kuralı sil', 'Bu özel kural silinecek.', 'Sil', true))) return; const cc = cfg(); saveCfg({ ...cc, custom: cc.custom.filter((x) => x.id !== d.dataset.del) }); APP.rerender(); return; }
+      if (!e.target.closest('[data-new]')) return;
+      const foot = document.createElement('div'); foot.style.display = 'contents'; foot.innerHTML = '<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>Kuralı Ekle</button>';
+      const m = modal({ title: 'Yeni Eksik Veri Kuralı', icon: 'alert', body: `<div class="form-grid"><div class="field"><label for="kr_ds">Kayıt türü</label><select class="select" id="kr_ds">${Object.entries(DS_TR).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div><div class="field"><label for="kr_d">Sorumlu disiplin</label><select class="select" id="kr_d">${Object.values(DIS).map((d) => `<option>${esc(d)}</option>`).join('')}</select></div><div class="field span-2"><label for="kr_f">Zorunlu alan</label><div data-fhost></div></div><div class="field span-2"><label for="kr_l">Uyarı metni</label><input class="input" id="kr_l" placeholder="örn. Kasa odası bilgisi girilmemiş"></div></div><p class="muted" style="font-size:12.5px;margin:6px 0 0">Kural, seçilen alan boş veya “Veri Yok” olduğunda kayıtta uyarı üretir ve ilgili disiplinin sorumlusuna düşer.</p>`, foot });
+      let pick = null; let fIn = null; const dsSel = m.el.querySelector('#kr_ds'); const host = m.el.querySelector('[data-fhost]');
+      // Kayıt türü değişince alan kutusu yeniden oluşturulur (eski öneri listesi kendiliğinden temizlenir)
+      const bind = () => { host.innerHTML = '<input class="input" id="kr_f" placeholder="Alan adı yazın…">'; fIn = host.querySelector('input'); const items = (window.EXCEL ? EXCEL.catalog().filter((x) => x.ds === dsSel.value) : []).map((x) => ({ value: x.key, label: x.label, sub: x.id })); pick = UI.combo(fIn, items, { onPick: (it) => { const l = m.el.querySelector('#kr_l'); if (!l.value.trim()) l.value = `${it.label} girilmemiş`; } }); };
+      bind(); dsSel.onchange = bind;
+      foot.querySelector('[data-ok]').onclick = () => {
+        const f = pick && pick.value(); const l = m.el.querySelector('#kr_l').value.trim();
+        if (!f) { fIn.classList.add('invalid'); toast('Listeden bir alan seçin', { type: 'error' }); return; }
+        if (!l) { m.el.querySelector('#kr_l').classList.add('invalid'); return; }
+        const cc = cfg(); saveCfg({ ...cc, custom: cc.custom.concat([{ id: 'KR' + Date.now().toString(36), ds: dsSel.value, f, l, d: m.el.querySelector('#kr_d').value, aktif: true }]) });
+        m.close(); toast('Kural eklendi'); APP.refreshNav(); APP.rerender();
+      };
+    });
+  };
+  K.reloadCfg = () => { CFG = null; Object.keys(RCACHE).forEach((k) => delete RCACHE[k]); };
 })();

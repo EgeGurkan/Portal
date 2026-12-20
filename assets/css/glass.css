@@ -257,3 +257,10 @@ table.mini tfoot td { background: var(--surface-2); }
   :root[data-theme="dark"] { --surface: rgba(30, 31, 36, .94); }
 }
 @media print { body::before { display: none; } .card, .sidebar, .topbar { backdrop-filter: none; box-shadow: none; } }
+
+/* Portal Asistanı ve üst bar sayaçları: buzlu cam yüzey */
+.as-panel { background: var(--glass-strong, var(--surface)); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border-color: var(--glass-edge, var(--border)); box-shadow: 0 24px 60px rgba(10, 20, 50, .28), var(--glass-hi, none); }
+:root[data-theme="dark"] .as-panel { background: rgba(28, 30, 36, .88); }
+.as-fab { -webkit-backdrop-filter: saturate(160%) blur(12px); backdrop-filter: saturate(160%) blur(12px); }
+.radar-pill, .vtab { -webkit-backdrop-filter: saturate(150%) blur(10px); backdrop-filter: saturate(150%) blur(10px); }
+@media print { .as-panel, .as-fab { display: none !important; } }

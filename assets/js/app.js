@@ -36,7 +36,8 @@
       const { leaf } = hit; const ds = leaf.ds; const all = leaf.cols || PAGES.COLS[ds] || [];
       const keys = (p.filtre && p.filtre.cols && p.filtre.cols.length ? p.filtre.cols : all.filter((c) => !c.hidden).map((c) => c.key)).slice(0, 6);
       const cols = keys.map((k) => all.find((c) => c.key === k)).filter(Boolean);
-      const base = leaf.rows ? leaf.rows() : leaf.filter ? DB[ds].filter(leaf.filter) : DB[ds];
+      let base = leaf.rows ? leaf.rows() : leaf.filter ? DB[ds].filter(leaf.filter) : DB[ds];
+      if (p.filtre && p.filtre.preset) { const pt = PAGES.presetTest(ds, p.filtre.preset); if (pt) base = base.filter(pt); }
       const rows = UI.filterRows(base, all, leaf.chips, p.filtre || {});
       const ft = window.RAPOR ? RAPOR.filtreTxt(`${p.mid}/${p.lid}`, p.filtre) : '';
       const card = PAGES.card(`${esc(p.title)} <span class="count-pill">${fmtInt(rows.length)}</span>`, PAGES.miniTable(cols.map((c) => ({ l: c.label, right: ['num', 'money', 'int'].includes(c.type), f: (r) => (c.render ? c.render(r) : c.type === 'badge' ? badge(r[c.key]) : esc(UI.cellText(c, r))) })), rows.slice(0, 8), { onRow: (r) => PAGES.openRecord(ds, r) }), { flush: true, actions: `${ft ? `<span class="muted" style="font-size:12px" title="${esc(ft)}">${icon('filter', 'sm')}</span>` : ''}<a class="btn btn-sm btn-ghost" href="${p.route}">Tümü ${icon('arrowRight', 'sm')}</a><button class="icon-btn sm" data-unpin="${esc(p.route)}" title="Ana Sayfadan Kaldır">${icon('x', 'sm')}</button>` });
@@ -157,6 +158,58 @@
     const read = new Set(LS.get('read', []));
     return list.map((n) => ({ ...n, unread: !read.has(n.id) }));
   }
+  /* ---------------- Üst bar: eksik veri ve risk radarı ---------------- */
+  const LEAF_OF = { subeler: '#/m/emlak/sube-kartlari', binalar: '#/m/emlak/bina-kartlari', projeler: '#/m/insaat/tum-projeler', gayrimenkuller: '#/m/emlak/tum-gayrimenkuller', gorevler: '#/m/talep/tum-gorevler', vergi: '#/m/emlak/vergi-odemeleri', dask: '#/m/emlak/dask-policeler' };
+  const DS_TR = { subeler: 'Şubeler', binalar: 'Binalar', projeler: 'Projeler', gayrimenkuller: 'Gayrimenkuller', gorevler: 'Görevler', vergi: 'Emlak Vergisi' };
+  function radarData() {
+    const eksik = window.KURAL ? KURAL.all() : [];
+    const by = {}; const byD = {}; let alan = 0;
+    eksik.forEach((x) => { by[x.ds] = by[x.ds] || { kayit: 0, alan: 0 }; by[x.ds].kayit++; by[x.ds].alan += x.n; alan += x.n; x.its.forEach((it) => { byD[it.d] = (byD[it.d] || 0) + 1; }); });
+    const g7 = DB.gorevler.filter((g) => { const s = PAGES.sla(g); return s && s.open && s.late && UI.daysBetween(g.hedef, TODAY) > 7; });
+    const lp = DB.projeler.filter(PAGES.LATE.projeler); const lv = DB.vergi.filter(PAGES.LATE.vergi);
+    return { eksik, by, byD, alan, gec: { gorevler: g7.length, projeler: lp.length, vergi: lv.length }, gecN: g7.length + lp.length + lv.length };
+  }
+  function renderRadar() {
+    const host = $('#radar'); if (!host) return;
+    if (!DB.hasData()) { host.innerHTML = ''; return; }
+    const d = radarData();
+    host.innerHTML = `<button class="radar-pill ${d.alan ? 'warn' : 'ok'}" data-rd="eksik" title="Zorunlu alanları boş kalan kayıtlar: tıklayınca dökümü açılır">${icon('alert', 'sm')}<b class="num">${fmtInt(d.alan)}</b><span class="rl">Eksik Veri</span></button><button class="radar-pill ${d.gecN ? 'danger' : 'ok'}" data-rd="gec" title="7 günü aşan görev gecikmeleri, hedefi geçmiş projeler ve gecikmiş vergi taksitleri">${icon('clock', 'sm')}<b class="num">${fmtInt(d.gecN)}</b><span class="rl">Kritik Gecikme</span></button>`;
+    host.onclick = (e) => {
+      const b = e.target.closest('[data-rd]'); if (!b) return; const x = radarData(); const box = document.createElement('div');
+      if (b.dataset.rd === 'eksik') box.innerHTML = `<div class="dd-label">Eksik Veri · Kayıt Türüne Göre</div>${Object.entries(x.by).map(([ds, v]) => `<a class="dd-item" href="${LEAF_OF[ds]}?view=eksik">${icon('filter', 'sm')}<span class="grow">${esc(DS_TR[ds] || ds)}</span><small class="muted">${fmtInt(v.kayit)} kayıt · ${fmtInt(v.alan)} alan</small></a>`).join('') || '<div class="dd-item muted">Eksik veri yok</div>'}<div class="dd-sep"></div><div class="dd-label">Disipline Göre</div>${Object.entries(x.byD).map(([dd, n]) => `<a class="dd-item" href="#/eksik?d=${encodeURIComponent(dd)}&k=tum">${icon('user', 'sm')}<span class="grow">${esc(dd)}</span><small class="muted">${fmtInt(n)} alan</small></a>`).join('')}${ME.disiplin ? `<div class="dd-sep"></div><a class="dd-item" href="#/eksik">${icon('checkCircle', 'sm')}Sorumluluğumdaki Eksikler</a>` : ''}`;
+      else box.innerHTML = `<div class="dd-label">Kritik Gecikmeler</div>${[['gorevler', '7 Günü Aşan Görev Gecikmesi'], ['projeler', 'Hedef Bitişi Geçmiş Proje'], ['vergi', 'Gecikmiş Vergi Taksiti']].map(([ds, l]) => `<a class="dd-item" href="${LEAF_OF[ds]}?view=geciken">${icon('alert', 'sm')}<span class="grow">${l}</span><b class="num">${fmtInt(x.gec[ds])}</b></a>`).join('')}<div class="dd-sep"></div><a class="dd-item" href="#/takvim?view=gecmis">${icon('clock', 'sm')}Vade Takviminde Süresi Geçmişler</a>`;
+      box.addEventListener('click', (ev) => { if (ev.target.closest('a')) closeDropdown(); });
+      dropdown(b, box, { align: 'left' });
+    };
+  }
+  APP.refreshRadar = renderRadar;
+  /* ---------------- Üst bar: otomatik kayıt ve son yedek zamanı ---------------- */
+  const ago = (iso) => { if (!iso) return null; const m = Math.round((Date.now() - new Date(iso)) / 60000); return m < 1 ? 'az önce' : m < 60 ? `${m} dk önce` : m < 1440 ? `${Math.round(m / 60)} sa önce` : `${Math.round(m / 1440)} gün önce`; };
+  function renderSaveState() {
+    const b = $('#saveState'); if (!b) return;
+    if (!DB.hasData()) { b.innerHTML = ''; b.style.display = 'none'; return; }
+    const s = DB.saveInfo(); const last = [s.lastBackup, s.lastExport].filter(Boolean).sort().pop();
+    const stale = !s.lastBackup || Date.now() - new Date(s.lastBackup) > 7 * 864e5;
+    b.style.display = ''; b.className = `save-state ${stale ? 'warn' : ''}`;
+    b.innerHTML = `<span class="ss-1">${icon('checkCircle', 'sm')}${s.lastSave ? `Kaydedildi ${s.lastSave.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}` : 'Tarayıcıda Kayıtlı'}</span><span class="ss-2">${s.lastBackup ? `Son Yedek: ${ago(s.lastBackup)}` : 'Yedek Alınmadı'}${s.lastExport && s.lastExport !== s.lastBackup ? ` · Son Dışa Aktarma: ${ago(s.lastExport)}` : ''}</span>`;
+    b.title = `Değişiklikler her düzenlemede bu tarayıcıya (IndexedDB) otomatik kaydedilir.\nSon tam yedek: ${s.lastBackup ? new Date(s.lastBackup).toLocaleString('tr-TR') : 'yok'}\nSon dışa aktarma: ${last ? new Date(last).toLocaleString('tr-TR') : 'yok'}\nTıklayın: Veri Dosyasını Yedekle`;
+  }
+  window.addEventListener('db:saved', renderSaveState); window.addEventListener('db:backup', renderSaveState);
+
+  /* ---------------- Geri al (Ctrl+Z) ---------------- */
+  APP.undo = () => {
+    const g = DB.undo(); if (!g) { toast('Geri alınacak değişiklik yok', { type: 'warn' }); return false; }
+    toast(`${g.ops.length > 1 ? `${g.ops.length} değişiklik` : 'Son değişiklik'} geri alındı`); renderNav(); rerender(); return true;
+  };
+  APP.undoToast = (msg, after) => toast(msg, { action: 'Geri Al', ms: 9000, onAction: () => { if (DB.undo()) { toast('Değişiklik geri alındı'); after ? after() : rerender(); renderNav(); } } });
+  /* ---------------- Yönetici özetine kayıt ekleme ---------------- */
+  APP.addToOzet = (ds, rows) => {
+    const cur = LS.get('ozetSecim', []); const key = DB.KEYS[ds]; let n = 0;
+    rows.forEach((r) => { const id = String(r[key]); if (!cur.some((x) => x.ds === ds && String(x.id) === id)) { cur.push({ ds, id }); n++; } });
+    LS.set('ozetSecim', cur.slice(-60)); renderNav();
+    toast(`${n} kayıt yönetici özetine eklendi`, { action: 'Özeti Aç', onAction: () => { location.hash = '#/ozet'; } });
+  };
+
   function updateBell() { const n = notifications().filter((x) => x.unread).length; const b = $('#notifBtn'); if (!b) return; const old = b.querySelector('.dot-badge'); old && old.remove(); if (n) b.insertAdjacentHTML('beforeend', `<span class="dot-badge">${n > 99 ? '99+' : n}</span>`); }
   function openNotifs(anchor) {
     const list = notifications();
@@ -212,8 +265,9 @@
       html += `<button class="nav-item ${open ? 'open' : ''} ${active && !open ? 'active' : ''}" data-mod="${m.id}" aria-expanded="${open}" title="${esc(m.label)} — ${esc(m.desc || '')}">${icon(m.icon)}<span class="label">${esc(m.label)}</span>${badgeN && !open ? `<span class="cnt">${badgeN}</span>` : ''}${icon('chevRight', 'sm chev')}</button>${open ? `<div class="nav-tree">${inner}</div>` : ''}`;
     });
     if (q && !found) html += `<div class="nav-empty">“${esc(navQuery.trim())}” menüde bulunamadı.<button class="btn btn-sm" data-palette>${icon('search', 'sm')}Kayıtlarda ara</button></div>`;
-    if (!q) html += `<div class="nav-section">Diğer</div><a class="nav-item ${rp === '#/atolye' ? 'active' : ''}" href="#/atolye">${icon('table')}<span class="label">Atölye</span></a><a class="nav-item ${rp === '#/raporlar' ? 'active' : ''}" href="#/raporlar">${icon('calendar')}<span class="label">Otomatik Raporlama</span></a><a class="nav-item ${rp === '#/kilavuz' ? 'active' : ''}" href="#/kilavuz">${icon('book')}<span class="label">Kullanım Kılavuzu</span></a><a class="nav-item ${rp === '#/ayarlar' ? 'active' : ''}" href="#/ayarlar">${icon('sliders')}<span class="label">Ayarlar</span></a>`;
+    if (!q) html += `<div class="nav-section">Diğer</div><a class="nav-item ${rp === '#/atolye' ? 'active' : ''}" href="#/atolye">${icon('table')}<span class="label">Atölye</span></a><a class="nav-item ${rp === '#/raporlar' ? 'active' : ''}" href="#/raporlar">${icon('calendar')}<span class="label">Otomatik Raporlama</span></a><a class="nav-item ${rp === '#/takvim' ? 'active' : ''}" href="#/takvim">${icon('clock')}<span class="label">Vade Takvimi</span></a><a class="nav-item ${rp === '#/ozet' ? 'active' : ''}" href="#/ozet">${icon('printer')}<span class="label">Yönetici Özeti</span>${LS.get('ozetSecim', []).length ? `<span class="nb">${LS.get('ozetSecim', []).length}</span>` : ''}</a><a class="nav-item ${rp === '#/kilavuz' ? 'active' : ''}" href="#/kilavuz">${icon('book')}<span class="label">Kullanım Kılavuzu</span></a><a class="nav-item ${rp === '#/ayarlar' ? 'active' : ''}" href="#/ayarlar">${icon('sliders')}<span class="label">Ayarlar</span></a>`;
     nav.innerHTML = html;
+    renderRadar(); renderSaveState();
     const al = nav.querySelector('.nav-leaf.active'); if (al && !navQuery) { const nr = nav.getBoundingClientRect(), ar = al.getBoundingClientRect(); if (ar.top < nr.top || ar.bottom > nr.bottom) al.scrollIntoView({ block: 'center' }); }
     updateBell();
     document.querySelectorAll('.bottom-nav a').forEach((a) => a.classList.toggle('active', a.dataset.m ? r.includes(`/${a.dataset.m}/`) || (a.dataset.m === 'satinalma' && r.startsWith('#/sa')) : r === '#/'));
@@ -237,6 +291,8 @@
           <button class="icon-btn menu-toggle" id="menuBtn" aria-label="Menüyü aç">${icon('menu')}</button>
           <button class="search-trigger" id="searchBtn" aria-label="Ara">${icon('search', 'sm')}<span class="grow"><span class="st-long">Bina, şube, proje, form ara…</span><span class="st-short">Ara…</span></span><span class="kbd-wrap row" style="gap:3px"><span class="kbd">Ctrl</span><span class="kbd">K</span></span></button>
           <div class="top-actions">
+            <span id="radar" class="radar" data-tour="radar"></span>
+            <button class="save-state" id="saveState" title="Otomatik kayıt ve son yedek / dışa aktarma zamanı"></button>
             <span id="vekaletPill"></span>
             <span class="clock" id="clock"></span>
             <button class="icon-btn" id="autoBtn" title="Otomasyonlar (OTO Çalıştır)">${icon('zap')}</button>
@@ -276,8 +332,10 @@
     $('#notifBtn').onclick = (e) => openNotifs(e.currentTarget);
     $('#userBtn').onclick = (e) => userMenu(e.currentTarget);
     $('#autoBtn').onclick = openAutomation;
-    tick(); setInterval(tick, 30000);
+    $('#saveState').onclick = () => { location.hash = '#/ayarlar'; setTimeout(() => { const v = $('#veri'); v && v.scrollIntoView({ behavior: 'smooth' }); }, 150); };
+    tick(); setInterval(tick, 30000); setInterval(renderSaveState, 60000);
     renderVekalet();
+    if (window.ASISTAN) ASISTAN.init();
   }
   function removeScrim() { const s = $('.scrim'); s && s.remove(); }
   function tick() { const c = $('#clock'); if (!c) return; const d = new Date(); c.textContent = d.toLocaleString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' }); }
@@ -286,6 +344,8 @@
     const t = LS.get('theme', 'system');
     const dd = dropdown(anchor, `<div class="dd-head"><span class="avatar">${ME.initials}</span><div><b>${esc(ME.ad)}</b><small>Sicil: ${ME.sicil} · ${esc(ME.rol || 'Personel')}${ME.disiplin ? ' · ' + esc(ME.disiplin) : ''}<br>${esc(ME.birim)} | ${esc(ME.ekip)} | ${esc(ME.unvan)}</small></div></div><div class="dd-sep"></div>
       <button class="dd-item" data-u="kullanici">${icon('users', 'sm')}Kullanıcı / rol değiştir</button>
+      <div class="dd-label">Hızlı Görünüm (sunum için)</div>
+      <div class="quick-roles">${[['mimar', 'Mimar'], ['mudyrd', 'Müdür Yardımcısı'], ['isemri', 'İş Emri Sahibi']].map(([k, l]) => `<button class="chip ${quickRoleOf() === k ? 'on' : ''}" data-qr="${k}">${l}</button>`).join('')}</div>
       <button class="dd-item" data-u="vekalet">${icon('key', 'sm')}Vekalet Al/Bırak</button>
       <button class="dd-item" data-u="oto">${icon('zap', 'sm')}OTO Çalıştır (Otomasyonlar)</button>
       <button class="dd-item" data-u="tour">${icon('compass', 'sm')}Hızlı Gezinti</button>
@@ -296,7 +356,7 @@
       <div style="padding:2px 6px 6px"><div class="seg" style="width:100%">${[['light', 'Açık'], ['dark', 'Koyu'], ['system', 'Sistem']].map(([v, l]) => `<label style="flex:1;text-align:center"><input type="radio" name="th" value="${v}" ${t === v ? 'checked' : ''}><span style="display:block">${l}</span></label>`).join('')}</div></div>
       <div class="dd-sep"></div><button class="dd-item danger" data-u="logout">${icon('logout', 'sm')}Çıkış</button>`);
     dd.addEventListener('change', (e) => { if (e.target.name === 'th') setTheme(e.target.value); });
-    dd.addEventListener('click', (e) => { const b = e.target.closest('[data-u]'); if (e.target.closest('[data-veri]')) setTimeout(() => { const v = $('#veri'); v && v.scrollIntoView({ behavior: 'smooth' }); }, 150); if (e.target.closest('a')) closeDropdown(); if (!b) return; closeDropdown(); ({ kullanici: openUserSwitch, vekalet: openVekalet, oto: openAutomation, tour: startTour, logout })[b.dataset.u](); });
+    dd.addEventListener('click', (e) => { const q = e.target.closest('[data-qr]'); if (q) { closeDropdown(); quickRole(q.dataset.qr); return; } const b = e.target.closest('[data-u]'); if (e.target.closest('[data-veri]')) setTimeout(() => { const v = $('#veri'); v && v.scrollIntoView({ behavior: 'smooth' }); }, 150); if (e.target.closest('a')) closeDropdown(); if (!b) return; closeDropdown(); ({ kullanici: openUserSwitch, vekalet: openVekalet, oto: openAutomation, tour: startTour, logout })[b.dataset.u](); });
   }
 
   /* ---------------- Oturumdaki kullanıcı (Kullanicilar tablosundan) ---------------- */
@@ -308,6 +368,22 @@
     if (u) Object.assign(ME, { sicil: String(u.sicil), ad: u.ad, unvan: u.unvan || u.disiplin || u.rol, birim: u.birim || BASE_ME.birim, ekip: u.ekip || '', rol: u.rol || 'Personel', disiplin: u.disiplin || '', initials: initials(u.ad) });
   }
   APP.applyUser = applyUser;
+  // Paydaş sunumları için tek tıkla rol görünümü: Mimar / Müdür Yardımcısı / İş Emri Sahibi
+  function quickRoleUser(kind) {
+    const U = DB.kullanicilar.filter((u) => u.aktif !== 'Pasif');
+    if (kind === 'mimar') return U.find((u) => String(u.sicil) === String(BASE_ME.sicil) && u.disiplin === 'Mimar') || U.find((u) => u.disiplin === 'Mimar' && u.rol === 'Personel');
+    if (kind === 'mudyrd') return U.find((u) => u.rol === 'Müdür Yardımcısı');
+    if (kind === 'isemri') { const cnt = new Map(); DB.isEmirleri.forEach((e) => { if (e.isEmriSahibi) cnt.set(e.isEmriSahibi, (cnt.get(e.isEmriSahibi) || 0) + (PAGES.atamaBekliyor(e) ? 3 : 1)); }); return U.filter((u) => cnt.has(u.ad) && String(u.sicil) !== String(BASE_ME.sicil)).sort((a, b) => cnt.get(b.ad) - cnt.get(a.ad))[0]; }
+    return null;
+  }
+  function quickRoleOf() { if (ME.rol === 'Müdür Yardımcısı') return 'mudyrd'; const ie = quickRoleUser('isemri'); if (ie && ie.ad === ME.ad) return 'isemri'; if (ME.disiplin === 'Mimar' && ME.rol === 'Personel') return 'mimar'; return ''; }
+  function quickRole(kind) {
+    const u = quickRoleUser(kind); const label = { mimar: 'Mimar', mudyrd: 'Müdür Yardımcısı', isemri: 'İş Emri Sahibi' }[kind];
+    if (!u) { toast(`${label} rolünde bir kullanıcı bulunamadı. Kullanicilar tablosunu kontrol edin.`, { type: 'warn', ms: 6000 }); return; }
+    LS.set('meSicil', String(u.sicil)); applyUser(); document.body.innerHTML = ''; route();
+    toast(`${label} görünümü: ${esc(u.ad)} (${esc(u.rol)}${u.disiplin ? ' · ' + esc(u.disiplin) : ''})`);
+  }
+  APP.quickRole = quickRole;
   APP.isYonetici = () => DB.YONETICI_ROLLER.includes(ME.rol);
   function openUserSwitch() {
     if (!DB.kullanicilar.length) { toast('Kullanıcı listesi boş. Veri dosyasındaki Kullanicilar sekmesini doldurun.', { type: 'warn', ms: 6000 }); return; }
@@ -516,7 +592,10 @@
       { el: '#sidebar', title: 'Tek Menüde İki Sistem', text: 'İşleyiş (İnşaat, Emlak, Talep Yönetimi) ve Kibele (Satın Alma) artık aynı menüde. Üstteki kutuyla menüde anında arama yapabilirsiniz.' },
       { el: '.nav-item[href="#/atolye"]', title: 'Atölye', text: 'Kod bilmeden platform verilerini bir çalışma sayfasına çekin, şube koduna göre eşleştirin, renklendirin, kaydedip paylaşın ve Excel\'e aktarın.' },
       { el: '.nav-item[href="#/raporlar"]', title: 'Otomatik Raporlama', text: 'Herhangi bir liste sayfasını veya Atölye çalışmasını günlük, haftalık ya da aylık Excel raporu olarak zamanlayın; raporlar indirilmeye hazırlanır veya e-postayla gönderilir.' },
+      { el: '.nav-item[href="#/takvim"]', title: 'Vade Takvimi', text: 'DASK, emlak vergisi, proje etap ve hedef tarihleri, görev hedefleri ve fatura vadeleri tek zaman çizelgesinde; 30, 60 ve 90 günlük filtrelerle.' },
       { el: '#searchBtn', title: 'Her Şeyi Arayın', text: '<span class="kbd">Ctrl</span> + <span class="kbd">K</span> ile bina, şube, proje, görev veya form numarasını yazıp doğrudan kaydı açın.' },
+      { el: '[data-tour=radar]:not(:empty)', title: 'Eksik Veri ve Risk Radarı', text: 'Zorunlu alanı boş kalan kayıtlar ve kritik gecikmeler burada sayılır. Tıklayınca kayıt türüne ve disipline göre döküm açılır; seçtiğinizde liste yalnızca o satırlarla açılır.' },
+      { el: '#saveState:not(:empty)', title: 'Otomatik Kayıt ve Yedek', text: 'Her değişiklik bu tarayıcıya anında kaydedilir. Son yedek ve son dışa aktarma zamanı burada görünür; 7 günden eski yedekte uyarı rengine döner. Yanlış bir düzenlemeyi Ctrl + Z ile geri alabilirsiniz.' },
       { el: '#autoBtn', title: 'Otomasyonlar', text: 'Kuralları açıp kapatın ve şimdi çalıştırın. Müdür Yardımcıları buradan eksik veri bildirimi gönderir.' },
       { el: '#notifBtn', title: 'Bildirimler', text: 'Onay bekleyen formlar, yönetici notları, eksik veri bildirimleri, SLA aşımları, afet ve rapor uyarıları burada toplanır.' },
       { el: '#userBtn', title: 'Kullanıcı ve Ayarlar', text: 'Kullanıcı/rol değiştirme, vekalet, tema, kılavuz ve veri dosyası (Excel yedek/geri yükleme) kullanıcı menüsünde.' },
@@ -623,13 +702,17 @@
       ['Yeni firma nasıl eklenir?', 'Talep Yönetimi › Tanımlar ve Raporlar › Firmalar ve İş Yükü ekranından “Yeni firma” ile ekleyin. A, B ve C firmaları varsayılan olarak tanımlıdır; pasifleştirilen firmalar atama listesinde görünmez.'],
       ['Deprem ve yağış uyarıları nereden geliyor?', 'Ana sayfadaki Şube Risk Takibi kartı depremleri Kandilli Rasathanesi ve EMSC’den, 8 günlük hava tahminini Open-Meteo’dan alır; 81 il ve şubesi olan tüm ilçeler izlenir. Şubeye yakın M3,5+ depremler ve günlük 20 mm üzeri yağış (50 mm üzeri kırmızı) uyarı olarak gösterilir.'],
       ['Otomatik Excel raporu nasıl kurulur?', 'Herhangi bir liste sayfasında “Raporu zamanla”ya ya da Diğer › Otomatik Raporlama’ya gidin; sayfayı, sıklığı (günlük/haftalık/aylık), saati ve teslim şeklini seçin. Rapor zamanı gelince .xlsx olarak hazırlanır, tarayıcıda indirilmeyi bekler veya tanımlı e-posta servisiyle gönderilir. Zamanlayıcı portal açıkken çalışır.'],
+      ['Portal Asistanı ne yapar?', 'Sağ alttaki Asistan düğmesine “Ataşehir/İstanbul şubesi çalışma ruhsatı var mı?” veya “2026-0624 metrekaresi kaç?” gibi doğal Türkçe sorular yazın. Asistan soruyu kayıt ve alan kimliğiyle eşleştirir, cevabın altında Kayıt ID ve Alan ID gösterir, karta tek tıkla götürür. “peki bütçesi?” gibi takip soruları aynı kayıt üzerinden cevaplanır. İnternet veya yapay zekâ servisi kullanmaz.'],
+      ['Kayıtlı görünüm nedir?', 'Liste ekranlarının üstündeki sekmeler hazır görünümlerdir: Geciken İşler, Son 30 Gün, Eksik Verisi Olan, Sorumluluğumdakiler. Kendi arama, durum ve sütun filtrelerinizi “Görünümü Kaydet” ile adlandırıp tek tıkla açabilirsiniz.'],
+      ['Yanlışlıkla yaptığım değişikliği nasıl geri alırım?', 'Kayıt sonrası çıkan bildirimdeki Geri Al düğmesine basın veya Ctrl + Z kullanın. Her kartta “Geçmiş” düğmesi kim, ne zaman, eski değer → yeni değer bilgisini gösterir. Değişiklikler tarayıcıya anında kaydedilir; üst çubukta son yedek zamanı görünür.'],
+      ['Vade takvimi ve yönetici özeti nerede?', 'Diğer › Vade Takvimi; DASK, vergi, proje etap/hedef/geçici kabul, görev ve fatura tarihlerini 30, 60, 90 gün filtreleriyle tek listede gösterir. Diğer › Yönetici Özeti; metrikler, kritik uyarılar ve listelerden seçip eklediğiniz kayıtlarla A4 yazdırılabilir rapor üretir.'],
       ['Şube erişilebilirlik skoru nasıl hesaplanır?', '10 engelli erişim kriterinden bilinen değerler üzerinden uygun olanların oranıdır. Eksik kriterler için şube kartından tek tıkla iyileştirme talebi açabilirsiniz.'],
     ];
-    const sc = [['Komut paleti / hızlı arama', ['Ctrl', 'K']], ['Listede ara', ['/']], ['Yeni satın alma talebi', ['Alt', 'N']], ['Kısayolları göster', ['?']], ['Pencereyi kapat', ['Esc']], ['Yorumu gönder', ['Ctrl', 'Enter']]];
+    const sc = [['Komut paleti / hızlı arama', ['Ctrl', 'K']], ['Son değişikliği geri al', ['Ctrl', 'Z']], ['Listede ara', ['/']], ['Yeni satın alma talebi', ['Alt', 'N']], ['Kısayolları göster', ['?']], ['Pencereyi kapat', ['Esc']], ['Yorumu gönder', ['Ctrl', 'Enter']]];
     root.innerHTML = `${PAGES.crumbs([{ label: 'Ana Sayfa', href: '#/' }, { label: 'Kullanım Kılavuzu' }])}<div class="page-head"><div><h1>Kullanım Kılavuzu</h1><div class="sub">İşleyiş Portal’ı verimli kullanmak için ipuçları</div></div><div class="actions"><button class="btn btn-primary" data-tour>${icon('compass', 'sm')}Hızlı gezinti turunu başlat</button></div></div>
       <div class="grid g-main"><div class="card"><div class="card-head"><h3>Sık sorulan sorular</h3></div><div class="card-body faq">${faq.map(([q, a], i) => `<details ${i === 0 ? 'open' : ''}><summary>${esc(q)}${icon('chevDown', 'sm')}</summary><p>${esc(a)}</p></details>`).join('')}</div></div>
       <div class="stack"><div class="card"><div class="card-head"><h3>Klavye kısayolları</h3></div><div class="card-body shortcut-list">${sc.map(([t, k]) => `<div><span>${t}</span><span class="row" style="gap:3px">${k.map((x) => `<span class="kbd">${x}</span>`).join('')}</span></div>`).join('')}</div></div>
-      <div class="card"><div class="card-head"><h3>Yeni Özellikler</h3></div><div class="card-body"><ul class="checklist tc-list">${['Excel veri dosyası: tam / kısmi yedek ve geri yükleme', 'Atölye: kodsuz akıllı veri tablosu', 'Yönetici notları ve son tarih sayacı', 'Disiplin bazlı eksik veri uyarıları', 'Ana sayfaya tablo ekleme', 'Firmalara görev atama ve iş yükü', 'Şube deprem ve yağış takibi', 'Zamanlanmış Excel raporları', 'Birleşik menü ve tek oturum', 'Komut paleti ile kayıt arama', 'Harita görünümü (bina, şube, gayrimenkul)', 'Kanban panoları', 'Adım adım satın alma sihirbazı + otomatik taslak', 'Şube erişilebilirlik skoru', 'SLA takibi ve geciken görev vurgusu', 'Talep & SLA analizi raporu', 'Bildirim merkezi, favoriler, son görüntülenenler', 'Koyu tema ve mobil uyumlu arayüz'].map((x) => `<li class="ok">${icon('checkCircle', 'sm')}${x}</li>`).join('')}</ul></div></div></div></div>`;
+      <div class="card"><div class="card-head"><h3>Yeni Özellikler</h3></div><div class="card-body"><ul class="checklist tc-list">${['Portal Asistanı: kayıt ve alan kimliğiyle cevap', 'Kayıtlı görünümler ve 2–4 kayıt karşılaştırma', 'Değişiklik geçmişi, geri al (Ctrl+Z) ve sekmeler arası eşitleme', 'Vade takvimi ve yazdırılabilir yönetici özeti', 'Bütçe → taahhüt → gerçekleşen takibi', 'Görev kapanış kontrol listesi ve kural ayarları', 'Çevrimdışı çalışma (PWA)', 'Excel veri dosyası: tam / kısmi yedek ve geri yükleme', 'Atölye: kodsuz akıllı veri tablosu', 'Yönetici notları ve son tarih sayacı', 'Disiplin bazlı eksik veri uyarıları', 'Ana sayfaya tablo ekleme', 'Firmalara görev atama ve iş yükü', 'Şube deprem ve yağış takibi', 'Zamanlanmış Excel raporları', 'Birleşik menü ve tek oturum', 'Komut paleti ile kayıt arama', 'Harita görünümü (bina, şube, gayrimenkul)', 'Kanban panoları', 'Adım adım satın alma sihirbazı + otomatik taslak', 'Şube erişilebilirlik skoru', 'SLA takibi ve geciken görev vurgusu', 'Talep & SLA analizi raporu', 'Bildirim merkezi, favoriler, son görüntülenenler', 'Koyu tema ve mobil uyumlu arayüz'].map((x) => `<li class="ok">${icon('checkCircle', 'sm')}${x}</li>`).join('')}</ul></div></div></div></div>`;
     root.querySelector('[data-tour]').onclick = startTour;
   }
 
@@ -642,7 +725,7 @@
         <div class="card"><div class="card-head"><h3>Profil</h3></div><div class="card-body"><div class="row" style="gap:14px;margin-bottom:14px"><span class="avatar" style="width:52px;height:52px;font-size:18px">${ME.initials}</span><div><b style="font-size:16px">${esc(ME.ad)}</b><div class="muted">Sicil ${ME.sicil} · ${esc(ME.unvan)}</div></div></div><div class="kv one"><div><span>Birim</span><span>${esc(ME.birim)}</span></div><div><span>Ekip</span><span>${esc(ME.ekip)}</span></div><div><span>Kullanıcı adı</span><span>${esc(ME.kullanici)}</span></div></div></div></div>
         <div class="card"><div class="card-head"><h3>Görünüm</h3></div><div class="card-body stack"><div class="field"><span class="label">Tema</span><div class="seg">${[['light', 'Açık'], ['dark', 'Koyu'], ['system', 'Sistem']].map(([val, l]) => `<label><input type="radio" name="st" value="${val}" ${t === val ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></div><label class="row" style="justify-content:space-between"><span>Menüyü daraltılmış başlat</span><span class="switch"><input type="checkbox" data-s="collapsed" ${LS.get('collapsed', false) ? 'checked' : ''}><span></span></span></label></div></div>
         <div class="card"><div class="card-head"><h3>Vekalet</h3><div class="actions"><button class="btn btn-sm" data-s="vek">${icon('key', 'sm')}Düzenle</button></div></div><div class="card-body">${v ? `<div class="kv one"><div><span>İşlem</span><span>${v.mode === 'ver' ? 'Vekalet verildi' : 'Vekalet alındı'}</span></div><div><span>Kişi</span><span>${esc(v.kisi)}</span></div><div><span>Tarih</span><span>${fmtDate(v.baslangic)} – ${fmtDate(v.bitis)}</span></div><div><span>Kapsam</span><span>${esc((v.kapsam || []).join(', '))}</span></div></div>` : '<p class="muted" style="margin:0">Aktif vekalet yok.</p>'}</div></div>
-        <div class="card"><div class="card-head"><h3>Otomasyonlar ve ayarlar</h3></div><div class="card-body stack"><button class="btn" data-s="oto">${icon('zap', 'sm')}Otomasyon kurallarını yönet</button><button class="btn" data-s="tour">${icon('compass', 'sm')}Hızlı gezinti turunu tekrar göster</button><div class="row" style="flex-wrap:wrap"><button class="btn" data-s="setout">${icon('download', 'sm')}Ayarları dışa aktar</button><label class="btn">${icon('upload', 'sm')}Ayarları içe aktar<input type="file" accept=".json,application/json" hidden data-s="setin"></label></div><p class="muted" style="margin:0;font-size:12.5px">Ayar dosyası tema, favoriler, otomasyon ve rapor zamanlamalarını içerir; kurumsal veri içermez.</p></div></div>
+        <div class="card"><div class="card-head"><h3>Otomasyonlar ve ayarlar</h3></div><div class="card-body stack"><button class="btn" data-s="oto">${icon('zap', 'sm')}Otomasyon kurallarını yönet</button><a class="btn" href="#/kurallar">${icon('alert', 'sm')}Eksik Veri Kural Ayarları</a><button class="btn" data-s="tour">${icon('compass', 'sm')}Hızlı gezinti turunu tekrar göster</button><div class="row" style="flex-wrap:wrap"><button class="btn" data-s="setout">${icon('download', 'sm')}Ayarları dışa aktar</button><label class="btn">${icon('upload', 'sm')}Ayarları içe aktar<input type="file" accept=".json,application/json" hidden data-s="setin"></label></div><p class="muted" style="margin:0;font-size:12.5px">Ayar dosyası tema, favoriler, otomasyon ve rapor zamanlamalarını içerir; kurumsal veri içermez.</p></div></div>
       </div>
       <div class="card" id="veri" style="margin-top:16px"><div class="card-head"><h3>${icon('layers')} Veri dosyası (Excel)</h3>${DB.hasData() ? '<span class="badge success plain">Veri yüklü</span>' : '<span class="badge warning plain">Veri yok</span>'}</div><div class="card-body">
         <div class="notice" style="margin-bottom:16px">${icon('shield', 'sm')}<span>Veriler yalnızca bu tarayıcıda (IndexedDB) tutulur, hiçbir sunucuya gönderilmez. ${meta ? `Son yükleme: <b>${esc(meta.kaynak || '')}</b> · ${esc(new Date(meta.yuklenme || meta.tarih).toLocaleString('tr-TR'))}` : 'Henüz veri dosyası yüklenmedi.'} · ${fmtInt(total)} kayıt</span></div>
@@ -663,8 +746,17 @@
       busy(true);
       try {
         const p = await EXCEL.preview(f, { only });
-        const rows = p.report.map((r) => `<tr><td>${esc(r.sheet)}</td><td class="right num">${fmtInt(r.n)}</td><td class="muted">${r.skip ? `${r.skip} satır atlandı` : ''}${r.uyari ? esc(r.uyari) : ''}</td></tr>`).join('');
-        const ok = await UI.confirmBox(full ? 'Veri dosyasını geri yükle' : 'Kısmi geri yükle', `<b>${esc(f.name)}</b>${p.bilgi.dosya_turu ? ` · ${esc(p.bilgi.dosya_turu)}` : ''}<div class="mini-wrap" style="margin:10px 0;max-height:260px;overflow:auto"><table class="mini"><thead><tr><th>Sekme</th><th class="right">Kayıt</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>${full ? 'Bu tarayıcıdaki <b>tüm veri</b> dosyadakiyle değiştirilecek.' : 'Yalnızca yukarıdaki tablolar değiştirilecek.'} Önce mevcut veriyi yedeklemeniz önerilir.`, 'Geri yükle', true);
+        // Fark önizlemesi: sekme başına eklenecek / silinecek / güncellenecek kayıt ve satır bazlı doğrulama uyarıları
+        const iss = p.issues || []; const issBy = {}; iss.forEach((x) => { issBy[x.sheet] = (issBy[x.sheet] || 0) + 1; });
+        const D = p.diff || {}; const dsum = (k) => Object.values(D).reduce((s, x) => s + x[k], 0);
+        const rows = p.report.map((r) => { const d = D[r.sheet]; return `<tr><td>${esc(r.sheet)}</td><td class="right num">${fmtInt(r.n)}</td><td class="right num diff-add-t">${d ? `+${fmtInt(d.eklenen)}` : ''}</td><td class="right num diff-upd-t">${d ? `~${fmtInt(d.guncellenen)}` : ''}</td><td class="right num diff-del-t">${d ? `−${fmtInt(d.silinen)}` : ''}</td><td class="muted">${issBy[r.sheet] ? `<span class="badge danger plain">${issBy[r.sheet]} uyarı</span> ` : ''}${r.skip ? `${r.skip} satır atlandı ` : ''}${r.uyari ? esc(r.uyari) : ''}</td></tr>`; }).join('');
+        const samples = Object.entries(D).flatMap(([sh, d]) => d.ornek.filter((o) => o.tur === 'guncellendi').slice(0, 4).flatMap((o) => o.alanlar.map((a, i) => `<tr><td>${i ? '' : esc(sh)}</td><td>${i ? '' : esc(o.id)}</td><td><code>${esc(a.alan)}</code></td><td class="diff-old">${esc(a.eski) || '<i>boş</i>'}</td><td class="diff-new">${esc(a.yeni) || '<i>boş</i>'}</td></tr>`))).slice(0, 30).join('');
+        const ok = await UI.confirmBox(full ? 'Veri dosyasını geri yükle' : 'Kısmi geri yükle', `<b>${esc(f.name)}</b>${p.bilgi.dosya_turu ? ` · ${esc(p.bilgi.dosya_turu)}` : ''}
+          <div class="diff-sum" style="margin-top:10px"><span class="badge success">${fmtInt(dsum('eklenen'))} Eklenecek</span><span class="badge warning">${fmtInt(dsum('guncellenen'))} Güncellenecek</span><span class="badge danger">${fmtInt(dsum('silinen'))} Silinecek</span><span class="badge ${iss.length ? 'danger' : 'success'} plain">${iss.length ? `${fmtInt(iss.length)} Doğrulama Uyarısı` : 'Doğrulama Hatası Yok'}</span></div>
+          <div class="mini-wrap" style="margin:10px 0;max-height:240px;overflow:auto"><table class="mini"><thead><tr><th>Sekme</th><th class="right">Kayıt</th><th class="right">Eklenen</th><th class="right">Güncellenen</th><th class="right">Silinen</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>
+          ${iss.length ? `<details class="imp-issues" open><summary>${icon('alert', 'sm')} Satır Bazlı Uyarılar (${fmtInt(iss.length)})</summary><div class="mini-wrap" style="max-height:200px;overflow:auto"><table class="mini"><thead><tr><th>Sekme</th><th>Satır</th><th>Sütun</th><th>Sorun</th></tr></thead><tbody>${iss.slice(0, 80).map((x) => `<tr><td>${esc(x.sheet)}</td><td class="num">${x.row}</td><td><code>${esc(x.col)}</code></td><td>${esc(x.msg)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
+          ${samples ? `<details class="imp-issues"><summary>${icon('edit', 'sm')} Değişecek Hücre Örnekleri (eski → yeni)</summary><div class="mini-wrap" style="max-height:220px;overflow:auto"><table class="mini"><thead><tr><th>Sekme</th><th>Kayıt</th><th>Alan</th><th>Eski</th><th>Yeni</th></tr></thead><tbody>${samples}</tbody></table></div></details>` : ''}
+          ${full ? 'Bu tarayıcıdaki <b>tüm veri</b> dosyadakiyle değiştirilecek.' : 'Yalnızca yukarıdaki tablolar değiştirilecek.'} Önce mevcut veriyi yedeklemeniz önerilir.`, 'Geri yükle', true);
         if (!ok) return;
         const t0 = performance.now(); const r = await EXCEL.restore(f, { full, only });
         const n = r.report.reduce((s, x) => s + x.n, 0);
@@ -681,7 +773,7 @@
       }
       const s = e.target.dataset.s;
       if (s === 'xin' || s === 'xpin') { const f = e.target.files[0]; e.target.value = ''; if (f) doRestore(f, s === 'xin'); }
-      if (s === 'setin') { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const o = JSON.parse(await UI.readFile(f)); if (!o || o.uygulama !== 'isleyis-portal-ayarlar') throw new Error('Bu dosya bir ayar dosyası değil.'); Object.entries(o.ayarlar || {}).forEach(([k, v]) => LS.set(k, v)); toast('Ayarlar içe aktarıldı'); applyTheme(); rerender(); } catch (err) { toast(err instanceof SyntaxError ? 'Dosya geçerli değil.' : err.message, { type: 'error' }); } }
+      if (s === 'setin') { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const o = JSON.parse(await UI.readFile(f)); if (!o || o.uygulama !== 'isleyis-portal-ayarlar') throw new Error('Bu dosya bir ayar dosyası değil.'); Object.entries(o.ayarlar || {}).forEach(([k, v]) => LS.set(k, v)); window.KURAL && KURAL.reloadCfg(); toast('Ayarlar içe aktarıldı'); applyTheme(); rerender(); } catch (err) { toast(err instanceof SyntaxError ? 'Dosya geçerli değil.' : err.message, { type: 'error' }); } }
     });
     root.addEventListener('click', async (e) => { const b = e.target.closest('[data-s]'); if (!b || b.tagName === 'INPUT') return; const a = b.dataset.s;
       const wrap = async (fn, msg) => { busy(true); try { await fn(); if (msg) toast(msg); } catch (err) { console.error(err); toast(err.message, { type: 'error', ms: 6000 }); } finally { busy(false); } };
@@ -689,7 +781,7 @@
       if (a === 'xdemo' && (await UI.confirmBox('Deneme Verisi Oluştur', 'Portal kurgusal örnek veriyle doldurulacak. Bu tarayıcıdaki mevcut verinin yerini alır.', 'Oluştur', true))) wrap(async () => { await DB.replaceData(JSON.parse(JSON.stringify(DB.DEMO)), { kaynak: 'Deneme verisi' }, { full: true }); window.AFET && AFET.reset(); EXCEL.resetCatalog(); APP.applyUser(); renderNav(); rerender(); }, 'Deneme Verisi Oluşturuldu');
       if (a === 'xtpl') wrap(EXCEL.template, 'Boş Şablon İndirildi');
       if (a === 'xpout') { const sel = selSheets(); if (!sel.length) { toast('En az bir tablo işaretleyin', { type: 'error' }); return; } wrap(() => EXCEL.backupPartial(sel), `${sel.length} alt başlık indirildi`); }
-      if (a === 'setout') { const keys = ['theme', 'collapsed', 'favs', 'auto', 'prefs', 'navGroups', 'openMods', 'rapor.plan', 'afet.tab', 'afet.big', 'slaOpenOnly', 'vekalet', 'homeLayout', 'homeTables']; const m = LS.get('rapor.mail', null); const ayarlar = Object.fromEntries(keys.map((k) => [k, LS.get(k, null)]).filter(([, v]) => v != null)); if (m) ayarlar['rapor.mail'] = { url: m.url, token: '' }; UI.download(`IsleyisPortal_Ayarlar_${TODAY}.json`, JSON.stringify({ uygulama: 'isleyis-portal-ayarlar', tarih: new Date().toISOString(), ayarlar }, null, 1), 'application/json'); toast('Ayarlar indirildi (güvenlik anahtarı hariç)'); }
+      if (a === 'setout') { const keys = ['theme', 'collapsed', 'favs', 'auto', 'prefs', 'navGroups', 'openMods', 'rapor.plan', 'afet.tab', 'afet.big', 'slaOpenOnly', 'vekalet', 'homeLayout', 'homeTables', 'views', 'kurallar', 'ozetSecim']; const m = LS.get('rapor.mail', null); const ayarlar = Object.fromEntries(keys.map((k) => [k, LS.get(k, null)]).filter(([, v]) => v != null)); if (m) ayarlar['rapor.mail'] = { url: m.url, token: '' }; UI.download(`IsleyisPortal_Ayarlar_${TODAY}.json`, JSON.stringify({ uygulama: 'isleyis-portal-ayarlar', tarih: new Date().toISOString(), ayarlar }, null, 1), 'application/json'); toast('Ayarlar indirildi (güvenlik anahtarı hariç)'); }
       if (a === 'vek') openVekalet(); if (a === 'oto') openAutomation(); if (a === 'tour') startTour();
       if (a === 'homereset' && (await UI.confirmBox('Ana Sayfayı Sıfırla', 'Ana sayfadaki bileşenlerin yeri, boyutu ve kaldırdığınız bileşenler varsayılana döner; ana sayfaya eklediğiniz tablolar kaldırılır. Verileriniz silinmez.', 'Sıfırla', true))) { LS.del('homeLayout'); LS.del('homeTables'); toast('Ana Sayfa Varsayılana Döndü'); }
       if (a === 'favreset' && (await UI.confirmBox('Favorileri Sıfırla', `${fmtInt(LS.get('favs', []).length)} favori menü kaldırılacak. Verileriniz silinmez.`, 'Sıfırla', true))) { LS.del('favs'); renderNav(); toast('Favoriler Sıfırlandı'); }
@@ -734,8 +826,16 @@
       else if (parts[0] === 'atolye') { ATOLYE.render(page); title = 'Atölye'; }
       else if (parts[0] === 'raporlar') { RAPOR.renderPage(page, params); title = 'Otomatik Raporlama'; }
       else if (parts[0] === 'login') { location.hash = '#/'; return; }
-      else if (parts[0] === 'm') { PAGES.renderList(page, parts[1], parts[2]); const l = PAGES.findLeaf(parts[1], parts[2]); title = l ? l.leaf.label : title; }
-      else if (parts[0] === 'r') { ({ gm: PAGES.renderGM, bina: PAGES.renderBina, sube: PAGES.renderSube, proje: PAGES.renderProje, gorev: PAGES.renderGorev, sa: PAGES.renderSA }[parts[1]] || ((p) => (p.innerHTML = PAGES.notFound())))(page, parts.slice(2).join('/')); title = parts[2] || title; const pds = { bina: 'binalar', sube: 'subeler', proje: 'projeler' }[parts[1]]; if (pds && window.KURAL) KURAL.panel(page, pds, parts.slice(2).join('/')); }
+      else if (parts[0] === 'm') { PAGES.renderList(page, parts[1], parts[2], params); const l = PAGES.findLeaf(parts[1], parts[2]); title = l ? l.leaf.label : title; }
+      else if (parts[0] === 'r') {
+        const rid = parts.slice(2).join('/');
+        ({ gm: PAGES.renderGM, bina: PAGES.renderBina, sube: PAGES.renderSube, proje: PAGES.renderProje, gorev: PAGES.renderGorev, sa: PAGES.renderSA }[parts[1]] || ((p) => (p.innerHTML = PAGES.notFound())))(page, rid); title = parts[2] || title;
+        const pds = { bina: 'binalar', sube: 'subeler', proje: 'projeler', gm: 'gayrimenkuller', gorev: 'gorevler' }[parts[1]];
+        if (pds && window.KURAL) { if (pds !== 'gorevler') KURAL.panel(page, pds, rid); KURAL.cardTools(page, pds, rid); }
+      }
+      else if (parts[0] === 'takvim') { PAGES.renderTakvim(page, params); title = 'Vade ve Yenileme Takvimi'; }
+      else if (parts[0] === 'ozet') { PAGES.renderOzet(page); title = 'Yönetici Özeti'; }
+      else if (parts[0] === 'kurallar') { KURAL.renderRules(page); title = 'Kural Ayarları'; }
       else if (parts[0] === 'sa' && parts[1] === 'yeni') { PAGES.renderWizard(page, params); title = 'Yeni Satın Alma Talebi'; }
       else if (parts[0] === 'kilavuz') { renderGuide(page); title = 'Kullanım Kılavuzu'; }
       else if (parts[0] === 'ayarlar') { renderSettings(page); title = 'Ayarlar'; }
@@ -756,11 +856,29 @@
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPalette(); return; }
     if (e.key === 'Escape') { if ($('.palette')) return; if ($('.dropdown')) { closeDropdown(); return; } const top = UI.layers[UI.layers.length - 1]; if (top) { top.close(); return; } }
     if (typing) return;
+    // Ctrl+Z: son veri değişikliğini geri al (form alanlarında tarayıcının kendi geri alması çalışır)
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !UI.layers.length) { e.preventDefault(); APP.undo(); return; }
     if (e.key === '/' && currentGrid) { e.preventDefault(); currentGrid.focusSearch(); }
     if (e.altKey && e.key.toLowerCase() === 'n') { e.preventDefault(); location.hash = '#/sa/yeni'; }
-    if (e.key === '?') modal({ title: 'Klavye kısayolları', icon: 'command', body: `<div class="shortcut-list">${[['Komut paleti / hızlı arama', ['Ctrl', 'K']], ['Listede ara', ['/']], ['Yeni satın alma talebi', ['Alt', 'N']], ['Pencereyi kapat', ['Esc']]].map(([t, k]) => `<div><span>${t}</span><span class="row" style="gap:3px">${k.map((x) => `<span class="kbd">${x}</span>`).join('')}</span></div>`).join('')}</div>` });
+    if (e.key === '?') modal({ title: 'Klavye kısayolları', icon: 'command', body: `<div class="shortcut-list">${[['Komut paleti / hızlı arama', ['Ctrl', 'K']], ['Son değişikliği geri al', ['Ctrl', 'Z']], ['Listede ara', ['/']], ['Yeni satın alma talebi', ['Alt', 'N']], ['Pencereyi kapat', ['Esc']]].map(([t, k]) => `<div><span>${t}</span><span class="row" style="gap:3px">${k.map((x) => `<span class="kbd">${x}</span>`).join('')}</span></div>`).join('')}</div>` });
   });
   window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });
+  // Sekmeler arası eşitleme: başka sekmede kaydedilen veri bu sekmeye alınır, ekran yenilenir
+  let extT = null;
+  window.addEventListener('db:external', () => {
+    if (!authed() || !$('#app')) return;
+    clearTimeout(extT); extT = setTimeout(() => {
+      const busy = UI.layers.length || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || $('.editbar .btn-primary');
+      if (busy) { toast('Başka bir sekmede veri değişti; kaydettikten sonra sayfa güncellenecek', { type: 'warn', action: 'Şimdi Yenile', onAction: rerender, ms: 8000 }); renderNav(); return; }
+      rerender(); toast('Başka sekmedeki değişiklikler alındı');
+    }, 250);
+  });
+  window.addEventListener('ls:external', (e) => {
+    if (!authed() || !$('#app')) return; const k = e.detail && e.detail.key;
+    if (['favs', 'ozetSecim', 'collapsed', 'openMods', 'navGroups'].includes(k)) renderNav();
+    if (k === 'theme') applyTheme();
+    if (['homeLayout', 'homeTables'].includes(k) && (location.hash === '#/' || location.hash === '')) rerender();
+  });
   let loaded = false;
   async function boot() {
     document.body.innerHTML = '';

@@ -44,7 +44,7 @@
     ] },
   ];
   // Modüllerden önce gelen genel sekmeler (özet sekmesi yok)
-  const TOP = [{ sheet: 'Kullanicilar', ds: 'kullanicilar', label: 'Kullanıcılar ve roller' }, { sheet: 'Notlar', ds: 'notlar', label: 'Yönetici notları ve son tarihler' }, { sheet: 'Atolyeler', ds: 'atolyeler', label: 'Atölye çalışmaları (kayıtlı ve paylaşılan)' }];
+  const TOP = [{ sheet: 'Kullanicilar', ds: 'kullanicilar', label: 'Kullanıcılar ve roller' }, { sheet: 'Notlar', ds: 'notlar', label: 'Yönetici notları ve son tarihler' }, { sheet: 'Atolyeler', ds: 'atolyeler', label: 'Atölye çalışmaları (kayıtlı ve paylaşılan)' }, { sheet: 'Degisiklikler', ds: 'degisiklikler', label: 'Değişiklik geçmişi (kim, ne zaman, eski → yeni)' }];
   const TABLES = TOP.concat(MODULES.flatMap((m) => m.tables.map((t) => ({ ...t, mod: m }))));
   EX.TOP = TOP;
   const DERIVED = ['reklam', 'lokasyon']; // şubelerden yeniden üretilir
@@ -57,8 +57,10 @@
   // Sütunlar: şablon (deneme) verisindeki tüm alanlar + mevcut veride ek alanlar; boş tablolarda da başlık hazır gelir
   function fieldsOf(rows, skip = []) { const seen = new Set(); const out = []; rows.forEach((r) => Object.keys(r || {}).forEach((k) => { if (!seen.has(k) && !skip.includes(k) && !(Array.isArray(r[k]) && (r[k].length === 0 || typeof r[k][0] === 'object'))) { seen.add(k); out.push(k); } })); return out; }
   const keyOfParent = (t) => DB.KEYS[t.parent];
+  // Deneme verisinde örneği olmayan tablolar için sabit sütunlar (boş şablonda da başlık gelsin)
+  const FIXED = { degisiklikler: ['id', 'zaman', 'ds', 'kayit', 'alan', 'eski', 'yeni', 'kim', 'sicil', 'kaynak'] };
   function tableFields(t, src) {
-    if (t.ds) return fieldsOf([...DB.DEMO[t.ds].slice(0, 200), ...src[t.ds].slice(0, 200)], ARR[t.ds] || []);
+    if (t.ds) return fieldsOf([...(FIXED[t.ds] ? [Object.fromEntries(FIXED[t.ds].map((k) => [k, '']))] : []), ...DB.DEMO[t.ds].slice(0, 200), ...src[t.ds].slice(0, 200)], ARR[t.ds] || []);
     const kids = (s) => s[t.parent].slice(0, 300).flatMap((p) => p[t.field] || []);
     return fieldsOf([...kids(DB.DEMO), ...kids(src)]);
   }
@@ -98,11 +100,22 @@
     if (W) return W;
     try { W = new Worker('assets/js/excel-worker.js'); W.onmessage = (e) => { const p = wait.get(e.data.id); if (!p) return; wait.delete(e.data.id); e.data.ok ? p.res(e.data.result) : p.rej(new Error(e.data.error)); }; W.onerror = () => { W = false; wait.forEach((p) => p.retry()); wait.clear(); }; return W; } catch (e) { W = false; return null; }
   }
+  // Worker açılamazsa (ör. dosyadan çift tıklayarak açıldığında) aynı sayfa kurucusu ana iş parçacığında çalışır
+  function buildWs(X, s) {
+    const ws = X.utils.aoa_to_sheet(s.aoa);
+    if (s.widths) ws['!cols'] = s.widths.map((w) => ({ wch: w }));
+    if (s.types) {
+      const FMT = { money: '#,##0.00', num: '#,##0.##', int: '#,##0', date: 'dd.mm.yyyy' };
+      for (let r = 1; r < s.aoa.length; r++) s.types.forEach((t, c) => { if (!FMT[t]) return; const cell = ws[X.utils.encode_cell({ r, c })]; if (!cell) return; if (t === 'date' && cell.t === 's') { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(cell.v); if (m) { cell.t = 'n'; cell.v = (Date.UTC(+m[1], +m[2] - 1, +m[3]) - Date.UTC(1899, 11, 30)) / 864e5; } } if (cell.t === 'n') cell.z = FMT[t]; });
+    }
+    if (s.filter && s.aoa.length > 1) ws['!autofilter'] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: s.aoa.length - 1, c: Math.max(0, s.aoa[0].length - 1) } }) };
+    return ws;
+  }
   let libP = null;
   const lib = () => window.XLSX ? Promise.resolve(window.XLSX) : (libP = libP || new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'assets/vendor/xlsx.full.min.js'; s.onload = () => res(window.XLSX); s.onerror = () => rej(new Error('Excel kütüphanesi yüklenemedi')); document.head.appendChild(s); }));
   async function direct(op, data) {
     const X = await lib();
-    if (op === 'write') { const wb = X.utils.book_new(); data.sheets.forEach((s) => { const ws = X.utils.aoa_to_sheet(s.aoa); if (s.widths) ws['!cols'] = s.widths.map((w) => ({ wch: w })); if (s.filter && s.aoa.length > 1) ws['!autofilter'] = { ref: X.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: s.aoa.length - 1, c: Math.max(0, s.aoa[0].length - 1) } }) }; X.utils.book_append_sheet(wb, ws, s.name); }); return X.write(wb, { type: 'array', bookType: 'xlsx', compression: true }); }
+    if (op === 'write') { const wb = X.utils.book_new(); data.sheets.forEach((s) => X.utils.book_append_sheet(wb, buildWs(X, s), s.name)); return X.write(wb, { type: 'array', bookType: 'xlsx', compression: true }); }
     const wb = X.read(data.buf, { type: 'array' }); const sheets = {}; wb.SheetNames.forEach((n) => { sheets[n] = X.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '' }); }); return { names: wb.SheetNames, sheets };
   }
   function run(op, data) {
@@ -136,8 +149,8 @@
   }
   const stamp = () => { const d = new Date(); return `${DB.iso(d)}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`; };
   async function save(name, sheets) { const buf = await run('write', { sheets }); UI.download(name, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); return buf.byteLength; }
-  EX.backup = async () => { const sh = buildSheets(DB.DS); await save(`IsleyisPortal_Veri_${stamp()}.xlsx`, sh); return sh; };
-  EX.backupPartial = async (sheetNames) => { await save(`IsleyisPortal_Kismi_${sheetNames.length === 1 ? sheetNames[0] : 'Secim'}_${stamp()}.xlsx`, buildSheets(DB.DS, { only: sheetNames })); };
+  EX.backup = async () => { const sh = buildSheets(DB.DS); await save(`IsleyisPortal_Veri_${stamp()}.xlsx`, sh); DB.LS.set('lastBackup', new Date().toISOString()); window.dispatchEvent(new Event('db:backup')); return sh; };
+  EX.backupPartial = async (sheetNames) => { await save(`IsleyisPortal_Kismi_${sheetNames.length === 1 ? sheetNames[0] : 'Secim'}_${stamp()}.xlsx`, buildSheets(DB.DS, { only: sheetNames })); DB.LS.set('lastExport', new Date().toISOString()); window.dispatchEvent(new Event('db:backup')); };
   EX.demo = async () => { await save('IsleyisPortal_Deneme_Verisi.xlsx', buildSheets(DB.DEMO, { demo: true })); };
   EX.template = async () => { const empty = Object.fromEntries(Object.keys(DB.DS).map((k) => [k, []])); await save('IsleyisPortal_Bos_Sablon.xlsx', buildSheets(empty)); };
   EX.buildSheets = buildSheets; EX.run = run;
@@ -146,16 +159,40 @@
   function parse(wb) {
     const known = TABLES.filter((t) => wb.sheets[t.sheet]);
     if (!known.length) throw new Error('Dosyada tanınan bir tablo sekmesi yok. Örnek düzen için Boş Şablon İndir ile şablonu inceleyin.');
-    const data = {}; const report = [];
+    const data = {}; const report = []; const issues = [];
+    const MAXI = 600; const issue = (sheet, row, col, msg) => { if (issues.length < MAXI) issues.push({ sheet, row, col, msg }); };
     const camelOf = (ds, sampleRows) => { const m = {}; fieldsOf(sampleRows).forEach((k) => { m[snake(k)] = k; }); return (h) => m[h] || String(h).replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase()); };
+    // Hücre doğrulama: tarih ve sayı alanlarında bozuk değerleri satır bazlı raporla
+    const trDate = /^(\d{1,2})[./](\d{1,2})[./](\d{4})$/;
+    const check = (sheet, rowNo, col, v, sample) => {
+      if (v === '' || v == null) return v;
+      if (typeof sample === 'string' && isoRe.test(sample)) {
+        if (typeof v === 'number') return v;
+        const s = String(v).trim();
+        const real = (y, mo, d) => { const dt = new Date(Date.UTC(+y, +mo - 1, +d)); return dt.getUTCFullYear() === +y && dt.getUTCMonth() === +mo - 1 && dt.getUTCDate() === +d; };
+        if (isoRe.test(s.slice(0, 10)) && real(s.slice(0, 4), s.slice(5, 7), s.slice(8, 10))) return s.slice(0, 10);
+        const m = trDate.exec(s); if (m && real(m[3], m[2], m[1])) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+        issue(sheet, rowNo, col, `Tarih biçimi bozuk: “${s}” (GG.AA.YYYY veya YYYY-AA-GG olmalı)`); return v;
+      }
+      if (typeof sample === 'number' && typeof v === 'string' && v.trim() !== '' && !Number.isFinite(Number(v.replace(/\./g, '').replace(',', '.')))) issue(sheet, rowNo, col, `Sayı bekleniyordu: “${v}”`);
+      return v;
+    };
     known.filter((t) => t.ds).forEach((t) => {
       const [head = [], ...rows] = wb.sheets[t.sheet]; const demoRows = DB.DEMO[t.ds];
+      const fs = new Set(tableFields(t, DB.DS).map(snake));
       const cam = camelOf(t.ds, demoRows.slice(0, 200)); const keys = head.map((h) => cam(String(h).trim()));
+      const unknown = head.map((h) => String(h).trim()).filter((h) => h && fs.size && !fs.has(h));
+      if (unknown.length) issue(t.sheet, 1, unknown.join(', '), `Tanınmayan sütun: yeni alan olarak eklenecek (yazım hatası olabilir)`);
       const samples = Object.fromEntries(keys.map((k) => [k, sampleOf(demoRows, k)]));
-      const key = DB.KEYS[t.ds]; let skip = 0;
-      data[t.ds] = rows.filter((r) => r.some((c) => c !== '')).map((r) => { const o = {}; keys.forEach((k, i) => { if (k) o[k] = inp(r[i], samples[k]); }); return o; }).filter((o) => { const ok = o[key] !== '' && o[key] != null; if (!ok) skip++; else o[key] = String(o[key]); return ok; });
+      const key = DB.KEYS[t.ds]; let skip = 0; const seen = new Set();
+      if (!keys.includes(key)) issue(t.sheet, 1, snake(key), 'Zorunlu anahtar sütunu yok: satırlar alınamaz');
+      data[t.ds] = rows.map((r, ri) => ({ r, rowNo: ri + 2 })).filter(({ r }) => r.some((c) => c !== '')).map(({ r, rowNo }) => { const o = {}; keys.forEach((k, i) => { if (k) o[k] = inp(check(t.sheet, rowNo, head[i], r[i], samples[k]), samples[k]); }); return { o, rowNo }; })
+        .filter(({ o, rowNo }) => {
+          const ok = o[key] !== '' && o[key] != null; if (!ok) { skip++; issue(t.sheet, rowNo, snake(key), 'Anahtar boş: satır atlandı'); return false; }
+          o[key] = String(o[key]); if (seen.has(o[key])) { issue(t.sheet, rowNo, snake(key), `Yinelenen anahtar “${o[key]}”: son satır geçerli olur`); } seen.add(o[key]); return true;
+        }).map(({ o }) => o);
       (ARR[t.ds] || []).forEach((f) => data[t.ds].forEach((o) => { o[f] = []; }));
-      report.push({ sheet: t.sheet, n: data[t.ds].length, skip });
+      report.push({ sheet: t.sheet, n: data[t.ds].length, skip, ds: t.ds });
     });
     known.filter((t) => t.parent).forEach((t) => {
       const parents = data[t.parent]; if (!parents) { report.push({ sheet: t.sheet, n: 0, skip: 0, uyari: 'ana tablo dosyada yok, atlandı' }); return; }
@@ -163,7 +200,7 @@
       const cam = camelOf(null, demoKids); const fki = head.indexOf(t.fk); const si = head.indexOf('sira');
       const idx = new Map(parents.map((p) => [String(p[keyOfParent(t)]), p])); let n = 0, skip = 0;
       const recs = rows.filter((r) => r.some((c) => c !== '')).map((r) => ({ r, s: Number(r[si]) || 0 })).sort((a, b) => a.s - b.s);
-      recs.forEach(({ r }) => { const p = idx.get(String(r[fki])); if (!p) { skip++; return; } const o = {}; head.forEach((h, i) => { if (i === fki || i === si || !h) return; const k = cam(String(h)); o[k] = inp(r[i], sampleOf(demoKids, k)); }); p[t.field].push(o); n++; });
+      recs.forEach(({ r }, ri) => { const p = idx.get(String(r[fki])); if (!p) { skip++; issue(t.sheet, ri + 2, t.fk, `Ana kayıt bulunamadı: “${r[fki]}”`); return; } const o = {}; head.forEach((h, i) => { if (i === fki || i === si || !h) return; const k = cam(String(h)); o[k] = inp(r[i], sampleOf(demoKids, k)); }); p[t.field].push(o); n++; });
       report.push({ sheet: t.sheet, n, skip });
     });
     // türetilen kümeler
@@ -172,7 +209,25 @@
       data.lokasyon = data.subeler.map((s) => ({ kod: s.kod, ad: s.ad, tip: s.tip, il: s.il, acilis: s.acilis, kapanis: s.kapanis, durum: s.aktif === false || s.kapanis ? 'Kapalı' : 'Açık' }));
     }
     const bilgi = Object.fromEntries((wb.sheets._Bilgi || []).slice(1).map((r) => [r[0], r[1]]));
-    return { data, report, bilgi };
+    return { data, report, bilgi, issues };
+  }
+  // Mevcut veriyle fark: eklenen / silinen / güncellenen kayıtlar ve değişen hücre örnekleri
+  const flat = (v) => (v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+  function diff(p) {
+    const out = {};
+    p.report.filter((r) => r.ds && p.data[r.ds]).forEach((r) => {
+      const ds = r.ds; const key = DB.KEYS[ds]; const cur = new Map(DB.DS[ds].map((x) => [String(x[key]), x])); const inFile = new Set();
+      const d = { eklenen: 0, silinen: 0, guncellenen: 0, ornek: [] };
+      p.data[ds].forEach((o) => {
+        const id = String(o[key]); inFile.add(id); const ex = cur.get(id);
+        if (!ex) { d.eklenen++; if (d.ornek.length < 40) d.ornek.push({ tur: 'eklendi', id }); return; }
+        const ch = Object.keys(o).filter((k) => !Array.isArray(o[k]) && k !== key && flat(o[k]) !== flat(ex[k]) && !(o[k] === '' && ex[k] == null));
+        if (ch.length) { d.guncellenen++; if (d.ornek.length < 40) d.ornek.push({ tur: 'guncellendi', id, alanlar: ch.slice(0, 6).map((k) => ({ alan: snake(k), eski: flat(ex[k]).slice(0, 60), yeni: flat(o[k]).slice(0, 60) })) }); }
+      });
+      cur.forEach((_, id) => { if (!inFile.has(id)) { d.silinen++; if (d.ornek.length < 40) d.ornek.push({ tur: 'silindi', id }); } });
+      out[r.sheet] = d;
+    });
+    return out;
   }
   async function readFile(file) { const buf = await file.arrayBuffer(); return run('read', { buf }); }
   // full: tüm veri silinir, dosyadaki veriyle değiştirilir; kısmi: yalnızca dosyadaki tablolar değiştirilir
@@ -194,6 +249,6 @@
     window.AFET && AFET.reset && AFET.reset(); window.APP && APP.applyUser && APP.applyUser(); EX.resetCatalog();
     return p;
   };
-  EX.preview = async (file, { only = null } = {}) => limit(parse(await readFile(file)), only);
+  EX.preview = async (file, { only = null } = {}) => { const p = limit(parse(await readFile(file)), only); p.issues = (p.issues || []).filter((i) => p.report.some((r) => r.sheet === i.sheet)); p.diff = diff(p); return p; };
   EX.DERIVED = DERIVED;
 })();

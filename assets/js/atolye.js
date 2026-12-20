@@ -175,11 +175,12 @@
   /* ---------------- Excel ---------------- */
   async function exportXlsx() {
     if (!S.cols.length) { toast('Tablo boş', { type: 'warn' }); return; }
-    const view = rowsView(); const marks = (row) => S.cols.filter((c) => cellColor(row, c)).map((c) => `${c.title}: ${COLOR[cellColor(row, c)].l}`).join('; ');
-    const hasMarks = S.rows.some((r) => S.cols.some((c) => cellColor(r, c)));
-    const head = S.cols.map((c) => c.title).concat(hasMarks ? ['İşaretler'] : []);
-    const aoa = [head].concat(view.map(({ row }) => S.cols.map((c) => { const v = value(row, c); const n = Number(v); return isNumCol(c) && v !== '' && Number.isFinite(n) ? n : v; }).concat(hasMarks ? [marks(row)] : [])));
-    const buf = await EXCEL.run('write', { sheets: [{ name: 'Atolye', filter: true, widths: head.map((h) => Math.min(40, Math.max(12, String(h).length + 4))), aoa }, { name: 'Sutun_Bilgisi', widths: [30, 50], aoa: [['sutun', 'kaynak'], ...S.cols.map((c) => [c.title, c.type === 'field' ? `${c.ds}.${UI.fieldId(c.key)}${c.mode === 'lookup' ? ' (eşleştirme)' : ''}` : 'metin'])] }] });
+    // Ekranda ne görünüyorsa: aynı sütunlar, aynı sıra, aynı filtre ve sıralama; tek sayfa, ek sütun yok
+    const view = rowsView();
+    const head = S.cols.map((c) => c.title);
+    const aoa = [head].concat(view.map(({ row }) => S.cols.map((c) => { const v = value(row, c); const n = Number(v); return isNumCol(c) && v !== '' && Number.isFinite(n) ? n : v; })));
+    const sheet = ((S.meta && S.meta.ad) || 'Atölye').replace(/[\\/?*[\]:]/g, ' ').slice(0, 31).trim() || 'Atölye';
+    const buf = await EXCEL.run('write', { sheets: [{ name: sheet, filter: true, widths: head.map((h, i) => Math.min(40, Math.max(12, String(h).length + 4, ...aoa.slice(1, 200).map((r) => String(r[i] ?? '').length + 2)))), aoa }] });
     UI.download(`${S.meta ? S.meta.ad.replace(/[\\/:*?"<>|]/g, '-') : 'Atolye'}_${DB.iso(new Date())}.xlsx`, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     toast(`${fmtInt(view.length)} satır Excel'e aktarıldı`);
   }
