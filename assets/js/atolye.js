@@ -123,20 +123,55 @@
     const cur = !asNew && S.meta && DB.get('atolyeler', S.meta.id); const own = cur && String(cur.olusturanSicil) === me();
     const v = own ? cur : { ad: S.meta && S.meta.ad ? `${S.meta.ad} (kopya)` : '', aciklama: '', paylasim: 'Özel' };
     const foot = document.createElement('div'); foot.style.display = 'contents';
-    foot.innerHTML = `<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>${icon('save', 'sm')}${own ? 'Güncelle' : 'Kaydet'}</button>`;
-    const m = modal({ title: own ? 'Atölye Çalışmasını Güncelle' : 'Atölye Çalışmasını Kaydet', icon: 'save', body: `<div class="form-grid"><div class="field span-2"><label for="as_a">Ad <span class="req">*</span></label><input class="input" id="as_a" value="${esc(v.ad)}" placeholder="örn. Ruhsatı Eksik Şubeler"></div><div class="field span-2"><label for="as_d">Açıklama</label><textarea class="textarea" id="as_d" placeholder="Bu tablo ne için kullanılıyor?">${esc(v.aciklama || '')}</textarea></div><label class="row span-2" style="justify-content:space-between"><span><b>Paylaş</b><br><small class="muted">Paylaşılan çalışmalar diğer kullanıcıların “Paylaşılanlar” listesinde adınızla görünür ve otomatik rapora eklenebilir.</small></span><span class="switch"><input type="checkbox" id="as_p" ${v.paylasim === 'Paylaşıldı' ? 'checked' : ''}><span></span></span></label></div>`, foot });
-    foot.querySelector('[data-ok]').onclick = () => {
-      const ad = m.el.querySelector('#as_a').value.trim(); if (ad.length < 2) { m.el.querySelector('#as_a').classList.add('invalid'); return; }
-      const rec = { ad, aciklama: m.el.querySelector('#as_d').value.trim(), paylasim: m.el.querySelector('#as_p').checked ? 'Paylaşıldı' : 'Özel', guncelleme: DB.iso(new Date()), tanim: JSON.stringify({ ...S, meta: null, page: 1 }) };
+    // Kendi çalışmanızda iki seçenek: üzerine kaydet veya yeni kopya. Ad değiştirilirse varsayılan seçenek yeni kopyadır.
+    foot.innerHTML = `<button class="btn" data-close>Vazgeç</button>${own ? `<button class="btn" data-ok="over">${icon('save', 'sm')}Üzerine Kaydet</button><button class="btn" data-ok="new">${icon('copy', 'sm')}Yeni Kopya Olarak Kaydet</button>` : `<button class="btn btn-primary" data-ok="new">${icon('save', 'sm')}Kaydet</button>`}`;
+    const m = modal({ title: own ? `Kaydet · ${esc(cur.ad)}` : 'Atölye Çalışmasını Kaydet', icon: 'save', body: `<div class="form-grid"><div class="field span-2"><label for="as_a">Ad <span class="req">*</span></label><input class="input" id="as_a" value="${esc(v.ad)}" placeholder="örn. Ruhsatı Eksik Şubeler"></div><div class="field span-2"><label for="as_d">Açıklama</label><textarea class="textarea" id="as_d" placeholder="Bu tablo ne için kullanılıyor?">${esc(v.aciklama || '')}</textarea></div><label class="row span-2" style="justify-content:space-between"><span><b>Paylaş</b><br><small class="muted">Paylaşılan çalışmalar diğer kullanıcıların “Paylaşılanlar” listesinde adınızla görünür ve otomatik rapora eklenebilir.</small></span><span class="switch"><input type="checkbox" id="as_p" ${v.paylasim === 'Paylaşıldı' ? 'checked' : ''}><span></span></span></label></div>`, foot });
+    const nameIn = m.el.querySelector('#as_a');
+    const syncBtn = () => { if (!own) return; const ren = nameIn.value.trim() !== cur.ad; foot.querySelector('[data-ok=new]').classList.toggle('btn-primary', ren); foot.querySelector('[data-ok=over]').classList.toggle('btn-primary', !ren); };
+    if (own) { nameIn.insertAdjacentHTML('afterend', '<small class="muted">Adı değiştirirseniz “Yeni Kopya Olarak Kaydet” ile eski çalışma korunur, yeni adla ayrı bir çalışma oluşur.</small>'); nameIn.addEventListener('input', syncBtn); syncBtn(); }
+    foot.addEventListener('click', (ev) => {
+      const okb = ev.target.closest('[data-ok]'); if (!okb) return; const asCopy = !own || okb.dataset.ok === 'new';
+      const ad = nameIn.value.trim(); if (ad.length < 2) { nameIn.classList.add('invalid'); return; }
+      if (asCopy && own && ad === cur.ad) { nameIn.classList.add('invalid'); toast('Yeni kopya için farklı bir ad girin', { type: 'warn' }); return; }
+      const rec = { ad, aciklama: m.el.querySelector('#as_d').value.trim(), paylasim: m.el.querySelector('#as_p').checked ? 'Paylaşıldı' : 'Özel', guncelleme: DB.iso(new Date()), tanim: JSON.stringify({ ...S, meta: null, page: 1, snap: { ...tableOfT({ ...S, meta: null }), tarih: new Date().toISOString() } }) };
       let id;
-      if (own) { DB.update('atolyeler', cur.id, rec); id = cur.id; }
+      if (!asCopy) { DB.update('atolyeler', cur.id, rec); id = cur.id; }
       else { id = nextId(); DB.add('atolyeler', { id, olusturan: DB.ME.ad, olusturanSicil: me(), olusturma: DB.iso(new Date()), ...rec }); }
-      S.meta = { id, ad }; save(); m.close(); toast(`<b>${esc(ad)}</b> ${own ? 'güncellendi' : 'kaydedildi'}${rec.paylasim === 'Paylaşıldı' ? ' ve paylaşıldı' : ''}`); draw();
+      S.meta = { id, ad, own: true, olusturan: DB.ME.ad }; save(); m.close(); toast(`<b>${esc(ad)}</b> ${!asCopy ? 'güncellendi' : own ? `yeni kopya olarak kaydedildi; “${esc(cur.ad)}” olduğu gibi duruyor` : 'kaydedildi'}${rec.paylasim === 'Paylaşıldı' ? ' ve paylaşıldı' : ''}`); draw();
+    });
+  }
+  // Çalışma karşılaştırma: temel (açık tablo veya seçilen kayıtlı çalışma) ile başka bir kayıtlı / paylaşılan çalışma satır satır karşılaştırılır
+  const tableOfT = (t) => { const r = A.compute(t); return RAPOR.tableOf(r.cols, r.rows); };
+  // Kayıtlı çalışma: kaydedildiği andaki değerler (yoksa bugünkü veriyle hesaplanır)
+  const savedTable = (x) => { const t = parseT(x); return t && t.snap && Array.isArray(t.snap.rows) ? { head: t.snap.head, rows: t.snap.rows, tarih: t.snap.tarih } : { ...tableOfT(t), tarih: null }; };
+  const stamp = (iso) => (iso ? new Date(iso).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'bugünkü veri');
+  function workCompare(baseId) {
+    const base = baseId ? DB.get('atolyeler', baseId) : null;
+    if (!base && !S.cols.length) { toast('Karşılaştırmak için önce bir tablo oluşturun veya kayıtlı bir çalışma açın', { type: 'warn' }); return; }
+    const list = A.list().filter((x) => x.id !== baseId && parseT(x));
+    const selfSaved = !baseId && S.meta && S.meta.id ? DB.get('atolyeler', S.meta.id) : null;
+    if (!list.length) { toast('Karşılaştırılacak kayıtlı veya paylaşılan çalışma yok. Önce bir çalışmayı Kaydet ile saklayın.', { type: 'warn', ms: 6000 }); return; }
+    const foot = document.createElement('div'); foot.style.display = 'contents';
+    foot.innerHTML = `<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>${icon('columns', 'sm')}Karşılaştır</button>`;
+    const baseT = base ? savedTable(base) : null;
+    const baseName = base ? `${base.ad} · ${stamp(baseT.tarih)}` : S.meta ? `${S.meta.ad} · ekrandaki güncel hali` : 'Ekrandaki tablo · güncel veri';
+    const m = modal({ title: 'Çalışma Karşılaştır', icon: 'columns', body: `<p class="muted" style="margin-top:0"><b>${esc(baseName)}</b> hangi çalışmayla karşılaştırılsın? Kayıtlı çalışmalar <b>kaydedildikleri andaki verileriyle</b> karşılaştırılır; böylece “kaydettiğim günden bu yana ne değişti” görülür. Satırlar ilk sütuna göre eşleştirilir.</p><div class="pick-list">${list.sort((a, b) => (b.id === (selfSaved && selfSaved.id)) - (a.id === (selfSaved && selfSaved.id))).map((x, i) => `<label class="pick-item"><input type="radio" name="wk" value="${esc(x.id)}" ${i === 0 ? 'checked' : ''}><span><b>${esc(x.ad)}</b>${selfSaved && x.id === selfSaved.id ? ' <span class="badge info plain">Kayıtlı hali</span>' : ''}${String(x.olusturanSicil) === me() ? '' : ` <span class="badge plain">${esc(x.olusturan)}</span>`}<small>${(() => { const t = parseT(x); return t ? `${t.snap ? `Kayıt anı verisi: ${stamp(t.snap.tarih)}` : `${fmtDate(x.guncelleme || x.olusturma)} · bugünkü veriyle hesaplanır`} · ${t.cols.length} sütun · ${fmtInt(t.rows.length)} satır` : ''; })()}</small></span></label>`).join('')}</div>`, foot });
+    foot.querySelector('[data-ok]').onclick = () => {
+      const v = (m.el.querySelector('[name=wk]:checked') || {}).value; const other = v && DB.get('atolyeler', v); if (!other) return; m.close();
+      try {
+        const B = baseT || tableOfT({ ...S, meta: null }); const O = savedTable(other); const oName = `${other.ad} · ${stamp(O.tarih)}`;
+        // Eskisi solda (önceki), yenisi sağda
+        const bTime = baseT ? baseT.tarih || '' : '9999';
+        if ((O.tarih || '9999') <= bTime) RAPOR.showDiff(O, B, { ad: `${other.ad} ↔ ${base ? base.ad : (S.meta ? S.meta.ad : 'Ekrandaki tablo')}`, onceki: oName, yeni: baseName, aciklama: 'Atölye çalışmaları' });
+        else RAPOR.showDiff(B, O, { ad: `${base ? base.ad : 'Ekrandaki tablo'} ↔ ${other.ad}`, onceki: baseName, yeni: oName, aciklama: 'Atölye çalışmaları' });
+      } catch (err) { toast('Karşılaştırma yapılamadı: ' + err.message, { type: 'error' }); }
     };
   }
+  A.workCompare = workCompare;
   function openSaved(id) {
     const x = DB.get('atolyeler', id); const t = x && parseT(x); if (!t) { toast('Çalışma açılamadı', { type: 'error' }); return; }
-    S = { ...blank(), ...t, meta: { id: x.id, ad: x.ad, own: String(x.olusturanSicil) === me(), olusturan: x.olusturan } }; sel.clear(); tab = 'tablo'; save(); draw();
+    const { snap, ...tt } = t; // kayıt anı verisi yalnızca karşılaştırma içindir
+    S = { ...blank(), ...tt, meta: { id: x.id, ad: x.ad, own: String(x.olusturanSicil) === me(), olusturan: x.olusturan } }; sel.clear(); tab = 'tablo'; save(); draw();
     toast(`<b>${esc(x.ad)}</b> açıldı${S.meta.own ? '' : ` (${esc(x.olusturan)} tarafından paylaşıldı; değişiklikleri kopya olarak kaydedebilirsiniz)`}`);
   }
 
@@ -146,7 +181,7 @@
   function savedCard(x) {
     const t = parseT(x); const own = String(x.olusturanSicil) === me();
     return `<div class="card atl-saved"><div class="card-body"><div class="row" style="justify-content:space-between;gap:8px;align-items:flex-start"><div style="min-width:0"><b>${esc(x.ad)}</b> ${x.paylasim === 'Paylaşıldı' ? '<span class="badge info plain">Paylaşıldı</span>' : '<span class="badge plain">Özel</span>'}${own ? ' <span class="badge violet plain">Siz</span>' : ''}<p class="muted" style="margin:4px 0 6px;font-size:13px">${esc(x.aciklama || 'Açıklama yok')}</p><small class="muted">${icon('user', 'sm')} ${esc(x.olusturan)} · ${fmtDate(x.guncelleme || x.olusturma)} · ${t ? `${t.cols.length} sütun · ${fmtInt(t.rows.length)} satır` : 'tanım okunamadı'}</small></div></div>
-      <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn btn-sm btn-primary" data-open="${esc(x.id)}">${icon('table', 'sm')}Aç</button><button class="btn btn-sm" data-rap="${esc(x.id)}">${icon('calendar', 'sm')}Otomatik Rapora Ekle</button>${own ? `<button class="btn btn-sm" data-share="${esc(x.id)}">${icon('send', 'sm')}${x.paylasim === 'Paylaşıldı' ? 'Paylaşımı Kaldır' : 'Paylaş'}</button><button class="btn btn-sm btn-ghost" data-delsaved="${esc(x.id)}" title="Sil">${icon('trash', 'sm')}</button>` : ''}</div></div></div>`;
+      <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:10px"><button class="btn btn-sm btn-primary" data-open="${esc(x.id)}">${icon('table', 'sm')}Aç</button><button class="btn btn-sm" data-rap="${esc(x.id)}">${icon('calendar', 'sm')}Otomatik Rapora Ekle</button><button class="btn btn-sm" data-cmpsaved="${esc(x.id)}">${icon('columns', 'sm')}Karşılaştır</button>${own ? `<button class="btn btn-sm" data-share="${esc(x.id)}">${icon('send', 'sm')}${x.paylasim === 'Paylaşıldı' ? 'Paylaşımı Kaldır' : 'Paylaş'}</button><button class="btn btn-sm btn-ghost" data-delsaved="${esc(x.id)}" title="Sil">${icon('trash', 'sm')}</button>` : ''}</div></div></div>`;
   }
   function draw() {
     if (!root || !root.isConnected) return;
@@ -166,7 +201,7 @@
     const selRows = [...new Set([...sel].map((k) => +k.split(':')[0]))];
     root.innerHTML = head + `
       <div class="card atl-bar"><div class="row" style="gap:6px;flex-wrap:wrap"><span class="muted" style="font-size:12.5px">${sel.size ? `${sel.size} hücre seçili:` : 'Hücre seçin (Ctrl ile çoklu). Satır için # numarasına, sütun için başlık menüsüne tıklayın:'}</span>${COLORS.map(([k, l, h]) => `<button class="atl-sw" data-color="${k}" title="${l}" style="background:${h}"></button>`).join('')}<button class="btn btn-sm btn-ghost" data-color="">${icon('x', 'sm')}Renk Kaldır</button>${selRows.length ? `<button class="btn btn-sm btn-ghost" data-delrows>${icon('trash', 'sm')}${selRows.length} Satırı Sil</button>` : ''}
-        <span class="grow"></span><span class="muted" style="font-size:12.5px">Karşılaştır:</span><select class="select atl-s" data-cmp="0"><option value="">—</option>${S.cols.map((c) => `<option value="${c.id}" ${ca && ca.id === c.id ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}</select><span>↔</span><select class="select atl-s" data-cmp="1"><option value="">—</option>${S.cols.map((c) => `<option value="${c.id}" ${cb && cb.id === c.id ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}</select><label class="check" style="margin:0"><input type="checkbox" data-onlydiff ${S.onlyDiff ? 'checked' : ''}> Yalnızca farklı olanlar</label></div></div>
+        <span class="grow"></span><button class="btn btn-sm" data-a="cmpwork" title="Bu tabloyu kayıtlı veya paylaşılan başka bir çalışmayla satır satır karşılaştır">${icon('columns', 'sm')}Çalışmayla Karşılaştır</button><span class="muted" style="font-size:12.5px" title="Aynı satırdaki iki sütunun değerlerini karşılaştırır; farklı hücreler vurgulanır">İki sütunu karşılaştır:</span><select class="select atl-s" data-cmp="0" title="Birinci sütun"><option value="">Sütun seçin</option>${S.cols.map((c) => `<option value="${c.id}" ${ca && ca.id === c.id ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}</select><span>↔</span><select class="select atl-s" data-cmp="1" title="İkinci sütun"><option value="">Sütun seçin</option>${S.cols.map((c) => `<option value="${c.id}" ${cb && cb.id === c.id ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}</select><label class="check" style="margin:0"><input type="checkbox" data-onlydiff ${S.onlyDiff ? 'checked' : ''}> Yalnızca farklı olanlar</label></div></div>
       ${S.cols.length ? `<div class="card table-card"><div class="table-wrap"><table class="dt atl"><thead><tr><th class="atl-n">#</th>${S.cols.map((c) => { const cc = (S.colColor || {})[c.id]; return `<th data-col="${c.id}" draggable="true" class="${c.type === 'field' ? 'fld' : ''}" style="${cc ? `box-shadow:inset 0 -3px ${COLOR[cc].h}` : ''}" title="Sürükleyip bırakarak taşıyın. ${c.type === 'field' ? `Alan kimliği: ${esc(UI.fieldId(c.key))} · ${esc(c.table || c.ds)}${c.mode === 'lookup' ? ` · “${esc((byId(c.src) || {}).title || '?')}” sütununa göre eşleşir` : ' · tüm kayıtlar'}` : 'Serbest metin sütunu (çift tıklayıp düzenleyin)'}"><div class="atl-h"><span class="atl-grip">${icon('more', 'sm')}</span><span class="atl-t" data-sort="${c.id}">${esc(c.title)}${S.sort && S.sort.id === c.id ? (S.sort.dir === 'desc' ? ' ↓' : ' ↑') : ''}</span><button class="icon-btn sm" data-cmenu="${c.id}" aria-label="Sütun menüsü">${icon('chevDown', 'sm')}</button></div><small>${c.type === 'field' ? `${esc(UI.fieldId(c.key))}${c.mode === 'lookup' ? ' · eşleştirme' : c.mode === 'rel' ? ' · bağlı kayıt' : ''}` : 'metin'}</small></th>`; }).join('')}</tr>
         <tr class="filters"><th></th>${S.cols.map((c) => `<th><input class="input" data-f="${c.id}" value="${esc((S.f || {})[c.id] || '')}" placeholder="Filtrele"></th>`).join('')}</tr></thead>
         <tbody>${slice.map(({ row, i }) => `<tr data-r="${i}"><td class="atl-n" data-rowmenu="${i}" title="Satır menüsü: renklendir veya sil" style="${row.rc ? `box-shadow:inset 3px 0 ${COLOR[row.rc].h}` : ''}">${i + 1}</td>${S.cols.map((c) => { const v = value(row, c); const col = cellColor(row, c); const df = ca && cb && (c === ca || c === cb) && differs(row, ca, cb); return `<td data-c="${c.id}" class="${c.type === 'field' ? 'ro' : 'ed'} ${sel.has(`${i}:${c.id}`) ? 'sel' : ''} ${df ? 'diff' : ''} ${v === '#YOK' ? 'miss' : ''} ${isNumCol(c) ? 'right num' : ''}" style="${col ? `background:${COLOR[col].h}2e` : ''}">${esc(v)}</td>`; }).join('')}</tr>`).join('') || `<tr><td colspan="${S.cols.length + 1}" class="muted" style="text-align:center;padding:24px">Satır yok. Bir alan sütunu ekleyip “Tüm kayıtlar için listele” seçin veya satır ekleyin.</td></tr>`}</tbody></table></div>
@@ -276,10 +311,12 @@
       if (x === 'row') { S.rows.push({ ref: null, v: {}, c: {} }); S.page = Math.ceil(S.rows.length / PAGE); save(); draw(); }
       if (x === 'exp') exportXlsx().catch((err) => toast(err.message, { type: 'error' }));
       if (x === 'save') saveDialog(false);
+      if (x === 'cmpwork') workCompare(null);
       if (x === 'new' && (!S.cols.length || (await confirmBox('Yeni Çalışma', 'Açık tablo kapatılacak. Kaydedilmemiş değişiklikler kaybolur.', 'Yeni Çalışma', true)))) { S = blank(); sel.clear(); save(); draw(); }
       return;
     }
     const op = e.target.closest('[data-open]'); if (op) { openSaved(op.dataset.open); return; }
+    const cs = e.target.closest('[data-cmpsaved]'); if (cs) { workCompare(cs.dataset.cmpsaved); return; }
     const rp = e.target.closest('[data-rap]'); if (rp) { const x = DB.get('atolyeler', rp.dataset.rap); RAPOR.planDialog(null, null, { sayfa: `atolye/${x.id}`, ad: x.ad }); return; }
     const sh = e.target.closest('[data-share]'); if (sh) { const x = DB.get('atolyeler', sh.dataset.share); DB.update('atolyeler', x.id, { paylasim: x.paylasim === 'Paylaşıldı' ? 'Özel' : 'Paylaşıldı' }); toast(x.paylasim === 'Paylaşıldı' ? `${esc(x.ad)} paylaşıldı` : `${esc(x.ad)} artık yalnızca size görünüyor`); draw(); return; }
     const ds = e.target.closest('[data-delsaved]'); if (ds) { const x = DB.get('atolyeler', ds.dataset.delsaved); if (await confirmBox('Çalışmayı Sil', `<b>${esc(x.ad)}</b> silinecek${x.paylasim === 'Paylaşıldı' ? ' ve paylaşımdan kalkacak' : ''}.`, 'Sil', true)) { DB.remove('atolyeler', x.id); if (S.meta && S.meta.id === x.id) S.meta = null; save(); toast('Çalışma silindi'); draw(); } return; }

@@ -219,6 +219,24 @@
     });
     return best ? best.u : null;
   }
+  // Ad yanlış / eksik yazıldıysa benzer adlı kişiler önerilir: "Hande Okay'a …" → "Hande Okyay'a mı?"
+  const lev = (a, b) => { const m = a.length, n = b.length; if (!m || !n) return m || n; let p = Array.from({ length: n + 1 }, (_, i) => i); for (let i = 1; i <= m; i++) { const c = [i]; for (let j = 1; j <= n; j++) c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); p = c; } return p[n]; };
+  const sim = (a, b) => 1 - lev(a, b) / Math.max(a.length, b.length);
+  function suggestPeople(q, qn) {
+    // Not komutu açıkça verilmediyse (ör. sıradan bir kayıt sorusu) öneri yapılmaz
+    if (!(/\b(not|notu|notunu|mesaj|mesaji|mesajini)\b/.test(qn) && /\b(ilet|iletin|gonder|yolla)\b/.test(qn)) && !(q.includes(':') && /\b(ilet|gonder)\b/.test(qn))) return null;
+    const m = String(q).match(/^\s*(.+?)(?:['’]\s*\p{L}*|\s+(?:kişisine|kisisine|isimli|adlı|adli|için|icin)\b)/u);
+    const chunk = (m ? m[1] : String(q).split(/\s+/).slice(0, 2).join(' ')).replace(/^(lütfen|lutfen|şunu|sunu)\s+/iu, '').trim();
+    const ct = norm(chunk).replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter((t) => t.length >= 2);
+    if (!ct.length) return null;
+    const cands = DB.kullanicilar.filter((x) => String(x.sicil) !== String(DB.ME.sicil) && x.aktif !== 'Pasif').map((x) => {
+      const ut = norm(x.ad).replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
+      const s = ct.reduce((t, c) => t + Math.max(...ut.map((w) => sim(c, w))), 0) / ct.length;
+      return { x, s: s - (ct.length < ut.length ? 0.04 * (ut.length - ct.length) : 0) };
+    }).filter((c) => c.s >= 0.6).sort((a, b) => b.s - a.s).slice(0, 4);
+    if (!cands.length) return `“${esc(chunk)}” adında bir kişi bulamadım. Notu kime iletmemi istediğinizi tam ad ve soyadla yazın; örnek: “Ad Soyad’a şu notu ilet: …”.`;
+    return `“${esc(chunk)}” adında bir kişi bulamadım. Şu kişiye mi iletmemi istiyorsunuz?<div class="as-choices">${cands.map((c) => `<button class="as-choice" data-as-q="${esc(String(q).replace(chunk, c.x.ad))}"><b>${esc(c.x.ad)}</b><small>${esc(c.x.unvan || c.x.rol)}${c.x.ekip ? ` · ${esc(c.x.ekip)}` : ''} · Sicil ${esc(c.x.sicil)}</small></button>`).join('')}</div><p class="as-note">${icon('info', 'sm')} Doğru kişiye tıklayınca not ona iletilir.</p>`;
+  }
   const GUN_N = { pazartesi: 1, sali: 2, carsamba: 3, persembe: 4, cuma: 5, cumartesi: 6, pazar: 0 };
   function dueOf(qn) {
     const T = new Date(DB.TODAY); const add = (n) => { const d = new Date(T); d.setDate(d.getDate() + n); return DB.iso(d); };
@@ -234,7 +252,7 @@
   function cmdNote(q, qn) {
     if (!/\b(not|notu|notunu|mesaj|mesaji|mesajini|hatirlatma)\b/.test(qn) && !/\b(ilet|iletin|gonder|yolla)\b/.test(qn)) return null;
     if (!/\b(ilet|iletin|ilet[a-z]*|gonder|gonder[a-z]*|yolla|yaz)\b/.test(qn)) return null;
-    const u = findPerson(q); if (!u) return null;
+    const u = findPerson(q); if (!u) return suggestPeople(q, qn);
     if (!APP.isYonetici()) return `Not iletmek için Yönetici, Müdür Yardımcısı, Birim Müdürü veya Bölüm Müdürü rolü gerekir. ${esc(u.ad)} kişisine ulaşmak için yöneticinizden destek isteyebilirsiniz.`;
     // Not metni: iki noktadan sonrası; yoksa ad ve komut kelimeleri çıkarılmış hali
     let metin = '';

@@ -826,5 +826,90 @@
   const startTc = () => { titleCaseIn(document.body); tcObs.observe(document.body, { childList: true, subtree: true, characterData: true }); };
   if (document.body) startTc(); else document.addEventListener('DOMContentLoaded', startTc);
 
-  window.UI = { icon, esc, copyText, countdown, capsLabel, fmtDate, fmtNum, fmtInt, fmtMoney, fmtCompact, relDate, daysBetween, norm, initials, tone, badge, toast, modal, drawer, confirmBox, dropdown, closeDropdown, vbar, hbar, donut, line, renderMap, exportCSV, exportXLSX: exportCSV, readXlsxRows, fieldId, toCSV, download, parseCSV, readFile, cellText, Grid, filterRows, combo, tour, tourActive: () => !!activeTour, SER, layers: stack };
+  /* ---------- Türkçe tarih seçici ----------
+     Tarayıcının tarih kutusu işletim sistemi diline göre (mm/dd/yyyy, İngilizce ay adları) görünür. Tüm input[type=date]
+     alanları GG.AA.YYYY metin kutusu + Türkçe takvimle değiştirilir; asıl alan gizli kalır ve değeri YYYY-AA-GG olarak tutar,
+     bu yüzden mevcut kodun .value okuma / yazma ve input / change olayları aynen çalışır. */
+  const AYLAR = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+  const GUNK = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+  const VAL = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  const isoOk = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(new Date(`${s}T12:00`));
+  const toTr = (s) => (isoOk(s) ? `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}` : '');
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const isoOf = (y, m, d) => `${y}-${pad2(m + 1)}-${pad2(d)}`;
+  function parseTr(t) {
+    const m = String(t).trim().match(/^(\d{1,2})[./\-\s](\d{1,2})[./\-\s](\d{2}|\d{4})$/); if (!m) return null;
+    const y = m[3].length === 2 ? 2000 + +m[3] : +m[3]; const dt = new Date(y, +m[2] - 1, +m[1]);
+    return dt.getFullYear() === y && dt.getMonth() === +m[2] - 1 && dt.getDate() === +m[1] ? isoOf(y, +m[2] - 1, +m[1]) : null;
+  }
+  let dpOpen = null;
+  function closeDp() { if (dpOpen) { dpOpen.el.remove(); document.removeEventListener('mousedown', dpOut, true); dpOpen = null; } }
+  function dpOut(e) { if (dpOpen && !dpOpen.el.contains(e.target) && !dpOpen.box.contains(e.target)) closeDp(); }
+  function openDp(box, src, txt) {
+    if (dpOpen && dpOpen.src === src) { closeDp(); return; }
+    closeDp(); if (src.disabled || src.readOnly) return;
+    const cur = VAL.get.call(src); const base = isoOk(cur) ? new Date(`${cur}T12:00`) : new Date(DB && DB.TODAY ? DB.TODAY : Date.now());
+    let y = base.getFullYear(), mo = base.getMonth();
+    const el = document.createElement('div'); el.className = 'trdp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Tarih seç');
+    const min = src.min || '', max = src.max || ''; const today = DB && DB.iso ? DB.iso(DB.TODAY) : isoOf(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+    const draw = () => {
+      const first = new Date(y, mo, 1); const off = (first.getDay() + 6) % 7; const days = new Date(y, mo + 1, 0).getDate(); const sel = VAL.get.call(src);
+      let cells = ''; for (let i = 0; i < off; i++) cells += '<span></span>';
+      for (let d = 1; d <= days; d++) { const iso = isoOf(y, mo, d); const dis = (min && iso < min) || (max && iso > max); const wk = (off + d - 1) % 7 >= 5; cells += `<button type="button" data-d="${iso}" class="${iso === sel ? 'on' : ''} ${iso === today ? 'today' : ''} ${wk ? 'wk' : ''}" ${dis ? 'disabled' : ''}>${d}</button>`; }
+      el.innerHTML = `<div class="trdp-h"><button type="button" class="icon-btn sm" data-n="-1" aria-label="Önceki ay">${icon('chevRight', 'sm')}</button><select data-m aria-label="Ay">${AYLAR.map((a, i) => `<option value="${i}" ${i === mo ? 'selected' : ''}>${a}</option>`).join('')}</select><select data-y aria-label="Yıl">${Array.from({ length: 21 }, (_, i) => y - 10 + i).map((v) => `<option ${v === y ? 'selected' : ''}>${v}</option>`).join('')}</select><button type="button" class="icon-btn sm" data-n="1" aria-label="Sonraki ay">${icon('chevRight', 'sm')}</button></div><div class="trdp-g">${GUNK.map((g, i) => `<b class="${i >= 5 ? 'wk' : ''}">${g}</b>`).join('')}${cells}</div><div class="trdp-f"><button type="button" class="btn btn-sm btn-ghost" data-today>Bugün</button><button type="button" class="btn btn-sm btn-ghost" data-clear>Temizle</button></div>`;
+    };
+    draw();
+    el.addEventListener('mousedown', (e) => { if (!e.target.closest('select')) e.preventDefault(); });
+    el.addEventListener('click', (e) => {
+      const n = e.target.closest('[data-n]'); if (n) { mo += +n.dataset.n; if (mo < 0) { mo = 11; y--; } if (mo > 11) { mo = 0; y++; } draw(); return; }
+      const b = e.target.closest('[data-d]'); if (b && !b.disabled) { setV(src, txt, b.dataset.d); closeDp(); txt.focus(); return; }
+      if (e.target.closest('[data-today]')) { setV(src, txt, today); closeDp(); return; }
+      if (e.target.closest('[data-clear]')) { setV(src, txt, ''); closeDp(); }
+    });
+    el.addEventListener('change', (e) => { if (e.target.matches('[data-m]')) mo = +e.target.value; if (e.target.matches('[data-y]')) y = +e.target.value; draw(); });
+    document.body.appendChild(el);
+    const r = txt.getBoundingClientRect(); const h = el.offsetHeight, w = el.offsetWidth;
+    let top = r.bottom + 4; if (top + h > innerHeight - 8) top = Math.max(8, r.top - h - 4);
+    el.style.top = `${top}px`; el.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
+    dpOpen = { el, src, box }; setTimeout(() => document.addEventListener('mousedown', dpOut, true), 0);
+  }
+  function setV(src, txt, iso) {
+    if (VAL.get.call(src) === iso) { txt.value = toTr(iso); return; }
+    VAL.set.call(src, iso); txt.value = toTr(iso); txt.classList.remove('invalid'); src.classList.remove('invalid');
+    src.dispatchEvent(new Event('input', { bubbles: true })); src.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  function enhanceDate(src) {
+    if (src.dataset.trd || !src.parentNode) return; src.dataset.trd = '1';
+    const box = document.createElement('span'); box.className = 'trd';
+    src.parentNode.insertBefore(box, src); box.appendChild(src);
+    const txt = document.createElement('input'); txt.type = 'text'; txt.className = `${String(src.className).replace(/\binvalid\b/, '')} trd-txt`; txt.placeholder = 'GG.AA.YYYY'; txt.inputMode = 'numeric'; txt.autocomplete = 'off'; txt.maxLength = 10;
+    txt.disabled = src.disabled; txt.readOnly = src.readOnly; txt.value = toTr(VAL.get.call(src)); if (src.getAttribute('aria-label')) txt.setAttribute('aria-label', src.getAttribute('aria-label'));
+    if (src.style.cssText) txt.style.cssText = src.style.cssText;
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'trd-btn'; btn.tabIndex = -1; btn.setAttribute('aria-label', 'Takvimi aç'); btn.innerHTML = icon('calendar', 'sm'); btn.disabled = src.disabled;
+    src.classList.add('trd-src'); src.tabIndex = -1; src.setAttribute('aria-hidden', 'true');
+    box.append(txt, btn);
+    // Kod alanın değerini değiştirirse (ör. program tarihleri) görünen metin de güncellenir
+    Object.defineProperty(src, 'value', { configurable: true, get() { return VAL.get.call(this); }, set(v) { VAL.set.call(this, v); txt.value = toTr(VAL.get.call(this)); } });
+    new MutationObserver(() => { txt.classList.toggle('invalid', src.classList.contains('invalid')); txt.disabled = btn.disabled = src.disabled; txt.readOnly = src.readOnly; }).observe(src, { attributes: true, attributeFilter: ['class', 'disabled', 'readonly'] });
+    src.addEventListener('focus', () => txt.focus()); // etiket tıklaması gizli alana gider
+    btn.addEventListener('click', () => openDp(box, src, txt));
+    txt.addEventListener('click', () => { if (!dpOpen) openDp(box, src, txt); });
+    txt.addEventListener('input', (e) => {
+      e.stopPropagation();
+      let v = txt.value.replace(/[^\d.]/g, '');
+      if (/^\d{3}$/.test(v)) v = `${v.slice(0, 2)}.${v.slice(2)}`; else if (/^\d{2}\.\d{3}$/.test(v)) v = `${v.slice(0, 5)}.${v.slice(5)}`; else if (/^\d{8}$/.test(v)) v = `${v.slice(0, 2)}.${v.slice(2, 4)}.${v.slice(4)}`;
+      if (v !== txt.value) txt.value = v;
+      const iso = /[./\-\s]\d{4}$/.test(v) ? parseTr(v) : null; if (iso) { if ((src.min && iso < src.min) || (src.max && iso > src.max)) { txt.classList.add('invalid'); return; } setV(src, txt, iso); } else if (!v) setV(src, txt, '');
+    });
+    txt.addEventListener('change', (e) => e.stopPropagation());
+    txt.addEventListener('blur', () => { const iso = parseTr(txt.value); if (txt.value && !iso) txt.classList.add('invalid'); else if (iso) { if ((src.min && iso < src.min) || (src.max && iso > src.max)) { txt.classList.add('invalid'); return; } setV(src, txt, iso); } });
+    txt.addEventListener('keydown', (e) => { if (e.key === 'Escape' && dpOpen) { e.stopPropagation(); closeDp(); } if (e.key === 'ArrowDown' && e.altKey) { e.preventDefault(); openDp(box, src, txt); } });
+  }
+  const dateScan = (root) => { if (root && root.querySelectorAll) root.querySelectorAll('input[type=date]:not([data-trd])').forEach(enhanceDate); };
+  const dateObs = new MutationObserver((ms) => { ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.nodeType !== 1) return; if (n.matches && n.matches('input[type=date]')) enhanceDate(n); else dateScan(n); })); if (dpOpen && !dpOpen.src.isConnected) closeDp(); });
+  const startDate = () => { dateScan(document.body); dateObs.observe(document.body, { childList: true, subtree: true }); };
+  if (document.body) startDate(); else document.addEventListener('DOMContentLoaded', startDate);
+  window.addEventListener('resize', () => closeDp()); document.addEventListener('scroll', (e) => { if (dpOpen && !dpOpen.el.contains(e.target)) closeDp(); }, true);
+
+  window.UI = { icon, esc, copyText, countdown, capsLabel, fmtDate, fmtNum, fmtInt, fmtMoney, fmtCompact, relDate, daysBetween, norm, initials, tone, badge, toast, modal, drawer, confirmBox, dropdown, closeDropdown, vbar, hbar, donut, line, renderMap, exportCSV, exportXLSX: exportCSV, readXlsxRows, fieldId, toCSV, download, parseCSV, readFile, cellText, Grid, filterRows, combo, tour, tourActive: () => !!activeTour, SER, layers: stack, toTrDate: toTr, parseTrDate: parseTr };
 })();
