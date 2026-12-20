@@ -151,6 +151,7 @@
     };
   }
   K.sendDialog = sendDialog;
+  K.send = (...a) => send(...a); // asistan komutu: "X'e şu notu ilet"
   const nextNotId = () => `NOT-${DB.notlar.reduce((mx, n) => Math.max(mx, +String(n.id).split('-')[1] || 0), 0) + 1}`;
   function send(u, metin, sonTarih, oncelik = 'Normal', extra = {}) {
     return DB.add('notlar', { id: nextNotId(), gonderenSicil: DB.ME.sicil, gonderen: DB.ME.ad, gonderenRol: DB.ME.rol, aliciSicil: String(u.sicil), alici: u.ad, metin, olusturma: TODAY, sonTarih, oncelik, durum: 'Açık', ...extra });

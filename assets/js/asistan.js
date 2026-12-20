@@ -110,7 +110,9 @@
     // 2) Puanlama: nadir kelimeler daha değerli (ör. "ataşehir" > "istanbul")
     const fieldDs = new Set(Object.keys(SYN).filter((ds) => matchField(ds, qn)));
     // Kullanıcı "şube", "bina", "proje" gibi bir tür belirttiyse o tür öne çıkar, diğerleri geri düşer
-    const hinted = new Set(Object.keys(DSETS).filter((ds) => DSETS[ds].hint.some((h) => qt.some((t) => t === h || stem(t) === h || t.startsWith(h)))));
+    // Tür ipucu tüm kelimelerden okunur ("şubesi" alan sözlüğünde de geçse ipucu kaybolmaz)
+    const allT = toks(q);
+    const hinted = new Set(Object.keys(DSETS).filter((ds) => DSETS[ds].hint.some((h) => allT.some((t) => t === h || stem(t) === h || (t.startsWith(h) && t.length <= h.length + 4)))));
     Object.entries(DSETS).forEach(([ds, d]) => {
       const { recs, df, n } = ix[ds]; const hint = hinted.has(ds);
       const qs = qt.filter((t) => !(d.hint.includes(t) || d.hint.includes(stem(t))) || d.fields.length > 0);
@@ -130,7 +132,9 @@
         hits.push({ ds, r: x.r, s: s * (0.6 + 0.4 * (matched / qs.length)) });
       });
     });
-    return { list: dedupe(hits).sort((a, b) => b.s - a.s), qt };
+    // Tür belirtildiyse ("X şubesi", "X binası") yalnızca o türdeki kayıtlar aday olur; şube / bina arasında tekrar sorulmaz
+    const typed = hinted.size ? hits.filter((h) => hinted.has(h.ds)) : hits;
+    return { list: dedupe(typed.length ? typed : hits).sort((a, b) => b.s - a.s), qt };
   }
   const dedupe = (hs) => { const m = new Map(); hs.forEach((h) => { const k = `${h.ds}:${h.r[DSETS[h.ds].key]}`; if (!m.has(k) || m.get(k).s < h.s) m.set(k, h); }); return [...m.values()]; };
 
@@ -195,7 +199,7 @@
     const cls = ['success', 'warning', 'danger'];
     return `<div class="as-q-title">Firma İş Yükü · <span class="muted">hakedişi girilmemiş işler</span></div><div class="as-val"><b>En boş firma: ${esc(t[0].ad)}</b> <span class="badge success">${fmtInt(t[0].load)} iş</span></div><ul class="as-list">${t.slice(0, 6).map((f) => `<li><span class="badge ${cls[f.tier] || ''} plain">${fmtInt(f.load)} iş</span><span>${esc(f.ad)} <small class="muted">· Firma ID: ${esc(f.id)}</small></span></li>`).join('')}</ul><a class="btn btn-sm as-link" href="#/m/talep/firmalar">Firmalar ve İş Yükü ${icon('arrowRight', 'sm')}</a>`;
   }
-  const HELP = `Kayıtlar hakkında doğal Türkçe sorular sorabilirsiniz. Örnekler:<ul class="as-list"><li>${icon('store', 'sm')}<span>“Kadıköy/İstanbul şubesi çalışma ruhsatı var mı?”</span></li><li>${icon('crane', 'sm')}<span>“<i>Proje kodu</i> metrekaresi kaç?”, ardından “peki bütçesi?”</span></li><li>${icon('alert', 'sm')}<span>“Eksik verilerim neler?” veya bir kayıttan sonra “eksik verileri neler?”</span></li><li>${icon('users', 'sm')}<span>“En boş firma hangisi?”</span></li></ul>Cevapta eşleşen <b>Kayıt ID</b> ve <b>Alan ID</b> gösterilir; karta tek tıkla gidebilirsiniz.`;
+  const HELP = `Kayıtlar hakkında doğal Türkçe sorular sorabilirsiniz. Örnekler:<ul class="as-list"><li>${icon('store', 'sm')}<span>“Kadıköy/İstanbul şubesi çalışma ruhsatı var mı?”</span></li><li>${icon('crane', 'sm')}<span>“<i>Proje kodu</i> metrekaresi kaç?”, ardından “peki bütçesi?”</span></li><li>${icon('alert', 'sm')}<span>“Eksik verilerim neler?” veya bir kayıttan sonra “eksik verileri neler?”</span></li><li>${icon('users', 'sm')}<span>“En boş firma hangisi?”</span></li><li>${icon('umbrella', 'sm')}<span>“Bu hafta yüksek yağış alacak şubeler hangileri?”</span></li><li>${icon('table', 'sm')}<span>“Bana şu otomasyonu kur: ilk sütunda şube kodu, ikinci sütunda çalışma ruhsatı”</span></li><li>${icon('send', 'sm')}<span>Yöneticiler: “<i>Ad Soyad</i>’a şu notu ilet: etap tarihlerini girin”</span></li></ul>Cevapta eşleşen <b>Kayıt ID</b> ve <b>Alan ID</b> gösterilir; karta tek tıkla gidebilirsiniz.`;
 
   // Kullanıcının (kapsamındaki) talepleri: şube kullanıcıları için kapsam seçimine göre, diğerleri için kendi açtıkları
   function answerTalepler(qn) {
@@ -205,10 +209,94 @@
     const acik = ts.filter((t) => t.durum === 'Açık'); const list = /acik/.test(qn) ? acik : ts;
     return `<div class="as-q-title">${APP.isSubeUser && APP.isSubeUser() ? (/acik/.test(qn) ? 'Şubenin Açık Talepleri' : 'Şubenin Talepleri') : /acik/.test(qn) ? 'Açık Talepleriniz' : 'Talepleriniz'} · <span class="muted">${fmtInt(list.length)} kayıt</span></div><ul class="as-list">${list.slice(0, 6).map((t) => `<li>${icon('inbox', 'sm')}<span><b>${esc(t.talepNo)}</b> · ${esc(t.konu)} <small class="muted">· ${esc(t.durum)} · ${fmtDate(t.tarih)}${t.talepEden !== DB.ME.ad ? ` · ${esc(t.talepEden)}` : ''}</small></span></li>`).join('')}</ul>${list.length > 6 ? `<p class="as-note">… ve ${fmtInt(list.length - 6)} talep daha</p>` : ''}<a class="btn btn-sm as-link" href="${APP.isSubeUser && APP.isSubeUser() ? '#/taleplerim' : '#/m/talep/tum-acik-talepler'}">Talepleri aç ${icon('arrowRight', 'sm')}</a>`;
   }
+  /* ---------------- Komutlar: not ilet, yağış uyarıları, otomasyon (Atölye tablosu) kur ---------------- */
+  // Kişi adı soruda geçiyor mu? En uzun eşleşen ad seçilir ("Ayşe Demir'e" → Ayşe Demir)
+  function findPerson(q) {
+    const qn = qnorm(q); let best = null;
+    DB.kullanicilar.filter((u) => String(u.sicil) !== String(DB.ME.sicil) && u.aktif !== 'Pasif').forEach((u) => {
+      const n = ` ${norm(u.ad).replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim()} `; const sic = ` ${u.sicil} `;
+      if (qn.includes(n) || qn.includes(sic)) { if (!best || n.length > best.n.length) best = { u, n }; }
+    });
+    return best ? best.u : null;
+  }
+  const GUN_N = { pazartesi: 1, sali: 2, carsamba: 3, persembe: 4, cuma: 5, cumartesi: 6, pazar: 0 };
+  function dueOf(qn) {
+    const T = new Date(DB.TODAY); const add = (n) => { const d = new Date(T); d.setDate(d.getDate() + n); return DB.iso(d); };
+    let m = qn.match(/\b(\d{1,2})[./](\d{1,2})[./](\d{4})\b/); if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    if (/\b(bugun|bugune kadar|gun sonuna)\b/.test(qn)) return add(0);
+    if (/\byarin/.test(qn)) return add(1);
+    m = qn.match(/\b(\d+)\s*gun\b/); if (m) return add(+m[1]);
+    m = qn.match(/\b(\d+)\s*hafta\b/); if (m) return add(7 * +m[1]);
+    if (/\bhafta sonuna\b|\bbu hafta\b/.test(qn)) { const d = new Date(T); while (d.getDay() !== 5) d.setDate(d.getDate() + 1); return DB.iso(d); }
+    const g = Object.keys(GUN_N).find((k) => new RegExp(`\\b${k}(ya|ye|a|e)? kadar\\b`).test(qn)); if (g) { const d = new Date(T); d.setDate(d.getDate() + 1); while (d.getDay() !== GUN_N[g]) d.setDate(d.getDate() + 1); return DB.iso(d); }
+    return add(3);
+  }
+  function cmdNote(q, qn) {
+    if (!/\b(not|notu|notunu|mesaj|mesaji|mesajini|hatirlatma)\b/.test(qn) && !/\b(ilet|iletin|gonder|yolla)\b/.test(qn)) return null;
+    if (!/\b(ilet|iletin|ilet[a-z]*|gonder|gonder[a-z]*|yolla|yaz)\b/.test(qn)) return null;
+    const u = findPerson(q); if (!u) return null;
+    if (!APP.isYonetici()) return `Not iletmek için Yönetici, Müdür Yardımcısı, Birim Müdürü veya Bölüm Müdürü rolü gerekir. ${esc(u.ad)} kişisine ulaşmak için yöneticinizden destek isteyebilirsiniz.`;
+    // Not metni: iki noktadan sonrası; yoksa ad ve komut kelimeleri çıkarılmış hali
+    let metin = '';
+    const ci = q.indexOf(':'); if (ci >= 0) metin = q.slice(ci + 1).trim();
+    if (!metin) {
+      const parts = u.ad.split(/\s+/).map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+      metin = q.replace(new RegExp(`${parts.join('\\s+')}(['’]?\\p{L}*)?`, 'iu'), ' ')
+        .replace(/\b(kişisine|kisisine|isimli|adlı|adli|personele|şu|su|bu)\b/giu, ' ')
+        .replace(/\b(notunu|notu|not|mesajını|mesajini|mesajı|mesaji|mesaj)\b/giu, ' ')
+        .replace(/\b(iletir misin|iletebilir misin|ilet|iletin|gönder|gonder|yolla|yaz)\b[.!?]*\s*$/iu, ' ')
+        .replace(/\s+/g, ' ').trim();
+    }
+    metin = metin.replace(/^[\s,;:-]+|[\s,;]+$/g, '');
+    if (metin.length < 3) return `<b>${esc(u.ad)}</b> kişisine hangi notu iletmemi istersiniz? Örnek: “${esc(u.ad)}’a şu notu ilet: etap tarihlerini sisteme girin”`;
+    const son = dueOf(qn); const onc = /\bacil\b/.test(qn) ? 'Acil' : /\b(onemli|yuksek oncelik)/.test(qn) ? 'Yüksek' : 'Normal';
+    const n = KURAL.send(u, metin.charAt(0).toLocaleUpperCase('tr-TR') + metin.slice(1), son, onc);
+    APP.refreshNav && APP.refreshNav();
+    return `<div class="as-q-title">Not İletildi · <span class="muted">${esc(u.ad)}</span></div><div class="as-val"><span class="badge success big">${icon('send', 'sm')} Gönderildi</span></div><div class="kv one as-kv"><div><span>Alıcı</span><span>${esc(u.ad)} · ${esc(u.unvan || u.rol)}</span></div><div><span>Not</span><span>${esc(n.metin)}</span></div><div><span>Son Tarih</span><span>${fmtDate(son)}</span></div><div><span>Öncelik</span><span>${esc(onc)}</span></div></div><div class="as-ids" data-notc><span class="tag">Not ID: ${esc(n.id)}</span><span class="tag">Alıcı Sicil: ${esc(u.sicil)}</span></div><p class="as-note">${icon('info', 'sm')} Not, alıcının ana sayfasında kalan süre sayacıyla ve bildirimlerinde görünür. Yanlışsa Ctrl + Z ile geri alabilirsiniz.</p>`;
+  }
+  function cmdRain(qn) {
+    if (!/\b(yagis|yagmur|saganak|sel)\b/.test(qn)) return null;
+    if (!window.AFET) return 'Şube risk takibi modülü yüklenmedi.';
+    if (DB.LS.get('auto', {}).afet === false) return `Şube deprem ve yağış uyarıları otomasyonu kapalı. Üst çubuktaki ⚡ Otomasyonlar penceresinden açabilirsiniz.`;
+    const all = AFET.rainAlerts();
+    if (!all.length && !DB.LS.get('afet.wx', null)) { AFET.refresh(true); return `Hava durumu verisi henüz alınmadı; şimdi yenileniyor. Birkaç saniye sonra soruyu tekrar sorun.<div class="as-ids"><button class="btn btn-sm" data-as-q="Bu hafta yüksek yağış alacak şubeler hangileri?">Tekrar Sor</button></div>`; }
+    const gun = /\bbugun\b/.test(qn) ? 0 : /\byarin\b/.test(qn) ? 1 : 6;
+    const list = all.map((a) => ({ ...a, yerler: a.yerler.map((y) => ({ ...y, gunler: y.gunler.filter((g) => g.i <= gun && (gun === 6 || g.i === gun)) })).filter((y) => y.gunler.length) })).filter((a) => a.yerler.length);
+    const sev = (a) => Math.max(...a.yerler.flatMap((y) => y.gunler.map((g) => g.r))); const mx = (a) => Math.max(...a.yerler.flatMap((y) => y.gunler.map((g) => g.mm)));
+    const when = gun === 0 ? 'Bugün' : gun === 1 ? 'Yarın' : 'Bu hafta (7 gün)';
+    if (!list.length) return `<div class="as-q-title">${when} · <span class="muted">Yüksek yağış</span></div><div class="as-val"><span class="badge success big">Yüksek yağış beklenen şube yok</span></div><p class="as-note">${icon('info', 'sm')} Günlük 20 mm ve üzeri (50 mm üzeri çok kuvvetli) yağış uyarı sayılır. Kaynak: Open-Meteo.</p>`;
+    const gl = (d) => { const x = new Date(`${d}T12:00`); return `${['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'][x.getDay()]} ${d.slice(8, 10)}.${d.slice(5, 7)}`; };
+    const subeN = list.reduce((s, a) => s + a.yerler.reduce((t, y) => t + y.p.subeler.length, 0), 0);
+    return `<div class="as-q-title">${when} · <span class="muted">Yüksek yağış alacak şubeler</span></div><div class="as-val"><b>${fmtInt(list.length)} ilde ${fmtInt(subeN)} şube</b></div><ul class="as-list">${list.slice(0, 8).map((a) => { const sb = a.yerler.flatMap((y) => y.p.subeler.map((s) => ({ s, g: y.gunler.slice().sort((p, r) => r.mm - p.mm)[0] }))); return `<li><span class="badge ${sev(a) === 2 ? 'danger' : 'warning'} plain">${fmtNum(mx(a), 0)} mm</span><span><b>${esc(a.ilT)}</b> · ${fmtInt(sb.length)} şube <small class="muted">· ${sb.slice(0, 4).map((x) => `${esc(x.s.ad)} (${gl(x.g.d)})`).join(', ')}${sb.length > 4 ? ` +${sb.length - 4}` : ''}</small></span></li>`; }).join('')}</ul>${list.length > 8 ? `<p class="as-note">… ve ${fmtInt(list.length - 8)} il daha</p>` : ''}<a class="btn btn-sm as-link" href="#/?afet=yagis">Şube Risk Takibini Aç ${icon('arrowRight', 'sm')}</a>`;
+  }
+  const ORD = '(?:ilk|birinci|ikinci|üçüncü|ucuncu|dördüncü|dorduncu|beşinci|besinci|altıncı|altinci|yedinci|sekizinci|dokuzuncu|onuncu|son|\\d+\\s*\\.)';
+  function parseCols(q) {
+    const t = String(q).toLocaleLowerCase('tr-TR').replace(/[’`´]/g, "'");
+    const out = [];
+    const re = new RegExp(`${ORD}\\s+s[üu]tun(?:un|a|da|unda|una)?\\s*(?:[:=]\\s*)?(.+?)(?=[,;.]?\\s*(?:ve\\s+)?${ORD}\\s+s[üu]tun|$)`, 'gu');
+    let m; while ((m = re.exec(t))) out.push(m[1]);
+    if (!out.length) { const m2 = t.match(/s[üu]tunlar[ıi]?\s*(?:[:=]|şunlar(?: olsun)?:?)\s*(.+)$/u); if (m2) out.push(...m2[1].split(/\s*(?:,|;|\s+ve\s+)\s*/)); }
+    return out.map((c) => c.replace(/\s*(olsun|gelsin|yazsın|yazsin|bulunsun|yer alsın|yer alsin|olacak|gözüksün|gozuksun|görünsün|gorunsun)\s*[.!]*\s*$/u, '').replace(/^(da|de|ta|te|a|e)\s+/u, '').replace(/['"“”]/g, '').replace(/\s+(verisi|bilgisi|alanı|alani)$/u, '').replace(/[,;.!?]+$/g, '').trim()).filter((c) => c.length >= 2);
+  }
+  function cmdAuto(q, qn) {
+    const asks = /\b(otomasyon|otomasyonu|tablo|tabloyu|calisma|rapor|raporu)\b/.test(qn) && /\b(kur|kurar|olustur|hazirla|yap|ac)\b/.test(qn);
+    const cols = /\bsutun/.test(qn) ? parseCols(q) : [];
+    if (!asks && !cols.length) return null;
+    if (!cols.length) return `Otomasyon tablosunu kurabilmem için sütunları yazın. Örnek: “Bana şu otomasyonu kur: ilk sütunda şube kodu, ikinci sütunda çalışma ruhsatı, üçüncü sütunda sorumlu mimar olsun”.`;
+    if (!window.ATOLYE) return 'Atölye modülü yüklenmedi.';
+    const r = ATOLYE.build(cols);
+    if (!r.ok) return `Yazdığınız sütunları (${esc(cols.join(', '))}) portal alanlarıyla eşleştiremedim. “şube kodu”, “çalışma ruhsatı”, “metrekare”, “sorumlu mimar” gibi alan adları kullanmayı deneyin.`;
+    if (location.hash.split('?')[0] === '#/atolye') APP.rerender(); else location.hash = '#/atolye';
+    if (window.innerWidth < 900) setTimeout(() => close(), 400);
+    const miss = r.cols.filter((c) => !c.alan);
+    return `<div class="as-q-title">Otomasyon Tablosu Kuruldu · <span class="muted">Atölye</span></div><div class="as-val"><b>${fmtInt(r.cols.length)} sütun · ${fmtInt(r.n)} satır</b></div><ul class="as-list">${r.cols.map((c, i) => `<li><span class="badge ${c.alan ? 'success' : 'warning'} plain">${i + 1}. sütun</span><span>${esc(c.kavram)} → ${c.alan ? `<b>${esc(c.alan)}</b> <small class="muted">· <code>${esc(c.id)}</code> · ${esc(c.tablo)}</small>` : '<b>serbest metin</b> <small class="muted">· eşleşen alan bulunamadı</small>'}</span></li>`).join('')}</ul>${miss.length ? `<p class="as-note">${icon('alert', 'sm')} Eşleşmeyen sütunu başlık menüsünden silip “Sütun Ekle” ile doğru alanı seçebilirsiniz.</p>` : ''}<p class="as-note">${icon('info', 'sm')} Tabloyu <b>Kaydet</b> ile saklayıp <b>Otomatik Rapora Ekle</b> diyerek günlük, haftalık veya aylık Excel raporuna çevirebilirsiniz.</p><a class="btn btn-sm as-link" href="#/atolye">Atölye’yi Aç ${icon('arrowRight', 'sm')}</a>`;
+  }
+
   function respond(q) {
     if (!DB.hasData()) return 'Portalda henüz veri yok. Ayarlar › Veri Dosyası bölümünden veri yükleyin; ardından kayıtlar hakkında soru sorabilirsiniz.';
     const qn = qnorm(q);
     if (/^\s*(yardim|yardım|help|ne yapabilirsin|neler yapabilirsin|merhaba|selam)\b/.test(qn.trim()) && qn.trim().split(' ').length <= 4) return HELP;
+    const cmd = cmdAuto(q, qn) || cmdRain(qn) || cmdNote(q, qn); if (cmd) return cmd;
     const wantsIssues = /\b(eksik|uyari|uyarilar|eksikler)/.test(qn);
     const followUp = /\b(peki|bunun|onun|ayni|aynisi|kaydin|o kaydin)\b/.test(qn);
     const mineQ = /\b(verilerim|eksiklerim|benim eksik|eksik verim|sorumlulugumdaki)/.test(qn);
@@ -263,6 +351,8 @@
     if (my.length) add('Eksik verilerim neler?');
     if (subeMine[0]) add(`${subeMine[0].ad.replace(/\s*Şubesi$/i, '')} şubesi çalışma ruhsatı var mı?`);
     if (DB.isEmirleri.some((e) => PAGES.canAssign(e) && PAGES.atamaBekliyor(e))) add('En boş firma hangisi?');
+    if (APP.isYonetici && APP.isYonetici()) { const sub = (APP.subordinates ? APP.subordinates() : []).find((u) => u.tip !== 'Şube'); if (sub) add(`${sub.ad}'a şu notu ilet: haftalık iş durumunu paylaş`); }
+    if (window.AFET && AFET.rainAlerts().length) add('Bu hafta yüksek yağış alacak şubeler hangileri?');
     if (pr[1]) add(`${pr[1].kod} ilerleme yüzde kaç?`);
     // İşi olmayan kullanıcılar için genel örnekler
     const s = DB.subeler.find((x) => x.tip === 'ŞUBE' && x.ad.includes('/')); const p = DB.projeler.find((x) => Number(x.m2));
@@ -300,6 +390,7 @@
   AS.ask = (q) => { if (!el) return null; open(); ask(q); return el.querySelector('.as-msg.bot:last-child'); };
   AS.answer = (q) => respond(q); // test ve otomasyon için: yalnızca cevap HTML'i
   AS.context = () => ctx;
+  AS.match = (q) => findEntities(q, qnorm(q)).list.slice(0, 6).map((x) => [x.ds, ID(x.ds, x.r), +x.s.toFixed(2)]); // test için: eşleşen kayıtlar ve puanları
   AS.init = () => {
     if (document.querySelector('.asistan')) { el = document.querySelector('.asistan'); return; }
     el = document.createElement('div'); el.className = 'asistan';

@@ -481,6 +481,8 @@
   YONETICILER.forEach((p, i) => addU(p, ['Bölüm Müdürü', 'Müdür Yardımcısı', 'Birim Müdürü', 'Birim Müdürü', 'Yönetici', 'Müdür Yardımcısı'][i % 6], '', ['Bölüm Müdürü', 'Müdür Yardımcısı', 'Birim Müdürü', 'Birim Müdürü', 'Yönetici', 'Müdür Yardımcısı'][i % 6]));
   MIMAR_POOL.forEach((p) => addU(p, 'Personel', 'Mimar', 'Mimar'));
   MUHENDISLER.forEach((p, i) => { const d = DISIPLINLER[1 + (i % 3)]; addU(p, 'Personel', d, d); });
+  // Gayrimenkul ekibi, muhasebe birimi ve saha teknikerleri: kişiye göre yetki örnekleri ve tadilat maili iletişim bilgileri için
+  [['Gayrimenkul Uzmanı', 'Gayrimenkul'], ['Gayrimenkul Uzmanı', 'Gayrimenkul'], ['Muhasebe Uzmanı', 'Muhasebe'], ['Muhasebe Uzmanı', 'Muhasebe'], ['Tekniker', 'Saha'], ['Tekniker', 'Saha'], ['Tekniker', 'Saha']].forEach(([unvan, ekip]) => kullanicilar.push({ sicil: String(sicilNo += ri(3, 40)), ad: uniquePerson(), rol: 'Personel', disiplin: '', birim: ME.birim, ekip, unvan, eposta: '', aktif: 'Aktif' }));
   const notlar = [];
   const yoneticiU = kullanicilar.filter((u) => YONETICI_ROLLER.includes(u.rol));
   [[2, 'Kule 2 tadilat projesinin etap tarihlerini sisteme girin.'], [5, 'Bölge şubelerinin çalışma ruhsatı durumlarını güncelleyin.'], [12, 'DASK yenileme listesini kontrol edip onaya sunun.'], [-1, 'Aylık hakediş raporunu iletin.']].forEach(([gun, metin], i) => {
@@ -530,6 +532,49 @@
     }
   });
   talepler.sort((a, b) => (a.tarih < b.tarih ? 1 : -1));
+  // Kurgusal iletişim bilgileri (tadilat maili imza bölümü için) ve kişiye özel yetki alanı (boş: rolün varsayılanı)
+  const slug = (s) => String(s).toLocaleLowerCase('tr-TR').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c').replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '');
+  kullanicilar.forEach((u) => { u.telefon = u.telefon || `0 5${ri(30, 55)} ${ri(100, 999)} ${pad(ri(10, 99))} ${pad(ri(10, 99))}`; u.eposta = u.eposta || `${slug(u.ad)}@kurum.example`; u.yetkiler = u.yetkiler || ''; });
+
+  /* ---------------- Proje ekibi, inşaat firması ve tadilat zaman çizelgesi ----------------
+     zaman: projeye elle girilen zaman çizelgesi kayıtları (Kibele siparişleri, reklam, mobilya, folyo, perde, kasa…).
+     Tadilat programı kuralı: mobilya, reklam, folyo, perde hizmete başlamadan önceki Cuma; elektrik, mekanik,
+     kiralık kasa Cumartesi; BT ve inşaat ekibi Pazar; temizlik Pazar akşamı. */
+  const teknikerler = kullanicilar.filter((u) => u.unvan === 'Tekniker').map((u) => u.ad);
+  const insFirma = tedarikciler.filter((t) => t.kategori === 'İnşaat');
+  projeler.forEach((p) => {
+    Object.assign(p, { tekniker: '', insaatFirmasi: '', insaatFirmaYetkili: '', insaatFirmaTel: '', insaatFirmaEposta: '', tadilatMail: '', zaman: [] });
+    if (['Tadilat', 'Yeni Yer Değerlendirme', 'Bakım-Onarım'].includes(p.tur) && p.statu !== 'Proje İptal' && chance(0.7)) { const f = pick(insFirma.length ? insFirma : tedarikciler); Object.assign(p, { tekniker: pick(teknikerler), insaatFirmasi: f.ad, insaatFirmaYetkili: f.yetkili, insaatFirmaTel: f.telefon, insaatFirmaEposta: f.eposta }); }
+  });
+  const nextMon = (n) => { const d = addDays(TODAY, n); while (d.getDay() !== 1) d.setDate(d.getDate() + 1); return d; };
+  const tadCand = projeler.filter((p) => p.kullanici && p.kullaniciKodu && p.statu !== 'Proje İptal').sort((a, b) => (b.mimar === ME.ad) - (a.mimar === ME.ad)).slice(0, 2);
+  const tedOf = (kat) => tedarikciler.filter((t) => t.kategori === kat)[0] || tedarikciler[0];
+  const saPool = satinAlma.filter((s) => ['Sipariş', 'Tamamlandı'].includes(s.phase));
+  let zId = 1;
+  tadCand.forEach((p, k) => {
+    const hb = nextMon(k === 0 ? 1 : 8); const fri = iso(addDays(hb, -3)), sat = iso(addDays(hb, -2)), sun = iso(addDays(hb, -1));
+    const f = insFirma[k % Math.max(1, insFirma.length)] || tedarikciler[0];
+    Object.assign(p, { tur: 'Tadilat', ad: `${p.kullanici} Tadilat Projesi`, statu: 'Devam Ediyor', mimar: ME.ad, hizmeteBaslama: iso(hb), hedefBitis: sun, sonStatu: iso(TODAY), baslangic: iso(addDays(hb, -40)), ilerleme: k === 0 ? 75 : 40, insaatMuh: p.insaatMuh || MUHENDISLER[0], makinaMuh: p.makinaMuh || MUHENDISLER[1], elektrikMuh: p.elektrikMuh || MUHENDISLER[2], tekniker: teknikerler[k] || teknikerler[0], insaatFirmasi: f.ad, insaatFirmaYetkili: f.yetkili, insaatFirmaTel: f.telefon, insaatFirmaEposta: f.eposta, butce: Math.max(p.butce, 2500000), gerceklesen: Math.round(Math.max(p.butce, 2500000) * 0.42) });
+    const z = (tur, baslik, tarih, extra = {}) => p.zaman.push({ id: `Z${zId++}`, tur, baslik, tarih, saat: '', firma: '', eposta: '', talNo: '', not: '', durum: tarih < iso(TODAY) ? 'Tamamlandı' : 'Planlandı', ...extra });
+    z('İnşaat', 'Söküm ve kırım işleri başladı', iso(addDays(hb, -30)), { firma: f.ad, eposta: f.eposta });
+    z('İnşaat', 'Şap atılacak', iso(addDays(hb, k === 0 ? -12 : -9)), { firma: f.ad, eposta: f.eposta });
+    if (k !== 0) return;
+    // Kibele siparişleri: proje numarasıyla eşleşir, tarihi girilince zaman çizelgesinde yer alır
+    [['Reklam', 'Reklam İşleri', 'Reklam/Tabela'], ['Mobilya', 'Mobilya Siparişi', 'Mobilya'], ['Folyo', 'Folyo Talebi', 'Reklam/Tabela'], ['Perde', 'Perde Talebi', 'İnşaat']].forEach(([tur, konu, kat], j) => {
+      const s = saPool[j]; if (!s) return; s.projeKod = p.kod; s.konu = `${p.kullanici} - ${konu}`; const t = tedOf(kat);
+      z(tur, `${tur} uygulaması`, fri, { firma: t.ad, eposta: t.eposta, talNo: s.talNo });
+    });
+    z('Kiralık Kasa', 'Kiralık kasa montajı', sat);
+    z('Elektrik', 'Elektrik tesisatı ve aydınlatma', sat);
+    z('Mekanik', 'Klima ve havalandırma devreye alma', sat);
+    z('BT', 'Ağ, terminal ve BT kurulumu', sun);
+    z('İnşaat', 'İnşaat işlerinin tamamlanması', sun, { firma: f.ad, eposta: f.eposta });
+    z('Temizlik', 'İnşaat sonrası temizlik', sun, { saat: 'Akşam' });
+  });
+  // Yetki talepleri: kişiler yetkileri olmayan ekranlar için yöneticiden yetki ister
+  const yetkiTalepleri = [];
+  const mimar2 = kullanicilar.find((u) => u.disiplin === 'Mimar' && u.sicil !== ME.sicil);
+  if (mimar2) yetkiTalepleri.push({ id: 'YT-1', sicil: mimar2.sicil, ad: mimar2.ad, alan: 'gayrimenkul', gerekce: 'Sorumlu olduğum şubelerin gayrimenkul kartlarındaki kira ve tapu bilgilerini güncellemem gerekiyor.', tarih: ago(1), durum: 'Bekliyor', karar: '', kararVeren: '', kararTarihi: '' });
   // Gelen faturalar: açıklamada Kibele talep veya sipariş numarası geçer; eşleştirme otomasyonu proje, borç birimi ve sorumluyu doldurur
   const saProje = satinAlma.filter((s) => s.projeKod);
   faturalar.forEach((f, i) => {
@@ -546,11 +591,11 @@
     if (!ds || !id) return; const g = yoneticiU[(i + 1) % yoneticiU.length];
     notlar.push({ id: `NOT-${notlar.length + 1}`, gonderenSicil: g.sicil, gonderen: g.ad, gonderenRol: g.rol, aliciSicil: ME.sicil, alici: ME.ad, metin, olusturma: ago(once), sonTarih: ahead(gun), oncelik: 'Normal', durum, kayitDs: ds, kayitId: String(id), ...(durum === 'Tamamlandı' ? { tamamlanma: ago(Math.max(0, once - 3)) } : {}) });
   });
-  const DS = { kullanicilar, notlar, atolyeler, degisiklikler, binalar, subeler, gayrimenkuller, bolumler, projeler, faturalar, talepler, isEmirleri, gorevler, firmalar, satinAlma, dask, vergi, tedarikciler, tasinmaz, cagri, reklam, lokasyon };
-  const KEYS = { kullanicilar: 'sicil', notlar: 'id', atolyeler: 'id', degisiklikler: 'id', binalar: 'id', subeler: 'kod', gayrimenkuller: 'no', bolumler: 'id', projeler: 'kod', faturalar: 'no', talepler: 'talepNo', isEmirleri: 'isEmriNo', gorevler: 'gorevNo', firmalar: 'id', satinAlma: 'talNo', dask: 'policeNo', vergi: 'id', tedarikciler: 'id', tasinmaz: 'id', cagri: 'id', reklam: 'id', lokasyon: 'kod' };
+  const DS = { kullanicilar, yetkiTalepleri, notlar, atolyeler, degisiklikler, binalar, subeler, gayrimenkuller, bolumler, projeler, faturalar, talepler, isEmirleri, gorevler, firmalar, satinAlma, dask, vergi, tedarikciler, tasinmaz, cagri, reklam, lokasyon };
+  const KEYS = { kullanicilar: 'sicil', yetkiTalepleri: 'id', notlar: 'id', atolyeler: 'id', degisiklikler: 'id', binalar: 'id', subeler: 'kod', gayrimenkuller: 'no', bolumler: 'id', projeler: 'kod', faturalar: 'no', talepler: 'talepNo', isEmirleri: 'isEmriNo', gorevler: 'gorevNo', firmalar: 'id', satinAlma: 'talNo', dask: 'policeNo', vergi: 'id', tedarikciler: 'id', tasinmaz: 'id', cagri: 'id', reklam: 'id', lokasyon: 'kod' };
 
   // Eksik alanlı (içe aktarılmış) kayıtların ekranları bozmaması için zorunlu alanları tamamla
-  const ARR_FIELDS = { subeler: ['reklamlar'], binalar: ['katlar'], gayrimenkuller: ['malikler'], satinAlma: ['kalemler', 'tarihce'], gorevler: ['yorumlar'] };
+  const ARR_FIELDS = { subeler: ['reklamlar'], binalar: ['katlar'], gayrimenkuller: ['malikler'], satinAlma: ['kalemler', 'tarihce'], gorevler: ['yorumlar'], projeler: ['zaman'] };
   function normalize(ds, r) {
     (ARR_FIELDS[ds] || []).forEach((f) => { if (!Array.isArray(r[f])) r[f] = []; });
     if (ds === 'satinAlma') { r.phase = SA_PHASE[r.durum] || r.phase || 'Onay'; if (r.toplam === '' || r.toplam == null) r.toplam = r.kalemler.reduce((s, k) => s + (Number(k.tutar) || 0), 0); }

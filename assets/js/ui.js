@@ -174,6 +174,8 @@
   /* ---------- açılır menü ---------- */
   let openDD = null;
   function dropdown(anchor, content, { align = 'right', cls = '' } = {}) {
+    // Aynı düğmeye ikinci kez basılırsa açık menü kapanır (bildirimler, kullanıcı menüsü, sayaçlar…)
+    if (openDD && openDD.anchor === anchor) { closeDropdown(); return document.createElement('div'); }
     closeDropdown();
     const dd = document.createElement('div'); dd.className = `dropdown ${cls}`;
     if (typeof content === 'string') dd.innerHTML = content; else dd.appendChild(content);
@@ -678,7 +680,7 @@
       lastRows = filtered();
       const pages = Math.max(1, Math.ceil(lastRows.length / st.size)); if (st.page > pages) st.page = pages;
       const cs = cols(); const pr = currentPage();
-      if (!pr.length) tb.innerHTML = `<tr><td colspan="${cs.length + 1}" style="height:auto;max-width:none"><div class="empty"><div class="ill">${icon('inbox', 'lg')}</div><b>Kayıt bulunamadı</b>${st.q || Object.values(st.f).some(Boolean) ? 'Arama veya filtreleri temizlemeyi deneyin.' : (o.emptyText || 'Bu görünümde henüz kayıt yok.')}</div></td></tr>`;
+      if (!pr.length) tb.innerHTML = `<tr class="empty-row"><td colspan="${cs.length + 1}" style="height:auto;max-width:none"><div class="empty"><div class="ill">${icon('inbox', 'lg')}</div><b>Kayıt bulunamadı</b>${st.q || Object.values(st.f).some(Boolean) ? 'Arama veya filtreleri temizlemeyi deneyin.' : (o.emptyText || 'Bu görünümde henüz kayıt yok.')}</div></td></tr>`;
       else tb.innerHTML = pr.map((r) => { const id = keyOf(r); const rc = o.rowClass ? o.rowClass(r) : ''; return `<tr data-id="${esc(id)}" tabindex="0" class="${st.sel.has(id) ? 'selected' : ''} ${rc}"><td class="cb"><input type="checkbox" ${st.sel.has(id) ? 'checked' : ''} aria-label="Seç"></td>${cs.map((c) => `<td data-label="${esc(c.label)}" class="${['num', 'money', 'int'].includes(c.type) ? 'right num' : ''}" title="${esc(cellText(c, r))}">${cellHtml(c, r)}</td>`).join('')}</tr>`; }).join('');
       // toplamlar
       const tf = host.querySelector('tfoot'); const sums = cs.filter((c) => c.sum);

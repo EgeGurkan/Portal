@@ -127,6 +127,7 @@
     if (p.indir === false && !out.eposta.startsWith('gönderildi')) out.b64 = 'idb'; // e-posta başarısızsa dosya kaybolmasın
     if (out.b64) await DB.KV.set('rapor:' + out.id, f.u8); // dosya baytları IndexedDB'de, listede yalnızca özet bilgisi
     saveOutputs([out, ...outputs()]);
+    computeFark(out).catch(() => {}); // aynı kuraldan önceki raporla fark özeti
     const ps = plans(); const i = ps.findIndex((x) => x.id === p.id); if (i >= 0 && !manual) { ps[i] = { ...ps[i], son: out.tarih, sonraki: nextRun(ps[i], new Date()) }; savePlans(ps); } else if (i >= 0) { ps[i] = { ...ps[i], son: out.tarih }; savePlans(ps); }
     return out;
   }
@@ -153,6 +154,64 @@
     if (!bytes) { toast('Rapor dosyası bulunamadı; raporu yeniden oluşturun.', { type: 'warn' }); return; }
     UI.download(o.dosya, new Blob([bytes], { type: XLSX_MIME })); o.indirildi = true; saveOutputs(list); APP.refreshNav && APP.refreshNav();
   };
+  /* ================= Aynı kuraldan üretilen raporları karşılaştırma =================
+     Sistem, aynı zamanlamadan (planId) üretilmiş bir önceki raporu otomatik bulur. İlk sütun (kayıt anahtarı) ile
+     satırlar eşleştirilir: eklenen, çıkan ve hücresi değişen kayıtlar listelenir. */
+  const sameRule = (a, b) => a.id !== b.id && (a.planId || b.planId ? a.planId === b.planId : a.sayfa === b.sayfa);
+  function prevOf(o, list = outputs()) { const i = list.findIndex((x) => x.id === o.id); return i < 0 ? null : list.slice(i + 1).find((x) => sameRule(o, x) && x.b64) || null; }
+  RAPOR.prevOf = prevOf;
+  async function readOut(o) {
+    const bytes = o.b64 === 'idb' ? await DB.KV.get('rapor:' + o.id) : o.b64 ? fromB64(o.b64) : null; if (!bytes) return null;
+    const wb = await EXCEL.run('read', { buf: bytes }); const rows = wb.sheets[wb.names[0]] || [];
+    const cell = (v) => (v == null ? '' : String(v).trim());
+    const head = (rows[0] || []).map(cell); const isD = head.map((h) => /tarih|vade|bitiş|başlangıç|hedef|tamamlanma|kapanış|açılış|kabul|son statü/i.test(h));
+    // Tarih sütunları Excel seri sayısı olarak okunur: GG.AA.YYYY metnine çevrilir
+    const val = (v, j) => { if (isD[j] && typeof v === 'number' && v > 20000 && v < 80000) { const d = new Date(Math.round((v - 25569) * 864e5)); return `${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}.${d.getUTCFullYear()}`; } return cell(v); };
+    return { head, rows: rows.slice(1).filter((r) => r.some((c) => cell(c) !== '')).map((r) => head.map((_, j) => val(r[j], j))) };
+  }
+  function diffTables(A, B) {
+    // Aynı anahtar birden çok kez geçerse sırasıyla eşleşir (anahtar#2, anahtar#3 …)
+    const keyed = (T) => { const seen = new Map(); return T.rows.map((r) => { const k = r[0] || '(boş)'; const n = (seen.get(k) || 0) + 1; seen.set(k, n); return [n > 1 ? `${k}#${n}` : k, r]; }); };
+    const ka = keyed(A), kb = keyed(B); const ia = new Map(ka), ib = new Map(kb); const colA = new Map(A.head.map((h, i) => [h, i]));
+    const eklenen = [], silinen = [], degisen = [];
+    kb.forEach(([k, r]) => { const o = ia.get(k); if (!o) { eklenen.push(r); return; } const ch = []; B.head.forEach((h, j) => { const ja = colA.get(h); if (ja == null || j === 0) return; if ((o[ja] || '') !== (r[j] || '')) ch.push({ h, x: o[ja] || '', y: r[j] || '' }); }); if (ch.length) degisen.push({ k, r, ch }); });
+    ka.forEach(([k, r]) => { if (!ib.has(k)) silinen.push(r); });
+    return { head: B.head, headA: A.head, eklenen, silinen, degisen, yeniSut: B.head.filter((h) => !colA.has(h)), kalkanSut: A.head.filter((h) => !B.head.includes(h)), nA: A.rows.length, nB: B.rows.length };
+  }
+  async function computeFark(o) {
+    const list0 = outputs(); const p = prevOf(o, list0); if (!p) return null;
+    const [A, B] = await Promise.all([readOut(p), readOut(o)]); if (!A || !B) return null;
+    const d = diffTables(A, B); const fark = { onceki: p.id, e: d.eklenen.length, s: d.silinen.length, d: d.degisen.length };
+    const list = outputs(); const x = list.find((y) => y.id === o.id); if (x) { x.fark = fark; saveOutputs(list); }
+    return fark;
+  }
+  RAPOR.computeFark = computeFark;
+  const farkHtml = (o) => (o.fark ? (o.fark.e + o.fark.s + o.fark.d ? `<span class="rp-fark-b" title="Aynı kuraldan üretilen önceki rapora göre"><span class="diff-add-t">+${fmtInt(o.fark.e)}</span> <span class="diff-del-t">−${fmtInt(o.fark.s)}</span> <span class="diff-upd-t">~${fmtInt(o.fark.d)}</span> önceki rapora göre</span>` : '<span class="rp-fark-b">Önceki raporla aynı</span>') : '');
+  async function compareDialog(id) {
+    const list = outputs(); const o = list.find((x) => x.id === id); const p = o && prevOf(o, list);
+    if (!o || !p) { toast('Bu raporla aynı kuraldan üretilmiş önceki bir rapor bulunamadı', { type: 'warn' }); return; }
+    let A, B; try { [A, B] = await Promise.all([readOut(p), readOut(o)]); } catch (e) { toast('Rapor dosyası okunamadı: ' + e.message, { type: 'error' }); return; }
+    if (!A || !B) { toast('Rapor dosyalarından biri tarayıcıda bulunamadı (yer açmak için silinmiş olabilir)', { type: 'warn' }); return; }
+    const d = diffTables(A, B); const when = (x) => new Date(x.tarih).toLocaleString('tr-TR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const LIM = 200; const hs = d.head.slice(0, 7);
+    const tbl = (rows, cls) => `<div class="mini-wrap" style="max-height:260px;overflow:auto"><table class="mini"><thead><tr>${hs.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.slice(0, LIM).map((r) => `<tr class="${cls}">${hs.map((h, j) => `<td>${esc(r[j] || '')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${rows.length > LIM ? `<small class="muted">İlk ${LIM} satır gösteriliyor; tamamı için Farkları Excel'e Aktar.</small>` : ''}`;
+    const foot = document.createElement('div'); foot.style.display = 'contents';
+    foot.innerHTML = `<button class="btn" data-x>${icon('download', 'sm')}Farkları Excel'e Aktar</button><span class="grow"></span><button class="btn btn-primary" data-close>Kapat</button>`;
+    modal({ title: `Rapor Karşılaştırma · ${esc(o.ad)}`, icon: 'columns', wide: true, body: `<p class="muted" style="margin-top:0">Aynı kuraldan üretilen iki rapor: <b>önceki</b> ${esc(when(p))} (${fmtInt(d.nA)} kayıt) → <b>yeni</b> ${esc(when(o))} (${fmtInt(d.nB)} kayıt). Satırlar ilk sütuna (<b>${esc(d.head[0] || 'anahtar')}</b>) göre eşleştirildi.</p>
+      <div class="diff-sum"><span class="badge success">${fmtInt(d.eklenen.length)} Eklenen Kayıt</span><span class="badge danger">${fmtInt(d.silinen.length)} Çıkan Kayıt</span><span class="badge warning">${fmtInt(d.degisen.length)} Değişen Kayıt</span>${d.yeniSut.length ? `<span class="badge info plain">Yeni sütun: ${esc(d.yeniSut.join(', '))}</span>` : ''}${d.kalkanSut.length ? `<span class="badge plain">Kalkan sütun: ${esc(d.kalkanSut.join(', '))}</span>` : ''}</div>
+      ${!d.eklenen.length && !d.silinen.length && !d.degisen.length ? `<div class="empty" style="padding:26px"><div class="ill">${icon('checkCircle', 'lg')}</div><b>Fark Yok</b>İki rapor aynı kayıtları ve değerleri içeriyor.</div>` : ''}
+      ${d.degisen.length ? `<details class="imp-issues" open><summary>${icon('edit', 'sm')} Değişen Kayıtlar (${fmtInt(d.degisen.length)})</summary><div class="mini-wrap" style="max-height:280px;overflow:auto"><table class="mini"><thead><tr><th>${esc(d.head[0] || 'Kayıt')}</th><th>Alan</th><th>Önceki</th><th>Yeni</th></tr></thead><tbody>${d.degisen.slice(0, LIM).flatMap((x) => x.ch.map((c, i) => `<tr><td>${i ? '' : esc(x.r[0])}</td><td>${esc(c.h)}</td><td class="diff-old">${esc(c.x) || '<i>boş</i>'}</td><td class="diff-new">${esc(c.y) || '<i>boş</i>'}</td></tr>`)).join('')}</tbody></table></div></details>` : ''}
+      ${d.eklenen.length ? `<details class="imp-issues" ${d.eklenen.length < 40 ? 'open' : ''}><summary>${icon('plus', 'sm')} Yeni Raporda Eklenen Kayıtlar (${fmtInt(d.eklenen.length)})</summary>${tbl(d.eklenen, 'diff-add')}</details>` : ''}
+      ${d.silinen.length ? `<details class="imp-issues" ${d.silinen.length < 40 ? 'open' : ''}><summary>${icon('x', 'sm')} Yeni Raporda Olmayan Kayıtlar (${fmtInt(d.silinen.length)})</summary>${tbl(d.silinen, 'diff-del')}</details>` : ''}`, foot });
+    foot.querySelector('[data-x]').onclick = async () => {
+      const col = (l) => ({ label: l, w: 18 });
+      const sheets = [{ name: 'Özet', noFilter: true, cols: [col('Bilgi'), { label: 'Değer', w: 50 }], rows: [['Rapor', o.ad], ['Önceki rapor', when(p)], ['Yeni rapor', when(o)], ['Eklenen kayıt', d.eklenen.length], ['Çıkan kayıt', d.silinen.length], ['Değişen kayıt', d.degisen.length]] },
+        { name: 'Eklenen', cols: d.head.map(col), rows: d.eklenen }, { name: 'Çıkan', cols: d.headA.map(col), rows: d.silinen },
+        { name: 'Değişen', cols: [col(d.head[0] || 'Kayıt'), col('Alan'), col('Önceki'), col('Yeni')], rows: d.degisen.flatMap((x) => x.ch.map((c) => [x.r[0], c.h, c.x, c.y])) }];
+      try { const u8 = await buildXlsx(sheets); UI.download(`${String(o.ad).replace(/[\\/:*?"<>|]/g, '-')}_karsilastirma.xlsx`, new Blob([u8], { type: XLSX_MIME })); toast('Fark raporu indirildi'); } catch (e) { toast(e.message, { type: 'error' }); }
+    };
+  }
+  RAPOR.compare = compareDialog;
   RAPOR.notifications = () => outputs().filter((o) => o.b64 && !o.indirildi).slice(0, 5).map((o) => ({ id: 'rp-' + o.id, tone: 'info', ic: 'download', text: `<b>${esc(o.ad)}</b> raporu indirilmeye hazır`, sub: `${fmtInt(o.kayit)} kayıt · ${new Date(o.tarih).toLocaleString('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}`, route: '#/raporlar', d: o.tarih.slice(0, 10) }));
   RAPOR.pendingCount = () => outputs().filter((o) => o.b64 && !o.indirildi).length;
 
@@ -228,7 +287,7 @@
       ${LS.get('auto', {}).rapor === false ? `<div class="notice warning" style="margin-bottom:14px">${icon('info', 'sm')}<span>Zamanlanmış raporlar otomasyonu kapalı. Üst çubuktaki ⚡ Otomasyonlar penceresinden açabilirsiniz.</span></div>` : ''}
       <div class="card" style="margin-bottom:16px"><div class="card-head"><h3>Zamanlanmış raporlar <span class="count-pill">${ps.length}</span></h3></div><div class="card-body flush">${ps.length ? `<div class="mini-wrap"><table class="mini"><thead><tr><th>Rapor</th><th>Sayfa</th><th>Zamanlama</th><th>Teslim</th><th>Son çalışma</th><th>Sonraki</th><th></th></tr></thead><tbody>${ps.map((p) => `<tr><td><b>${esc(p.ad)}</b>${p.aktif === false ? ' <span class="badge plain">Duraklatıldı</span>' : ''}${p.hata ? `<br><small style="color:var(--danger)">${esc(p.hata)}</small>` : ''}</td><td class="muted">${esc(pageTitle(p.sayfa))}${p.donem ? '<br><small>yalnızca dönem kayıtları</small>' : ''}${p.filtre && filtreTxt(p.sayfa, p.filtre) ? `<br><small>${icon('filter', 'sm')} ${esc(filtreTxt(p.sayfa, p.filtre))}</small>` : ''}</td><td>${esc(SIKLIK[p.siklik])}<br><small class="muted">${esc(sikTxt(p))}</small></td><td>${[p.indir !== false ? `<span class="tag">${icon('download', 'sm')}Tarayıcı</span>` : '', p.eposta ? `<span class="tag" title="${esc(p.alicilar)}">${icon('send', 'sm')}${validEmails(p.alicilar).length} alıcı</span>` : ''].join(' ')}</td><td class="nowrap">${p.son ? new Date(p.son).toLocaleString('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '<span class="muted">—</span>'}</td><td class="nowrap">${p.aktif !== false && p.sonraki ? new Date(p.sonraki).toLocaleString('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '<span class="muted">—</span>'}</td><td class="nowrap right"><button class="btn btn-sm" data-r="run" data-id="${p.id}" title="Şimdi çalıştır">${icon('zap', 'sm')}Çalıştır</button> <button class="btn btn-sm btn-ghost" data-r="edit" data-id="${p.id}" title="Düzenle">${icon('edit', 'sm')}</button> <button class="btn btn-sm btn-ghost" data-r="toggle" data-id="${p.id}" title="${p.aktif === false ? 'Sürdür' : 'Duraklat'}">${icon(p.aktif === false ? 'refresh' : 'clock', 'sm')}</button> <button class="btn btn-sm btn-ghost" data-r="del" data-id="${p.id}" title="Sil">${icon('trash', 'sm')}</button></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty" style="padding:26px"><div class="ill">${icon('calendar', 'lg')}</div><b>Henüz zamanlanmış rapor yok</b>Bir liste sayfasını veya Atölye çalışmasını seçip günlük, haftalık ya da aylık Excel raporu oluşturun. Liste sayfalarındaki <b>Raporu zamanla</b> düğmesini de kullanabilirsiniz.</div>`}</div></div>
       <div class="grid g-main">
-        <div class="card"><div class="card-head"><h3>Hazır raporlar <span class="count-pill">${os.length}</span></h3><div class="actions">${os.length ? `<button class="btn btn-sm btn-ghost" data-r="clearout">${icon('trash', 'sm')}Tümünü temizle</button>` : ''}</div></div><div class="card-body flush">${os.length ? `<ul class="list-plain">${os.map((o) => `<li><span class="li-ic">${icon('file', 'sm')}</span><div class="li-t"><b>${esc(o.dosya)}</b>${o.b64 && !o.indirildi ? ' <span class="badge info plain">Yeni</span>' : ''}<small>${new Date(o.tarih).toLocaleString('tr-TR')} · ${fmtInt(o.kayit)} kayıt · ${fmtSize(o.boyut)}${o.eposta !== '-' ? ` · e-posta: ${esc(o.eposta)}` : ''}${o.silindi ? ' · dosya yer açmak için silindi' : ''}</small></div>${o.b64 ? `<button class="btn btn-sm" data-r="dl" data-id="${o.id}">${icon('download', 'sm')}İndir</button>` : ''}<button class="btn btn-sm btn-ghost" data-r="delout" data-id="${o.id}" title="Listeden kaldır">${icon('x', 'sm')}</button></li>`).join('')}</ul>` : '<p class="muted" style="margin:0;padding:18px">Oluşturulan raporlar burada indirilmeye hazır bekler (son 30 rapor).</p>'}</div></div>
+        <div class="card"><div class="card-head"><h3>Hazır raporlar <span class="count-pill">${os.length}</span></h3><div class="actions">${os.length ? `<button class="btn btn-sm btn-ghost" data-r="clearout">${icon('trash', 'sm')}Tümünü temizle</button>` : ''}</div></div><div class="card-body flush">${os.length ? `<ul class="list-plain">${os.map((o) => `<li><span class="li-ic">${icon('file', 'sm')}</span><div class="li-t"><b>${esc(o.dosya)}</b>${o.b64 && !o.indirildi ? ' <span class="badge info plain">Yeni</span>' : ''}<small>${new Date(o.tarih).toLocaleString('tr-TR')} · ${fmtInt(o.kayit)} kayıt · ${fmtSize(o.boyut)}${o.eposta !== '-' ? ` · e-posta: ${esc(o.eposta)}` : ''}${o.silindi ? ' · dosya yer açmak için silindi' : ''}</small><span class="rp-fark" data-fark="${o.id}">${farkHtml(o)}</span></div>${o.b64 && prevOf(o, os) ? `<button class="btn btn-sm btn-ghost" data-r="cmp" data-id="${o.id}" title="Aynı kuraldan üretilen bir önceki raporla karşılaştır">${icon('columns', 'sm')}Öncekiyle Karşılaştır</button>` : ''}${o.b64 ? `<button class="btn btn-sm" data-r="dl" data-id="${o.id}">${icon('download', 'sm')}İndir</button>` : ''}<button class="btn btn-sm btn-ghost" data-r="delout" data-id="${o.id}" title="Listeden kaldır">${icon('x', 'sm')}</button></li>`).join('')}</ul>` : '<p class="muted" style="margin:0;padding:18px">Oluşturulan raporlar burada indirilmeye hazır bekler (son 30 rapor).</p>'}</div></div>
         <div class="stack">
           <div class="card"><div class="card-head"><h3>${icon('send')} E-posta servisi</h3>${mc.url ? '<span class="badge success plain">Tanımlı</span>' : '<span class="badge warning plain">Tanımlı değil</span>'}</div><div class="card-body stack">
             <p class="muted" style="margin:0;font-size:13px">Raporlar Google Apps Script Web Uygulaması üzerinden e-postayla gönderilir. Kurulum: proje klasöründeki <code>apps-script/RaporMail.gs</code> dosyasını yeni bir Apps Script projesine yapıştırın, <b>Dağıt › Web uygulaması</b> (Erişim: Herkes) olarak yayınlayın ve adresi aşağıya girin.</p>
@@ -236,7 +295,7 @@
             <div class="field"><label for="rm_t">Güvenlik anahtarı (isteğe bağlı)</label><input class="input" id="rm_t" type="password" value="${esc(mc.token)}" placeholder="Apps Script'teki RAPOR_TOKEN ile aynı" autocomplete="off"></div>
             <div class="row" style="flex-wrap:wrap"><button class="btn btn-primary" data-r="savemail">${icon('save', 'sm')}Kaydet</button><button class="btn" data-r="testmail">${icon('send', 'sm')}Test e-postası gönder</button></div>
           </div></div>
-          <div class="card"><div class="card-head"><h3>Nasıl çalışır?</h3></div><div class="card-body"><ul class="checklist">${['Zamanı gelen raporlar portal açıkken her dakika kontrol edilir.', 'Portal kapalıyken kaçırılan rapor, portal açıldığında bir kez hazırlanır.', 'Dosya gerçek Excel (.xlsx) formatındadır: başlık satırı sabit, filtreli, tarih ve tutarlar sayısal.', 'İkinci sayfada rapor bilgisi (dönem, kayıt sayısı, oluşturma zamanı) yer alır.'].map((x) => `<li class="ok">${icon('checkCircle', 'sm')}${x}</li>`).join('')}</ul></div></div>
+          <div class="card"><div class="card-head"><h3>Nasıl çalışır?</h3></div><div class="card-body"><ul class="checklist">${['Zamanı gelen raporlar portal açıkken her dakika kontrol edilir.', 'Portal kapalıyken kaçırılan rapor, portal açıldığında bir kez hazırlanır.', 'Dosya gerçek Excel (.xlsx) formatındadır: başlık satırı sabit, filtreli, tarih ve tutarlar sayısal.', 'İkinci sayfada rapor bilgisi (dönem, kayıt sayısı, oluşturma zamanı) yer alır.', 'Aynı kuraldan üretilen raporlar otomatik tanınır; eklenen, çıkan ve değişen kayıtlar “Öncekiyle Karşılaştır” ile görülür.'].map((x) => `<li class="ok">${icon('checkCircle', 'sm')}${x}</li>`).join('')}</ul></div></div>
         </div>
       </div>`;
     root.addEventListener('click', async (e) => {
@@ -248,6 +307,7 @@
       if (a === 'del' && (await confirmBox('Zamanlanmış raporu sil', 'Bu zamanlama silinecek. Daha önce hazırlanan dosyalar listede kalır.', 'Sil', true))) { savePlans(plans().filter((p) => p.id !== id)); rr(); }
       if (a === 'run') { b.disabled = true; try { const o = await runPlan(plans().find((p) => p.id === id), { manual: true }); toast(`Rapor hazırlandı (${fmtInt(o.kayit)} kayıt)${o.eposta !== '-' ? ` · e-posta ${esc(o.eposta)}` : ''}`, o.b64 ? { action: 'İndir', onAction: () => RAPOR.download(o.id) } : {}); } catch (err) { toast(err.message, { type: 'error' }); } rr(); }
       if (a === 'dl') { RAPOR.download(id); rr(); }
+      if (a === 'cmp') compareDialog(id);
       if (a === 'delout') { const li = b.closest('li'); const i = li ? [...li.parentElement.children].indexOf(li) : -1; const list = outputs(); const k = list[i] && list[i].id === id ? i : list.findIndex((o) => o.id === id); if (k >= 0) { DB.KV.del('rapor:' + list[k].id); list.splice(k, 1); } LS.del('rapor.cikti'); if (list.length) saveOutputs(list); toast('Rapor listeden kaldırıldı'); rr(); }
       if (a === 'clearout' && (await confirmBox('Hazır raporları temizle', 'Tarayıcıda saklanan tüm rapor dosyaları silinecek.', 'Temizle', true))) { outputs().forEach((o) => DB.KV.del('rapor:' + o.id)); LS.del('rapor.cikti'); rr(); }
       if (a === 'savemail') { const url = root.querySelector('#rm_u').value.trim(); if (url && !/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) { root.querySelector('#rm_u').classList.add('invalid'); toast('Adres bir Google Apps Script web uygulaması olmalı (https://script.google.com/…)', { type: 'error', ms: 6000 }); return; } LS.set('rapor.mail', { url, token: root.querySelector('#rm_t').value }); toast(url ? 'E-posta servisi kaydedildi' : 'E-posta servisi kaldırıldı'); rr(); }
@@ -256,6 +316,7 @@
         b.disabled = true; try { const f = await makeFile('talep/tum-acik-talepler', { ad: 'Test raporu' }); const st = await sendMail(to, '[İşleyiş Portal] Test raporu', 'Bu bir test e-postasıdır. Ekteki dosya otomatik raporlamanın örnek çıktısıdır.', f.dosya, toB64(f.u8)); toast(`Test e-postası ${esc(st)}`); } catch (err) { toast(err.message, { type: 'error', ms: 6000 }); } b.disabled = false;
       }
     });
+    os.filter((o) => !o.fark && o.b64 && prevOf(o, os)).slice(0, 8).forEach((o) => computeFark(o).then((f) => { const x = root.querySelector(`[data-fark="${o.id}"]`); if (x && f) x.innerHTML = farkHtml({ ...o, fark: f }); }).catch(() => {}));
     if (params.yeni) { const ref = params.yeni; history.replaceState(null, '', '#/raporlar'); planDialog(null, () => APP.rerender(), { sayfa: ref }); }
   };
 })();

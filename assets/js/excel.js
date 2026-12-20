@@ -14,6 +14,7 @@
   const MODULES = [
     { sheet: 'İnşaatYönetimi', label: 'İnşaat Yönetimi', tables: [
       { sheet: 'İnşaat_Projeler', ds: 'projeler', label: 'Projeler' },
+      { sheet: 'İnşaat_ZamanÇizelgesi', parent: 'projeler', field: 'zaman', fk: 'proje_kodu', label: 'Proje zaman çizelgesi (tadilat programı)' },
       { sheet: 'İnşaat_Faturalar', ds: 'faturalar', label: 'Faturalar' },
     ] },
     { sheet: 'EmlakYönetimi', label: 'Emlak Yönetimi', tables: [
@@ -44,7 +45,7 @@
     ] },
   ];
   // Modüllerden önce gelen genel sekmeler (özet sekmesi yok)
-  const TOP = [{ sheet: 'Kullanıcılar', ds: 'kullanicilar', label: 'Kullanıcılar ve roller' }, { sheet: 'Notlar', ds: 'notlar', label: 'Yönetici notları ve son tarihler' }, { sheet: 'Atölyeler', ds: 'atolyeler', label: 'Atölye çalışmaları (kayıtlı ve paylaşılan)' }, { sheet: 'Değişiklikler', ds: 'degisiklikler', label: 'Değişiklik geçmişi (kim, ne zaman, eski → yeni)' }];
+  const TOP = [{ sheet: 'Kullanıcılar', ds: 'kullanicilar', label: 'Kullanıcılar, roller ve yetkiler' }, { sheet: 'Yetki_Talepleri', ds: 'yetkiTalepleri', label: 'Yetki talepleri ve kararları' }, { sheet: 'Notlar', ds: 'notlar', label: 'Yönetici notları ve son tarihler' }, { sheet: 'Atölyeler', ds: 'atolyeler', label: 'Atölye çalışmaları (kayıtlı ve paylaşılan)' }, { sheet: 'Değişiklikler', ds: 'degisiklikler', label: 'Değişiklik geçmişi (kim, ne zaman, eski → yeni)' }];
   const TABLES = TOP.concat(MODULES.flatMap((m) => m.tables.map((t) => ({ ...t, mod: m }))));
   EX.TOP = TOP;
   const DERIVED = ['reklam', 'lokasyon']; // şubelerden yeniden üretilir
@@ -52,13 +53,13 @@
 
   /* ---------------- Alan kimlikleri ---------------- */
   const snake = (k) => String(k).replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/([A-Z])([A-Z][a-z])/g, '$1_$2').toLowerCase();
-  const ARR = { subeler: ['reklamlar'], binalar: ['katlar'], gayrimenkuller: ['malikler'], satinAlma: ['kalemler', 'tarihce'], gorevler: ['yorumlar'] };
+  const ARR = { subeler: ['reklamlar'], binalar: ['katlar'], gayrimenkuller: ['malikler'], satinAlma: ['kalemler', 'tarihce'], gorevler: ['yorumlar'], projeler: ['zaman'] };
   const isoRe = /^\d{4}-\d{2}-\d{2}$/;
   // Sütunlar: şablon (deneme) verisindeki tüm alanlar + mevcut veride ek alanlar; boş tablolarda da başlık hazır gelir
   function fieldsOf(rows, skip = []) { const seen = new Set(); const out = []; rows.forEach((r) => Object.keys(r || {}).forEach((k) => { if (!seen.has(k) && !skip.includes(k) && !(Array.isArray(r[k]) && (r[k].length === 0 || typeof r[k][0] === 'object'))) { seen.add(k); out.push(k); } })); return out; }
   const keyOfParent = (t) => DB.KEYS[t.parent];
   // Deneme verisinde örneği olmayan tablolar için sabit sütunlar (boş şablonda da başlık gelsin)
-  const FIXED = { degisiklikler: ['id', 'zaman', 'ds', 'kayit', 'alan', 'eski', 'yeni', 'kim', 'sicil', 'kaynak'] };
+  const FIXED = { degisiklikler: ['id', 'zaman', 'ds', 'kayit', 'alan', 'eski', 'yeni', 'kim', 'sicil', 'kaynak'], yetkiTalepleri: ['id', 'sicil', 'ad', 'alan', 'gerekce', 'tarih', 'durum', 'karar', 'kararVeren', 'kararTarihi'] };
   function tableFields(t, src) {
     if (t.ds) return fieldsOf([...(FIXED[t.ds] ? [Object.fromEntries(FIXED[t.ds].map((k) => [k, '']))] : []), ...DB.DEMO[t.ds].slice(0, 200), ...src[t.ds].slice(0, 200)], ARR[t.ds] || []);
     const kids = (s) => s[t.parent].slice(0, 300).flatMap((p) => p[t.field] || []);

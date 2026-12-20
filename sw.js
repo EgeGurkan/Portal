@@ -3,11 +3,11 @@
    - Veriler zaten tarayıcıda (IndexedDB) tutulduğu için çevrimdışı düzenlemeler kaybolmaz.
    - Dış servisler (deprem, hava durumu, harita, yazı tipi) önbelleğe alınmaz; bağlantı gelince yeniden denenir.
    Sürüm değişince eski önbellek silinir. */
-const VERSION = 'ip-2.14.1';
+const VERSION = 'ip-2.15.0';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'assets/css/app.css', 'assets/css/glass.css',
-  'assets/js/data.js', 'assets/js/ui.js', 'assets/js/pages.js', 'assets/js/afet.js', 'assets/js/rapor.js', 'assets/js/excel.js', 'assets/js/kurallar.js', 'assets/js/atolye.js', 'assets/js/asistan.js', 'assets/js/app.js', 'assets/js/excel-worker.js',
+  'assets/js/data.js', 'assets/js/ui.js', 'assets/js/yetki.js', 'assets/js/pages.js', 'assets/js/afet.js', 'assets/js/rapor.js', 'assets/js/excel.js', 'assets/js/kurallar.js', 'assets/js/atolye.js', 'assets/js/asistan.js', 'assets/js/app.js', 'assets/js/excel-worker.js',
   'assets/vendor/xlsx.full.min.js', 'assets/icon.svg', 'assets/icon-192.png', 'assets/icon-512.png',
 ];
 self.addEventListener('install', (e) => {

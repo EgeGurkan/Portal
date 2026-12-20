@@ -43,6 +43,7 @@
     if (c.type !== 'field') return row.v[c.id] ?? '';
     let rec = null;
     if (c.mode === 'lookup') { const src = byId(c.src); if (!src || depth > 5) return ''; const k = norm(String(value(row, src, depth + 1))).trim(); if (!k) return ''; rec = index(c.ds).get(k) || null; if (!rec) return '#YOK'; }
+    else if (c.mode === 'rel') { const base = row.ref ? DB.get(row.ref.ds, row.ref.key) : null; const fk = base && base[c.via]; rec = fk != null && fk !== '' ? DB.get(c.ds, fk) || null : null; if (!rec) return base ? '#YOK' : ''; } // bağlı kayıt (ör. şubenin binası)
     else rec = row.ref && row.ref.ds === c.ds ? DB.get(c.ds, row.ref.key) : null;
     return rec ? fmt(c, rec) : '';
   }
@@ -64,6 +65,49 @@
       const view = rowsView();
       return { cols: S.cols.map((c) => ({ label: c.title, type: isNumCol(c) ? 'num' : 'text' })), rows: view.map(({ row }) => S.cols.map((c) => { const v = value(row, c); const n = Number(v); return isNumCol(c) && v !== '' && Number.isFinite(n) ? n : v; })) };
     } finally { S = prev; Object.keys(idx).forEach((k) => delete idx[k]); }
+  };
+
+  /* ---------------- Asistan komutu: sütunları kavramdan kur ----------------
+     "ilk sütunda şube kodu, ikinci sütunda çalışma ruhsatı" → her kavram için alan kimliği bulunur, ilk sütunun tablosu
+     satırları belirler; başka tablodaki alanlar ilk sütuna göre eşleştirilir. Bulunamayan kavram serbest metin sütunu olur. */
+  const CSYN = [[/\b(metrekare|metre kare|m2)\b/g, 'm²'], [/\bkodu\b/g, 'kodu'], [/\badi\b/g, 'adı']];
+  // Tablolar arası bağlar: satırın kendi kaydındaki anahtar alanla diğer tablodaki kayıt bulunur
+  const REL = { subeler: { binalar: 'binaId' }, gayrimenkuller: { binalar: 'binaId' }, projeler: { binalar: 'binaId', subeler: 'kullaniciKodu' }, talepler: { subeler: 'subeKod' }, faturalar: { projeler: 'projeKod' }, satinAlma: { projeler: 'projeKod' }, bolumler: { binalar: 'binaId', gayrimenkuller: 'gayrimenkulNo', subeler: 'birimKodu' }, dask: { gayrimenkuller: 'gayrimenkulNo' }, vergi: { gayrimenkuller: 'gayrimenkulNo' } };
+  const BUILD_DS = ['subeler', 'binalar', 'gayrimenkuller', 'projeler', 'faturalar', 'talepler', 'isEmirleri', 'gorevler', 'satinAlma', 'dask', 'vergi', 'bolumler', 'tedarikciler', 'firmalar'];
+  function findField(concept, prefer) {
+    let n = norm(concept); CSYN.forEach(([re, to]) => { n = n.replace(re, norm(to)); }); n = n.replace(/[^a-z0-9²\s/]/g, ' ').replace(/\s+/g, ' ').trim(); if (!n) return null;
+    const toks = n.split(' ').filter((t) => t.length > 1 || t === '²');
+    let best = null;
+    EXCEL.catalog().forEach((x) => {
+      if (!BUILD_DS.includes(x.ds)) return; // kullanıcı, not, değişiklik gibi yardımcı tablolar sütun kaynağı olmaz
+      const l = norm(x.label).replace(/\/\s*birim/g, '').replace(/[()]/g, ' ').replace(/[^a-z0-9²\s/]/g, ' ').replace(/\s+/g, ' ').trim(); const lid = String(x.id).replace(/_/g, ' ');
+      let s = 0;
+      if (l === n || lid === n) s = 100;
+      else if (l.includes(n) || (n.includes(l) && l.length >= 4)) s = 55;
+      else { const lt = l.split(/[\s/]+/).concat(lid.split(' ')); const hit = toks.filter((t) => lt.some((w) => w === t || (t.length >= 4 && w.length >= 4 && (w.startsWith(t) || t.startsWith(w))))).length; s = toks.length ? (hit / toks.length) * 42 : 0; if (hit < toks.length) s *= 0.6; }
+      if (!s) return; if (prefer && x.ds === prefer) s += 30;
+      if (!best || s > best.s) best = { x, s };
+    });
+    return best && best.s >= 20 ? best.x : null;
+  }
+  A.findField = findField;
+  A.build = (concepts) => {
+    const nt = norm(concepts.join(' '));
+    let pref = /\bsube/.test(nt) ? 'subeler' : /\bbina/.test(nt) ? 'binalar' : /\bproje/.test(nt) ? 'projeler' : /gayrimenkul|tasinmaz/.test(nt) ? 'gayrimenkuller' : /\bgorev/.test(nt) ? 'gorevler' : /fatura/.test(nt) ? 'faturalar' : null;
+    const found = concepts.map((c) => { const f = findField(c, pref); if (f && !pref) pref = f.ds; return { c, f }; });
+    const first = found.find((x) => x.f); if (!first) return { ok: false, miss: concepts };
+    const base = first.f.ds; S = blank(); sel.clear();
+    S.rows = DB[base].map((r) => ({ ref: { ds: base, key: String(r[DB.KEYS[base]]) }, v: {}, c: {} }));
+    let srcId = null;
+    found.forEach(({ c, f }) => {
+      if (!f) { S.cols.push({ id: uid(), type: 'text', title: c.charAt(0).toLocaleUpperCase('tr-TR') + c.slice(1) }); return; }
+      const via = (REL[base] || {})[f.ds];
+      const col = { id: uid(), type: 'field', title: f.label, ds: f.ds, key: f.key, table: f.table, mode: f.ds === base ? 'list' : via ? 'rel' : 'lookup' };
+      if (col.mode === 'rel') col.via = via; else if (col.mode === 'lookup') col.src = srcId; else if (!srcId) srcId = col.id;
+      S.cols.push(col);
+    });
+    tab = 'tablo'; save(); Object.keys(idx).forEach((k) => delete idx[k]);
+    return { ok: true, ds: base, n: S.rows.length, cols: found.map(({ c, f }) => ({ kavram: c, alan: f ? f.label : null, id: f ? f.id : null, tablo: f ? f.table : null })) };
   };
 
   /* ---------------- Kayıtlı / paylaşılan çalışmalar ---------------- */
@@ -123,7 +167,7 @@
     root.innerHTML = head + `
       <div class="card atl-bar"><div class="row" style="gap:6px;flex-wrap:wrap"><span class="muted" style="font-size:12.5px">${sel.size ? `${sel.size} hücre seçili:` : 'Hücre seçin (Ctrl ile çoklu). Satır için # numarasına, sütun için başlık menüsüne tıklayın:'}</span>${COLORS.map(([k, l, h]) => `<button class="atl-sw" data-color="${k}" title="${l}" style="background:${h}"></button>`).join('')}<button class="btn btn-sm btn-ghost" data-color="">${icon('x', 'sm')}Renk Kaldır</button>${selRows.length ? `<button class="btn btn-sm btn-ghost" data-delrows>${icon('trash', 'sm')}${selRows.length} Satırı Sil</button>` : ''}
         <span class="grow"></span><span class="muted" style="font-size:12.5px">Karşılaştır:</span><select class="select atl-s" data-cmp="0"><option value="">—</option>${S.cols.map((c) => `<option value="${c.id}" ${ca && ca.id === c.id ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}</select><span>↔</span><select class="select atl-s" data-cmp="1"><option value="">—</option>${S.cols.map((c) => `<option value="${c.id}" ${cb && cb.id === c.id ? 'selected' : ''}>${esc(c.title)}</option>`).join('')}</select><label class="check" style="margin:0"><input type="checkbox" data-onlydiff ${S.onlyDiff ? 'checked' : ''}> Yalnızca farklı olanlar</label></div></div>
-      ${S.cols.length ? `<div class="card table-card"><div class="table-wrap"><table class="dt atl"><thead><tr><th class="atl-n">#</th>${S.cols.map((c) => { const cc = (S.colColor || {})[c.id]; return `<th data-col="${c.id}" draggable="true" class="${c.type === 'field' ? 'fld' : ''}" style="${cc ? `box-shadow:inset 0 -3px ${COLOR[cc].h}` : ''}" title="Sürükleyip bırakarak taşıyın. ${c.type === 'field' ? `Alan kimliği: ${esc(UI.fieldId(c.key))} · ${esc(c.table || c.ds)}${c.mode === 'lookup' ? ` · “${esc((byId(c.src) || {}).title || '?')}” sütununa göre eşleşir` : ' · tüm kayıtlar'}` : 'Serbest metin sütunu (çift tıklayıp düzenleyin)'}"><div class="atl-h"><span class="atl-grip">${icon('more', 'sm')}</span><span class="atl-t" data-sort="${c.id}">${esc(c.title)}${S.sort && S.sort.id === c.id ? (S.sort.dir === 'desc' ? ' ↓' : ' ↑') : ''}</span><button class="icon-btn sm" data-cmenu="${c.id}" aria-label="Sütun menüsü">${icon('chevDown', 'sm')}</button></div><small>${c.type === 'field' ? `${esc(UI.fieldId(c.key))}${c.mode === 'lookup' ? ' · eşleştirme' : ''}` : 'metin'}</small></th>`; }).join('')}</tr>
+      ${S.cols.length ? `<div class="card table-card"><div class="table-wrap"><table class="dt atl"><thead><tr><th class="atl-n">#</th>${S.cols.map((c) => { const cc = (S.colColor || {})[c.id]; return `<th data-col="${c.id}" draggable="true" class="${c.type === 'field' ? 'fld' : ''}" style="${cc ? `box-shadow:inset 0 -3px ${COLOR[cc].h}` : ''}" title="Sürükleyip bırakarak taşıyın. ${c.type === 'field' ? `Alan kimliği: ${esc(UI.fieldId(c.key))} · ${esc(c.table || c.ds)}${c.mode === 'lookup' ? ` · “${esc((byId(c.src) || {}).title || '?')}” sütununa göre eşleşir` : ' · tüm kayıtlar'}` : 'Serbest metin sütunu (çift tıklayıp düzenleyin)'}"><div class="atl-h"><span class="atl-grip">${icon('more', 'sm')}</span><span class="atl-t" data-sort="${c.id}">${esc(c.title)}${S.sort && S.sort.id === c.id ? (S.sort.dir === 'desc' ? ' ↓' : ' ↑') : ''}</span><button class="icon-btn sm" data-cmenu="${c.id}" aria-label="Sütun menüsü">${icon('chevDown', 'sm')}</button></div><small>${c.type === 'field' ? `${esc(UI.fieldId(c.key))}${c.mode === 'lookup' ? ' · eşleştirme' : c.mode === 'rel' ? ' · bağlı kayıt' : ''}` : 'metin'}</small></th>`; }).join('')}</tr>
         <tr class="filters"><th></th>${S.cols.map((c) => `<th><input class="input" data-f="${c.id}" value="${esc((S.f || {})[c.id] || '')}" placeholder="Filtrele"></th>`).join('')}</tr></thead>
         <tbody>${slice.map(({ row, i }) => `<tr data-r="${i}"><td class="atl-n" data-rowmenu="${i}" title="Satır menüsü: renklendir veya sil" style="${row.rc ? `box-shadow:inset 3px 0 ${COLOR[row.rc].h}` : ''}">${i + 1}</td>${S.cols.map((c) => { const v = value(row, c); const col = cellColor(row, c); const df = ca && cb && (c === ca || c === cb) && differs(row, ca, cb); return `<td data-c="${c.id}" class="${c.type === 'field' ? 'ro' : 'ed'} ${sel.has(`${i}:${c.id}`) ? 'sel' : ''} ${df ? 'diff' : ''} ${v === '#YOK' ? 'miss' : ''} ${isNumCol(c) ? 'right num' : ''}" style="${col ? `background:${COLOR[col].h}2e` : ''}">${esc(v)}</td>`; }).join('')}</tr>`).join('') || `<tr><td colspan="${S.cols.length + 1}" class="muted" style="text-align:center;padding:24px">Satır yok. Bir alan sütunu ekleyip “Tüm kayıtlar için listele” seçin veya satır ekleyin.</td></tr>`}</tbody></table></div>
         <div class="table-foot"><span class="num">${fmtInt(view.length)} satır${view.length !== S.rows.length ? ` (toplam ${fmtInt(S.rows.length)})` : ''}${S.cmp && ca && cb ? ` · ${fmtInt(view.filter(({ row }) => differs(row, ca, cb)).length)} satırda fark` : ''}</span>${pages > 1 ? `<div class="pager">${Array.from({ length: pages }, (_, i) => i + 1).filter((p) => p === 1 || p === pages || Math.abs(p - S.page) <= 2).map((p, i, arr) => `${i && p - arr[i - 1] > 1 ? '<span class="gap">…</span>' : ''}<button data-pg="${p}" class="${p === S.page ? 'on' : ''}">${p}</button>`).join('')}</div>` : ''}</div></div>`
@@ -163,7 +207,7 @@
         c = { id: uid(), type: 'field', title: picked.label, ds: picked.ds, key: picked.key, table: picked.table, mode };
         if (mode === 'lookup') c.src = m.el.querySelector('#ac_src').value;
         else if (!(S.rows.length && S.rows.every((r) => r.ref && r.ref.ds === picked.ds))) {
-          S.cols = S.cols.filter((x) => !(x.type === 'field' && x.mode !== 'lookup' && x.ds !== picked.ds));
+          S.cols = S.cols.filter((x) => !(x.type === 'field' && x.mode === 'list' && x.ds !== picked.ds));
           S.rows = DB[picked.ds].map((r) => ({ ref: { ds: picked.ds, key: String(r[DB.KEYS[picked.ds]]) }, v: {}, c: {} }));
         }
       } else c = { id: uid(), type: 'text', title };

@@ -64,7 +64,7 @@ flowchart LR
 - **Kişiselleştirilebilir Ana Sayfa:** *Ana Sayfayı Düzenle* ile bileşenler sürüklenerek taşınır, sağ alt köşeden boyutlandırılır, kaldırılır ve geri eklenir. Düzen tarayıcıda saklanır; *Ayarlar › Ana Sayfayı Sıfırla* ve *Favorileri Sıfırla* ile varsayılana dönülür.
 - **Arama ve Gezinme:** Komut paleti (Ctrl+K), favori menüler, son görüntülenenler, ana sayfaya tablo sabitleme, rehberli tanıtım turu.
 - **Görünümler:** Tablo, Kanban panosu, harita; sütun seçimi, toplu işlemler, yazdırma.
-- **Tema:** Açık, koyu ve sistem teması; mobilde alt gezinme çubuğu.
+- **Tema ve Mobil:** Açık, koyu ve sistem teması; mobilde alt gezinme çubuğu, sola kaydırınca kapanan menü ve her ekranda portal simgesi.
 
 ### Veri Yönetimi ve Hızlı İşlem
 
@@ -103,11 +103,37 @@ flowchart LR
 - Şube çalışanları (Yetkili, 2. Müdür, Müdür Yardımcısı, Müdür) yalnızca **Yeni Ürün** veya **Bakım / Onarım / Arıza** talebi açar ve kendi taleplerini izler; diğer modüller bu kullanıcılara kapalıdır.
 - Çalışan kendi sayılarını görür; amir olanlar **Benim / Ekibim / Tümü** kapsamını seçer (ekip: kendisine bağlı personel). Aynı kapsam üst çubuktaki eksik veri ve gecikme sayaçlarında genel müdürlük kullanıcıları için de geçerlidir.
 
+### Yetkiler ve Kullanıcı Yönetimi
+
+- **Kişiye Göre Yetki:** Gayrimenkul bilgileri, bina ve şube kartları, projeler ve zaman çizelgesi, fatura girişi, satın alma formu, iş emri ve görev işlemleri ayrı yetki alanlarıdır. Örneğin mimarlar gayrimenkul bilgilerini düzenleyemez (gayrimenkul ekibi düzenler), fatura girişini muhasebe birimi yapar.
+- **Yetki İste:** Yetkisi olmayan kişi kilitli ekranda *Yetki İste* düğmesine basar; talep yöneticinin bildirimlerine *İzin Ver / Reddet* olarak düşer. Onaylanınca ekran hemen düzenlenebilir olur, kişiye sonuç bildirimi gelir.
+- **Kullanıcılar ve Yetkiler Ekranı:** Yalnızca yöneticilere açıktır (menü altı ve Ayarlar). Kişi eklenir, düzenlenir, çıkarılır; her kişinin yetkileri tek tıkla açılıp kapatılır. Kişiye özel ayar yoksa rol, ekip ve disiplinden gelen varsayılan yetkiler geçerlidir.
+
+### Proje Zaman Çizelgesi ve Tadilat Programı
+
+- **Zaman Çizelgesi:** Proje kartında “şap atılacak” gibi kayıtlar tarihleriyle girilir. Proje numarasıyla eşleşen Kibele talepleri listelenir; tarihi girildiğinde çizelgede yerini alır.
+- **Tadilat Programı Oluştur:** Hizmete başlamadan önceki son hafta sonu otomatik planlanır: Cuma mobilya, reklam, folyo, perde · Cumartesi elektrik, mekanik, kiralık kasa · Pazar BT ve inşaat ekibi · Pazar akşamı temizlik. Tarihler değiştirilebilir.
+- **Tadilat Maili:** BT, yöneticiler, mekanik, elektrik ve inşaat grupları, sipariş verilen firmalar ve inşaat firması alıcı olarak eklenir. Metin; hizmete başlama tarihini, her işin bitiş tarihini, şubeye temizlik ve kişisel eşya notunu, mimar, mühendis, tekniker ve inşaat firmasının iletişim bilgilerini içerir. Kopyalanabilir, e-posta uygulamasında açılabilir veya tanımlı e-posta servisiyle gönderilebilir.
+- **Hatırlatma:** Hizmete başlamaya 2 hafta ve 1 hafta kala “Tadilat programı mailini ilettiniz mi?” bildirimi gelir. *İlettim* hatırlatmayı bitirir; *Hayır* derseniz 1 hafta kala yeniden sorulur.
+
+### Excel ve Raporlar
+
+- **Kibele Kalem Listesi:** Satın alma sihirbazında ve form kartında kalemler Excel'e aktarılır, Excel'den yüklenir (satır bazlı uyarılar ve önizlemeyle; mevcut kalemlerin yerine veya sonuna).
+- **Rapor Karşılaştırma:** Aynı zamanlamadan üretilen raporlar otomatik tanınır; yeni raporun yanında öncekine göre eklenen, çıkan ve değişen kayıt sayısı görünür, *Öncekiyle Karşılaştır* hücre bazında farkları açar ve Excel'e aktarır.
+- **Yeni Fatura Girişi:** Fatura açıklamasında Kibele numarası varsa kayıt anında forma, projeye, borç birimine ve sorumluya eşleşir.
+
+### Asistan Komutları
+
+- “*Ad Soyad*’a şu notu ilet: etap tarihlerini yarına kadar girin” (yöneticiler; son tarih ve öncelik cümleden okunur)
+- “Bu hafta yüksek yağış alacak şubeler hangileri?”
+- “Bana şu otomasyonu kur: ilk sütunda şube kodu, ikinci sütunda çalışma ruhsatı” (Atölye'de sütunlar alan kimlikleriyle kurulur, bağlı kayıtlar otomatik eşleşir)
+- “X şubesi” denirse şube kartı, “X binası” denirse bina kartı kullanılır; şube ile bina arasında tekrar sorulmaz.
+
 ### Kişiselleştirme
 
 - **Klavye Kısayolları:** Ayarlar'da mevcut kısayollar değiştirilebilir, kaldırılabilir; herhangi bir sayfaya yeni kısayol eklenebilir.
 - **Ana Sayfa Kartları:** Her kart (özet kartları dahil) üzerine gelince taşınır, boyutlandırılır ve kaldırılır; büyüyen kartın yanındakiler otomatik alt satıra geçer.
-- **Portal Asistanı:** Örnek sorular kişinin aktif işlerinden üretilir; düğmenin üzerinde 2 sn beklemek pencereyi açar, sayfaya çift tıklamak kapatır; Mac tarzı küçült / büyüt efekti.
+- **Portal Asistanı:** Örnek sorular kişinin aktif işlerinden üretilir; düğmenin üzerinde 2 sn beklemek pencereyi açar, sayfaya çift tıklamak kapatır.
 
 ### Teknik
 
@@ -138,7 +164,8 @@ flowchart LR
 | `assets/js/excel.js`, `excel-worker.js` | Çok sekmeli Excel içe ve dışa aktarma |
 | `assets/js/kurallar.js` | Eksik bilgi kuralları ve yönetici notları |
 | `assets/js/atolye.js` | Atölye çalışma alanı |
-| `assets/js/asistan.js` | Portal Asistanı (kayıt ve alan eşleştirmeli sohbet) |
+| `assets/js/asistan.js` | Portal Asistanı (kayıt ve alan eşleştirmeli sohbet, komutlar) |
+| `assets/js/yetki.js` | Kişiye göre yetkiler, yetki talepleri, kullanıcı yönetimi |
 | `manifest.webmanifest`, `sw.js`, `assets/icon*` | Çevrimdışı çalışma (PWA) ve uygulama simgeleri |
 | `assets/vendor/xlsx.full.min.js` | SheetJS Community Edition 0.20.3 (Apache 2.0) |
 | `apps-script/RaporMail.gs` | İsteğe bağlı e-posta servisi |
