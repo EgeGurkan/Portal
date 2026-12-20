@@ -201,9 +201,9 @@
   function answerTalepler(qn) {
     const ts = (APP.isSubeUser && APP.isSubeUser() ? APP.subeTalepler() : DB.talepler.filter((t) => t.talepEden === DB.ME.ad)).slice().sort((a, b) => (a.tarih < b.tarih ? 1 : -1));
     if (!ts.length) return 'Kapsamınızda talep bulunmuyor. Sol menüden yeni ürün veya bakım / onarım / arıza talebi açabilirsiniz.';
-    if (/son talebim/.test(qn)) { const t = ts[0]; ctx = { ds: 'talepler', id: t.talepNo }; return answerField('talepler', t, 'durum'); }
+    if (/son talebim/.test(qn)) { const t = ts.find((x) => x.talepEden === DB.ME.ad) || ts[0]; ctx = { ds: 'talepler', id: t.talepNo }; return answerField('talepler', t, 'durum'); }
     const acik = ts.filter((t) => t.durum === 'Açık'); const list = /acik/.test(qn) ? acik : ts;
-    return `<div class="as-q-title">${/acik/.test(qn) ? 'Açık Talepleriniz' : 'Talepleriniz'} · <span class="muted">${fmtInt(list.length)} kayıt</span></div><ul class="as-list">${list.slice(0, 6).map((t) => `<li>${icon('inbox', 'sm')}<span><b>${esc(t.talepNo)}</b> · ${esc(t.konu)} <small class="muted">· ${esc(t.durum)} · ${fmtDate(t.tarih)}${t.talepEden !== DB.ME.ad ? ` · ${esc(t.talepEden)}` : ''}</small></span></li>`).join('')}</ul>${list.length > 6 ? `<p class="as-note">… ve ${fmtInt(list.length - 6)} talep daha</p>` : ''}<a class="btn btn-sm as-link" href="${APP.isSubeUser && APP.isSubeUser() ? '#/taleplerim' : '#/m/talep/tum-acik-talepler'}">Talepleri aç ${icon('arrowRight', 'sm')}</a>`;
+    return `<div class="as-q-title">${APP.isSubeUser && APP.isSubeUser() ? (/acik/.test(qn) ? 'Şubenin Açık Talepleri' : 'Şubenin Talepleri') : /acik/.test(qn) ? 'Açık Talepleriniz' : 'Talepleriniz'} · <span class="muted">${fmtInt(list.length)} kayıt</span></div><ul class="as-list">${list.slice(0, 6).map((t) => `<li>${icon('inbox', 'sm')}<span><b>${esc(t.talepNo)}</b> · ${esc(t.konu)} <small class="muted">· ${esc(t.durum)} · ${fmtDate(t.tarih)}${t.talepEden !== DB.ME.ad ? ` · ${esc(t.talepEden)}` : ''}</small></span></li>`).join('')}</ul>${list.length > 6 ? `<p class="as-note">… ve ${fmtInt(list.length - 6)} talep daha</p>` : ''}<a class="btn btn-sm as-link" href="${APP.isSubeUser && APP.isSubeUser() ? '#/taleplerim' : '#/m/talep/tum-acik-talepler'}">Talepleri aç ${icon('arrowRight', 'sm')}</a>`;
   }
   function respond(q) {
     if (!DB.hasData()) return 'Portalda henüz veri yok. Ayarlar › Veri Dosyası bölümünden veri yükleyin; ardından kayıtlar hakkında soru sorabilirsiniz.';
@@ -213,7 +213,7 @@
     const followUp = /\b(peki|bunun|onun|ayni|aynisi|kaydin|o kaydin)\b/.test(qn);
     const mineQ = /\b(verilerim|eksiklerim|benim eksik|eksik verim|sorumlulugumdaki)/.test(qn);
     if (/\b(en bos|bos firma|firma yuku|is yuku|firma yogun|hangi firma.*(bos|musait|uygun))/.test(qn)) return answerFirms();
-    if (/\b(taleplerim|talebim|son talebim|acik taleplerim)/.test(qn)) return answerTalepler(qn);
+    if (/\b(taleplerim|talebim|son talebim|acik talepler|subenin talepleri|sube talepleri|tum talepler)/.test(qn)) return answerTalepler(qn);
     const ent = findEntities(q, qn);
     const prev = recOf(ctx);
     let list = ent.list; const top = list[0];
@@ -248,7 +248,7 @@
     const add = (q) => { if (q && !out.includes(q) && out.length < 4) out.push(q); };
     if (APP.isSubeUser && APP.isSubeUser()) {
       const ts = APP.subeTalepler().slice().sort((a, b) => (a.tarih < b.tarih ? 1 : -1)); const acik = ts.filter((t) => t.durum === 'Açık');
-      add('Açık taleplerim neler?');
+      add('Şubenin açık talepleri neler?');
       if (acik[0]) add(`${acik[0].talepNo} durumu ne?`);
       const s = DB.ME.subeKod ? DB.get('subeler', DB.ME.subeKod) : null; if (s) add(`${s.ad.replace(/\s*Şubesi$/i, '')} şubesi çalışma ruhsatı var mı?`);
       if (ts[0]) add('Son talebim ne durumda?');
@@ -291,23 +291,12 @@
   }
   function renderEmpty() {
     const box = el.querySelector('.as-msgs');
-    box.innerHTML = `<div class="as-empty"><div class="as-ill">${icon('compass', 'lg')}</div><b>Merhaba ${esc(String(DB.ME.ad || '').split(' ')[0])}, ne öğrenmek istersiniz?</b><p>${APP.isSubeUser && APP.isSubeUser() ? 'Taleplerinizi ve şubenizin bilgilerini sorabilirsiniz.' : 'Aşağıdaki sorular sizin aktif işlerinizden hazırlandı. Şube, bina, gayrimenkul, proje, görev, form ve firma kayıtlarını sorabilirsiniz.'}</p><div class="as-chips" data-notc>${examples().map((x) => `<button class="chip" data-as-q="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>`;
+    box.innerHTML = `<div class="as-empty"><div class="as-ill">${icon('compass', 'lg')}</div><b>Merhaba ${esc(String(DB.ME.ad || '').split(' ')[0])}, ne öğrenmek istersiniz?</b><p>${APP.isSubeUser && APP.isSubeUser() ? 'Şubenizin taleplerini ve şube bilgilerini sorabilirsiniz.' : 'Aşağıdaki sorular sizin aktif işlerinizden hazırlandı. Şube, bina, gayrimenkul, proje, görev, form ve firma kayıtlarını sorabilirsiniz.'}</p><div class="as-chips" data-notc>${examples().map((x) => `<button class="chip" data-as-q="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>`;
     syncTrash();
   }
-  // Mac tarzı pencere: açılırken ve küçültülürken düğmeye doğru "genie" efekti, büyüt / eski boyut
-  function open() {
-    if (el.classList.contains('open')) return;
-    if (!hasChat()) renderEmpty();
-    el.classList.remove('closing'); el.classList.add('open', 'opening'); el.querySelector('.as-fab').setAttribute('aria-expanded', 'true');
-    setTimeout(() => el.classList.remove('opening'), 420); setTimeout(() => el.querySelector('.as-in').focus(), 80);
-  }
-  function close(minimize) {
-    if (!el.classList.contains('open')) return;
-    el.classList.add(minimize ? 'minimizing' : 'closing');
-    setTimeout(() => { el.classList.remove('open', 'closing', 'minimizing'); el.querySelector('.as-fab').setAttribute('aria-expanded', 'false'); }, minimize ? 460 : 220);
-  }
-  const toggleMax = () => { el.classList.add('resizing'); el.classList.toggle('max'); setTimeout(() => el.classList.remove('resizing'), 360); const b = el.querySelector('[data-as=max]'); b.title = el.classList.contains('max') ? 'Eski boyutuna getir' : 'Büyüt'; };
-  AS.open = open; AS.close = () => close(false); AS.toggle = () => (el && el.classList.contains('open') ? close(false) : open());
+  function open() { if (el.classList.contains('open')) return; if (!hasChat()) renderEmpty(); el.classList.add('open'); el.querySelector('.as-fab').setAttribute('aria-expanded', 'true'); setTimeout(() => el.querySelector('.as-in').focus(), 60); }
+  function close() { el.classList.remove('open'); el.querySelector('.as-fab').setAttribute('aria-expanded', 'false'); }
+  AS.open = open; AS.close = close; AS.toggle = () => (el && el.classList.contains('open') ? close() : open());
   AS.ask = (q) => { if (!el) return null; open(); ask(q); return el.querySelector('.as-msg.bot:last-child'); };
   AS.answer = (q) => respond(q); // test ve otomasyon için: yalnızca cevap HTML'i
   AS.context = () => ctx;
@@ -316,13 +305,13 @@
     el = document.createElement('div'); el.className = 'asistan';
     el.innerHTML = `<button class="as-fab" aria-label="Portal Asistanı" aria-expanded="false" title="Portal Asistanı (üzerinde 2 sn bekleyince açılır)">${icon('compass')}<span>Asistan</span></button>
       <section class="as-panel" role="dialog" aria-label="Portal Asistanı">
-        <header class="as-head"><div class="as-lights"><button class="as-light red" data-as="close" title="Kapat (Esc)" aria-label="Kapat"></button><button class="as-light yellow" data-as="min" title="Küçült" aria-label="Küçült"></button><button class="as-light green" data-as="max" title="Büyüt" aria-label="Büyüt"></button></div><span class="as-logo">${icon('compass', 'sm')}</span><div><b>Portal Asistanı</b><small>Kayıt ve alan kimliğiyle eşleştirir · çevrimdışı çalışır</small></div><span class="grow"></span><button class="icon-btn sm as-trash" data-as="clear" title="Sohbeti temizle" aria-label="Sohbeti temizle">${icon('trash', 'sm')}</button></header>
+        <header class="as-head"><span class="as-logo">${icon('compass', 'sm')}</span><div><b>Portal Asistanı</b><small>Kayıt ve alan kimliğiyle eşleştirir · çevrimdışı çalışır</small></div><span class="grow"></span><button class="icon-btn sm as-trash" data-as="clear" title="Sohbeti temizle" aria-label="Sohbeti temizle">${icon('trash', 'sm')}</button><button class="icon-btn sm" data-as="close" title="Kapat (Esc)" aria-label="Kapat">${icon('x', 'sm')}</button></header>
         <div class="as-msgs" aria-live="polite"></div>
         <form class="as-form"><input class="input as-in" placeholder="Bir soru yazın…" aria-label="Soru" maxlength="300" autocomplete="off"><button class="btn btn-primary" type="submit" aria-label="Gönder">${icon('send', 'sm')}</button></form>
       </section>`;
     document.body.appendChild(el); renderEmpty();
     const fab = el.querySelector('.as-fab');
-    fab.onclick = () => { clearTimeout(hoverT); el.classList.contains('open') ? close(false) : open(); };
+    fab.onclick = () => { clearTimeout(hoverT); fab.classList.remove('arming'); el.classList.contains('open') ? close() : open(); };
     // Düğmenin üzerinde 2 saniye beklenirse pencere açılır
     fab.addEventListener('mouseenter', () => { clearTimeout(hoverT); fab.classList.add('arming'); hoverT = setTimeout(() => { fab.classList.remove('arming'); open(); }, 2000); });
     fab.addEventListener('mouseleave', () => { clearTimeout(hoverT); fab.classList.remove('arming'); });
@@ -330,16 +319,15 @@
     el.querySelector('.as-in').addEventListener('input', syncTrash);
     el.addEventListener('click', (e) => {
       const b = e.target.closest('[data-as]');
-      if (b) { const a = b.dataset.as; if (a === 'close') close(false); else if (a === 'min') close(true); else if (a === 'max') toggleMax(); else { ctx = null; el.querySelector('.as-in').value = ''; renderEmpty(); } return; }
+      if (b) { if (b.dataset.as === 'close') close(); else { ctx = null; el.querySelector('.as-in').value = ''; renderEmpty(); } return; }
       const p = e.target.closest('[data-as-pick]'); if (p) { const [pds, pid] = p.dataset.asPick.split('|'); const pr = DB.get(pds, pid); ask(pr ? DSETS[pds].title(pr) : pid, p.dataset.asPick, p.dataset.asQ); return; }
       const c = e.target.closest('[data-as-q]'); if (c) { ask(c.dataset.asQ); return; }
-      if (e.target.closest('a.as-link') && window.innerWidth < 900) close(false);
+      if (e.target.closest('a.as-link') && window.innerWidth < 900) close();
     });
-    el.querySelector('.as-head').addEventListener('dblclick', (e) => { if (!e.target.closest('button')) toggleMax(); });
-    el.addEventListener('keydown', (e) => { if (e.key === 'Escape' && el.classList.contains('open')) { e.stopPropagation(); close(false); } });
+    el.addEventListener('keydown', (e) => { if (e.key === 'Escape' && el.classList.contains('open')) { e.stopPropagation(); close(); } });
   };
   // Sayfanın herhangi bir yerine (asistan penceresi dışında) çift tıklayınca asistan kapanır
-  document.addEventListener('dblclick', (e) => { if (el && el.classList.contains('open') && !e.target.closest('.asistan')) close(true); });
+  document.addEventListener('dblclick', (e) => { if (el && el.classList.contains('open') && !e.target.closest('.asistan')) close(); });
   // Kullanıcı değişince örnek sorular yenilenir
   AS.reset = () => { if (!el) return; ctx = null; if (!hasChat()) renderEmpty(); };
 })();

@@ -5,7 +5,7 @@
      şube kodu / adına göre eşleştirilip getirilir (DÜŞEYARA mantığı)
    - Hücre, satır ve sütun renklendirme; sütunları sürükle-bırak; satır/sütun silme
    - Filtre, iki sütun karşılaştırma, .xlsx içe / dışa aktarma
-   - Kaydet / paylaş: çalışmalar DB.atolyeler tablosunda (Excel'de Atolyeler sekmesi) tutulur;
+   - Kaydet / paylaş: çalışmalar DB.atolyeler tablosunda (Excel'de Atölyeler sekmesi) tutulur;
      paylaşılanlar herkesin “Paylaşılanlar” listesinde görünür ve otomatik rapora eklenebilir
    ========================================================= */
 (function () {
@@ -181,7 +181,7 @@
     const aoa = [head].concat(view.map(({ row }) => S.cols.map((c) => { const v = value(row, c); const n = Number(v); return isNumCol(c) && v !== '' && Number.isFinite(n) ? n : v; })));
     const sheet = ((S.meta && S.meta.ad) || 'Atölye').replace(/[\\/?*[\]:]/g, ' ').slice(0, 31).trim() || 'Atölye';
     const buf = await EXCEL.run('write', { sheets: [{ name: sheet, filter: true, widths: head.map((h, i) => Math.min(40, Math.max(12, String(h).length + 4, ...aoa.slice(1, 200).map((r) => String(r[i] ?? '').length + 2)))), aoa }] });
-    UI.download(`${S.meta ? S.meta.ad.replace(/[\\/:*?"<>|]/g, '-') : 'Atolye'}_${DB.iso(new Date())}.xlsx`, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    UI.download(`${S.meta ? S.meta.ad.replace(/[\\/:*?"<>|]/g, '-') : 'Atölye'}_${DB.iso(new Date())}.xlsx`, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     toast(`${fmtInt(view.length)} satır Excel'e aktarıldı`);
   }
   async function importXlsx(file) {

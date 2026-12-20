@@ -69,6 +69,16 @@
     const grid = document.createElement('div'); grid.className = 'home-grid' + (homeEditing ? ' home-edit' : ''); grid.dataset.hgrid = ''; grid.title = '';
     const anchor = q('[data-nodata]') || q('.hero'); anchor.after(grid);
     const hidden = [];
+    const pack = (w) => {
+      if (!w || !w.isConnected) return;
+      const h = w.classList.contains('sized') && w.style.height ? parseFloat(w.style.height) : (w.firstElementChild ? w.firstElementChild.getBoundingClientRect().height : w.getBoundingClientRect().height);
+      w.style.gridRowEnd = `span ${Math.max(4, Math.ceil((Math.max(40, h) + 16) / 8))}`;
+    };
+    if (homeLayout._ro) { homeLayout._ro.disconnect(); homeLayout._ro = null; }
+    const ro = window.ResizeObserver ? new ResizeObserver((entries) => {
+      requestAnimationFrame(() => entries.forEach((en) => pack(en.target.closest('.hw'))));
+    }) : null;
+    homeLayout._ro = ro;
     order.forEach((id) => {
       const x = byId.get(id);
       if (lay.hidden.includes(id)) { hidden.push(x); return; }
@@ -78,8 +88,10 @@
       w.appendChild(x.el);
       w.insertAdjacentHTML('beforeend', `<div class="hw-tools"><span class="hw-grip" title="Sürükleyerek Taşı">${icon('grid', 'sm')}</span><b>${esc(x.name)}</b><button type="button" class="hw-x" title="Ana Sayfadan Kaldır">${icon('x', 'sm')}</button></div><span class="hw-rs" title="Sürükleyerek Boyutlandır · Çift Tıkla: Otomatik Yükseklik"></span>`);
       grid.appendChild(w);
+      if (ro) ro.observe(x.el);
     });
     ['.home-main', '[data-pins]', '[data-charts]', '[data-bottom]', '[data-wid=kpi]'].forEach((s) => { const e = q(s); if (e) e.remove(); });
+    requestAnimationFrame(() => [...grid.children].forEach(pack));
     const save = (fn) => { const l = hwLoad(); fn(l); l.order = [...grid.children].map((w) => w.dataset.w).concat(l.order.filter((id) => !grid.querySelector(`[data-w="${CSS.escape(id)}"]`) && !byId.has(id))).concat(hidden.map((x) => x.id)); l.order = [...new Set(l.order)]; LS.set('homeLayout', l); };
     // düzenleme çubuğu
     if (homeEditing) {
@@ -106,7 +118,8 @@
         const mv = (ev) => {
           const t = document.elementFromPoint(ev.clientX, ev.clientY); const tw = t && t.closest('.hw');
           if (!tw || tw === w || tw.parentNode !== grid) return;
-          const r = tw.getBoundingClientRect(); const wide = r.width > grid.clientWidth * 0.7; const before = wide ? ev.clientY < r.top + r.height / 2 : ev.clientX < r.left + r.width / 2;
+          const r = tw.getBoundingClientRect(); const wide = r.width > grid.clientWidth * 0.7;
+          const before = wide ? ev.clientY < r.top + r.height / 2 : (ev.clientY < r.top + r.height * 0.45 && ev.clientX < r.left + r.width / 2);
           grid.insertBefore(w, before ? tw : tw.nextSibling);
         };
         const up = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); w.classList.remove('dragging'); save(() => {}); };
@@ -123,12 +136,12 @@
       const mv = (ev) => {
         sp = Math.min(12, Math.max(3, Math.round((r0.width + (ev.clientX - x0) + gap) / colW)));
         h = Math.max(120, Math.round((r0.height + (ev.clientY - y0)) / 10) * 10);
-        w.style.gridColumn = `span ${sp}`; w.style.height = `${h}px`; w.classList.add('sized'); show();
+        w.style.gridColumn = `span ${sp}`; w.style.height = `${h}px`; w.classList.add('sized'); pack(w); show();
       };
-      const up = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); tag.remove(); w.classList.remove('resizing'); const id = w.dataset.w; save((l) => { l.span[id] = sp; l.h[id] = h; }); };
+      const up = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); tag.remove(); w.classList.remove('resizing'); pack(w); const id = w.dataset.w; save((l) => { l.span[id] = sp; l.h[id] = h; }); };
       document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up);
     });
-    grid.addEventListener('dblclick', (e) => { const rs = e.target.closest('.hw-rs'); if (!rs) return; const w = rs.closest('.hw'); w.style.height = ''; w.classList.remove('sized'); const id = w.dataset.w; save((l) => { delete l.h[id]; }); });
+    grid.addEventListener('dblclick', (e) => { const rs = e.target.closest('.hw-rs'); if (!rs) return; const w = rs.closest('.hw'); w.style.height = ''; w.classList.remove('sized'); requestAnimationFrame(() => pack(w)); const id = w.dataset.w; save((l) => { delete l.h[id]; }); });
   }
 
   /* ---------------- Sayaçlar & bildirimler ---------------- */
@@ -251,7 +264,7 @@
     // Şube kullanıcısı (talep sahibi): yalnızca talep ekranları
     if (isSubeUser()) {
       const ts = subeTalepler(); const acik = ts.filter((t) => t.durum === 'Açık').length;
-      html += `<div class="nav-section">Taleplerim</div><a class="nav-item ${rp === '#/taleplerim' && !r.includes('d=') ? 'active' : ''}" href="#/taleplerim">${icon('inbox')}<span class="label">Tüm Taleplerim</span><span class="nb">${ts.length}</span></a><a class="nav-item ${r.includes('#/taleplerim?d=') ? 'active' : ''}" href="#/taleplerim?d=Açık">${icon('clock')}<span class="label">Açık Talepler</span>${acik ? `<span class="nb warn">${acik}</span>` : ''}</a><a class="nav-item ${rp === '#/ozet' ? 'active' : ''}" href="#/ozet">${icon('printer')}<span class="label">İş Özeti</span></a>
+      html += `<div class="nav-section">Şube Talepleri</div><a class="nav-item ${rp === '#/taleplerim' && !r.includes('d=') ? 'active' : ''}" href="#/taleplerim">${icon('inbox')}<span class="label">Tüm Talepler</span><span class="nb">${ts.length}</span></a><a class="nav-item ${r.includes('#/taleplerim?d=') ? 'active' : ''}" href="#/taleplerim?d=Açık">${icon('clock')}<span class="label">Açık Talepler</span>${acik ? `<span class="nb warn">${acik}</span>` : ''}</a><a class="nav-item ${rp === '#/ozet' ? 'active' : ''}" href="#/ozet">${icon('printer')}<span class="label">İş Özeti</span></a>
         <div class="nav-section">Yeni Talep</div><button class="nav-item" data-nt="urun">${icon('cart')}<span class="label">Yeni Ürün Talebi</span></button><button class="nav-item" data-nt="ariza">${icon('wrench')}<span class="label">Bakım / Onarım / Arıza</span></button>`;
       nav.innerHTML = html; renderRadar(); renderSaveState(); updateBell(); return;
     }
@@ -342,10 +355,12 @@
       }
       const g = e.target.closest('[data-group]'); if (g) { if (navQuery.trim()) return; navGroups[g.dataset.group] = !g.classList.contains('open'); LS.set('navGroups', navGroups); renderNav(); return; }
       if (e.target.closest('[data-palette]')) { openPalette(navQuery.trim()); return; }
+      // İşlerim / Favoriler kısayolu: menü ağacı o sayfanın modülüne ve grubuna açılır, diğer her şey kapanır
+      const sc = e.target.closest('a.nav-item[href^="#/m/"]'); if (sc) { focusTree(sc.getAttribute('href')); renderNav(); }
+      const nt = e.target.closest('[data-nt]'); if (nt) { newSubeTalep(nt.dataset.nt); return; }
       if (e.target.closest('a')) app.classList.remove('nav-open'), removeScrim();
     });
-    $('#navFoot').addEventListener('click', (e) => { if (e.target.closest('[data-navtour]')) { location.hash = '#/'; setTimeout(startTour, 250); } if (e.target.closest('a,button')) { app.classList.remove('nav-open'); removeScrim(); } });
-    $('#nav').addEventListener('click', (e) => { const nt = e.target.closest('[data-nt]'); if (nt) newSubeTalep(nt.dataset.nt); });
+    $('#navFoot').addEventListener('click', (e) => { if (e.target.closest('[data-navtour]')) startTour(); if (e.target.closest('a,button')) { app.classList.remove('nav-open'); removeScrim(); } });
     $('#navFilter').addEventListener('input', (e) => { navQuery = e.target.value; renderNav(); });
     $('#navFilter').addEventListener('keydown', (e) => { if (e.key === 'Enter') { const a = $('#nav .nav-leaf'); a && a.click(); } if (e.key === 'Escape') { e.target.value = ''; navQuery = ''; renderNav(); } });
     $('#collapseBtn').onclick = () => { app.classList.toggle('collapsed'); LS.set('collapsed', app.classList.contains('collapsed')); };
@@ -356,10 +371,18 @@
     $('#userBtn').onclick = (e) => userMenu(e.currentTarget);
     $('#autoBtn').onclick = openAutomation;
     $('#saveState').onclick = () => { location.hash = '#/ayarlar'; setTimeout(() => { const v = $('#veri'); v && v.scrollIntoView({ behavior: 'smooth' }); }, 150); };
-    tick(); setInterval(tick, 30000); setInterval(renderSaveState, 60000);
+    clearInterval(mountShell._t1); clearInterval(mountShell._t2);
+    tick(); mountShell._t1 = setInterval(tick, 30000); mountShell._t2 = setInterval(renderSaveState, 60000);
     renderVekalet();
     if (window.ASISTAN) ASISTAN.init();
   }
+  function focusTree(href) {
+    const [mid, lid] = String(href).split('?')[0].replace('#/m/', '').split('/'); const hit = PAGES.findLeaf(mid, lid); if (!hit) return;
+    openMods.clear(); openMods.add(mid); closedMods.clear(); PAGES.MODULES.forEach((m) => { if (m.id !== mid) closedMods.add(m.id); });
+    PAGES.MODULES.forEach((m) => m.tree.forEach((n) => { if (n.group) navGroups[`${m.id}/${n.group}`] = m.id === mid && n.group === hit.group; }));
+    LS.set('openMods', [...openMods]); LS.set('navGroups', navGroups);
+  }
+  APP.focusTree = focusTree;
   function removeScrim() { const s = $('.scrim'); s && s.remove(); }
   function tick() { const c = $('#clock'); if (!c) return; const d = new Date(); c.textContent = d.toLocaleString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' }); }
 
@@ -382,7 +405,7 @@
     dd.addEventListener('click', (e) => { const q = e.target.closest('[data-qr]'); if (q) { closeDropdown(); quickRole(q.dataset.qr); return; } const b = e.target.closest('[data-u]'); if (e.target.closest('[data-veri]')) setTimeout(() => { const v = $('#veri'); v && v.scrollIntoView({ behavior: 'smooth' }); }, 150); if (e.target.closest('a')) closeDropdown(); if (!b) return; closeDropdown(); ({ kullanici: openUserSwitch, vekalet: openVekalet, oto: openAutomation, tour: startTour, logout })[b.dataset.u](); });
   }
 
-  /* ---------------- Oturumdaki kullanıcı (Kullanicilar tablosundan) ---------------- */
+  /* ---------------- Oturumdaki kullanıcı (Kullanıcılar tablosundan) ---------------- */
   const BASE_ME = { ...ME };
   function applyUser() {
     const want = LS.get('meSicil', BASE_ME.sicil);
@@ -425,17 +448,19 @@
   function quickRoleOf() { if (ME.rol === 'Müdür Yardımcısı') return 'mudyrd'; if (isSubeUser()) return 'talep'; if (ME.disiplin === 'Mimar' && ME.rol === 'Personel') return 'mimar'; return ''; }
   function quickRole(kind) {
     const u = quickRoleUser(kind); const label = { mimar: 'Mimar', mudyrd: 'Müdür Yardımcısı', talep: 'Talep Sahibi' }[kind];
-    if (!u) { toast(`${label} rolünde bir kullanıcı bulunamadı. Kullanicilar tablosunu kontrol edin.`, { type: 'warn', ms: 6000 }); return; }
+    // Mimar görünümü varsayılan oturum kullanıcısıdır: veri boş olsa da her zaman açılır
+    if (!u && kind === 'mimar') { LS.del('meSicil'); applyUser(); document.body.innerHTML = ''; route(); toast(`${label} görünümü: ${esc(ME.ad)}`); return; }
+    if (!u) { toast(DB.kullanicilar.length ? `${label} rolünde bir kullanıcı bulunamadı. Veri dosyasındaki Kullanıcılar sekmesini kontrol edin.` : `${label} görünümü için kullanıcı listesi gerekiyor. Ayarlar › Deneme Verisi Oluştur ile örnek veri yükleyin veya veri dosyanızı geri yükleyin.`, { type: 'warn', ms: 7000 }); return; }
     LS.set('meSicil', String(u.sicil)); applyUser(); document.body.innerHTML = ''; route();
     toast(`${label} görünümü: ${esc(u.ad)} (${esc(u.tip === 'Şube' ? `${u.unvan} · ${u.birim}` : u.rol)}${u.disiplin ? ' · ' + esc(u.disiplin) : ''})`);
   }
   APP.quickRole = quickRole;
   APP.isYonetici = () => DB.YONETICI_ROLLER.includes(ME.rol);
   function openUserSwitch() {
-    if (!DB.kullanicilar.length) { toast('Kullanıcı listesi boş. Veri dosyasındaki Kullanicilar sekmesini doldurun.', { type: 'warn', ms: 6000 }); return; }
+    if (!DB.kullanicilar.length) { toast("Kullanıcı listesi boş. Veri dosyasındaki Kullanıcılar sekmesini doldurun veya Ayarlar › Deneme Verisi Oluştur'u kullanın.", { type: 'warn', ms: 6000 }); return; }
     const foot = document.createElement('div'); foot.style.display = 'contents';
     foot.innerHTML = '<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>Geçiş yap</button>';
-    const m = modal({ title: 'Kullanıcı / rol değiştir', icon: 'users', body: `<p class="muted" style="margin-top:0">Demo: oturumdaki kullanıcıyı Kullanicilar tablosundan seçin. Rol ve disiplin; not gönderme, eksik veri uyarıları ve otomasyon yetkilerini belirler.</p><div class="field"><label for="us">Kullanıcı</label><input class="input" id="us" value="${esc(ME.ad)}"></div>`, foot });
+    const m = modal({ title: 'Kullanıcı / rol değiştir', icon: 'users', body: `<p class="muted" style="margin-top:0">Demo: oturumdaki kullanıcıyı Kullanıcılar tablosundan seçin. Rol ve disiplin; not gönderme, eksik veri uyarıları ve otomasyon yetkilerini belirler.</p><div class="field"><label for="us">Kullanıcı</label><input class="input" id="us" value="${esc(ME.ad)}"></div>`, foot });
     const pick = UI.combo(m.el.querySelector('#us'), DB.kullanicilar.map((u) => ({ value: u.ad, label: u.ad, sub: `${u.sicil} · ${u.rol}${u.disiplin ? ' · ' + u.disiplin : ''}` })));
     foot.querySelector('[data-ok]').onclick = () => { const u = DB.kullanicilar.find((x) => x.ad === pick.value()); if (!u) { toast('Listeden bir kullanıcı seçin', { type: 'error' }); return; } LS.set('meSicil', String(u.sicil)); applyUser(); m.close(); document.body.innerHTML = ''; route(); toast(`${esc(u.ad)} · ${esc(u.rol)} olarak devam ediliyor`); };
   }
@@ -467,12 +492,9 @@
   }
 
   /* ---------------- Şube kullanıcısı (talep sahibi) ekranları ----------------
-     Şube çalışanları (Yetkili, 2. Müdür, Müdür Yardımcısı, Müdür) yalnızca talep açar ve kendi taleplerini izler.
-     Amir olanlar kapsamı seçer: Benim / Ekibim (bağlı personel) / Tümü (şubenin bütün talepleri). */
-  function subeTalepler() {
-    const names = scopeNames();
-    return DB.talepler.filter((t) => (names ? names.has(t.talepEden) : String(t.subeKod) === String(ME.subeKod)));
-  }
+     Şube çalışanları (Yetkili, 2. Müdür, Müdür Yardımcısı, Müdür) yeni ürün veya bakım / onarım / arıza talebi açar.
+     Şubenin bütün talepleri ortaktır: kim açmış olursa olsun şubedeki herkes tüm talepleri ve açık talepleri görür. */
+  function subeTalepler() { return DB.talepler.filter((t) => String(t.subeKod) === String(ME.subeKod)); }
   APP.subeTalepler = subeTalepler;
   function newSubeTalep(kind) {
     const s = subeOfMe();
@@ -483,12 +505,12 @@
   const TALEP_COLS = [{ key: 'talepNo', label: 'Talep No', type: 'link' }, { key: 'tarih', label: 'Tarih', type: 'date' }, { key: 'tur', label: 'Talep Türü' }, { key: 'kategori', label: 'Kategori' }, { key: 'konu', label: 'Konu', type: 'strong', w: 220 }, { key: 'oncelik', label: 'Öncelik', type: 'badge' }, { key: 'talepEden', label: 'Talep Eden', type: 'person' }, { key: 'durum', label: 'Durum', type: 'badge' }, { key: 'kapanis', label: 'Kapanış', type: 'date' }];
   function renderTaleplerim(root, params = {}) {
     const s = subeOfMe();
-    root.innerHTML = `${PAGES.crumbs([{ label: 'Ana Sayfa', href: '#/' }, { label: 'Taleplerim' }])}
-      <div class="page-head"><div><h1>Taleplerim <span class="count-pill num" data-count>…</span></h1><div class="sub">${esc(s ? s.ad : ME.birim)} · ${esc(ME.unvan)}</div></div><div class="actions">${scopeSel()}<button class="btn" data-nt="urun">${icon('cart', 'sm')}Yeni Ürün Talebi</button><button class="btn btn-primary" data-nt="ariza">${icon('wrench', 'sm')}Bakım / Onarım / Arıza</button></div></div><div data-grid></div>`;
+    root.innerHTML = `${PAGES.crumbs([{ label: 'Ana Sayfa', href: '#/' }, { label: params.d ? 'Açık Talepler' : 'Tüm Talepler' }])}
+      <div class="page-head"><div><h1>${params.d ? 'Açık Talepler' : 'Tüm Talepler'} <span class="count-pill num" data-count>…</span></h1><div class="sub">${esc(s ? s.ad : ME.birim)} · şubedeki herkesin açtığı talepler</div></div><div class="actions"><button class="btn" data-nt="urun">${icon('cart', 'sm')}Yeni Ürün Talebi</button><button class="btn btn-primary" data-nt="ariza">${icon('wrench', 'sm')}Bakım / Onarım / Arıza</button></div></div><div data-grid></div>`;
     root.querySelectorAll('[data-nt]').forEach((b) => (b.onclick = () => newSubeTalep(b.dataset.nt)));
     const countEl = root.querySelector('[data-count]');
-    const g = UI.Grid(root.querySelector('[data-grid]'), { id: 'taleplerim', title: 'Taleplerim', key: 'talepNo', rows: subeTalepler, columns: TALEP_COLS, chips: { key: 'durum' }, chipDefault: params.d || 'all', sort: { key: 'tarih', dir: 'desc' },
-      onRow: (r) => PAGES.recordDrawer('talepler', r), onCount: (n) => { countEl.textContent = fmtInt(n); }, emptyText: 'Bu kapsamda talep yok. Sağ üstten yeni talep açabilirsiniz.' });
+    const g = UI.Grid(root.querySelector('[data-grid]'), { id: 'taleplerim', title: 'Şube Talepleri', key: 'talepNo', rows: subeTalepler, columns: TALEP_COLS, chips: { key: 'durum' }, chipDefault: params.d || 'all', sort: { key: 'tarih', dir: 'desc' },
+      onRow: (r) => PAGES.recordDrawer('talepler', r), onCount: (n) => { countEl.textContent = fmtInt(n); }, emptyText: 'Şubede bu durumda talep yok. Sağ üstten yeni talep açabilirsiniz.' });
     APP.setGrid(g);
   }
   function renderSubeHome(root) {
@@ -496,15 +518,13 @@
     const greet = h < 6 ? 'İyi geceler' : h < 12 ? 'Günaydın' : h < 18 ? 'İyi günler' : 'İyi akşamlar';
     const acik = ts.filter((t) => t.durum === 'Açık'); const ay = ts.filter((t) => t.tarih >= DB.ago(30));
     const kapali = ts.filter((t) => t.durum !== 'Açık');
-    const sub = subordinates();
     root.innerHTML = `
       <section class="hero hero-glass"><h1>${greet}, ${esc(ME.ad.split(' ')[0])}</h1><p>${esc(s ? s.ad : ME.birim)} · ${esc(ME.unvan)} · Sicil ${ME.sicil}</p>
-        <div class="hero-actions"><button class="btn btn-primary solid" data-nt="urun">${icon('cart', 'sm')}Yeni Ürün Talebi</button><button class="btn" data-nt="ariza">${icon('wrench', 'sm')}Bakım / Onarım / Arıza Talebi</button><a class="btn" href="#/taleplerim">${icon('inbox', 'sm')}Tüm Taleplerim</a></div></section>
-      ${canScope() ? `<div class="scope-bar"><span class="muted">Görüntülenen talepler:</span>${scopeSel()}<span class="muted" style="font-size:12.5px">${sub.length ? `Size bağlı ${sub.length} kişi: ${esc(sub.map((u) => `${u.ad} (${u.unvan})`).join(', '))}` : ''}</span></div>` : ''}
+        <div class="hero-actions"><button class="btn btn-primary solid" data-nt="urun">${icon('cart', 'sm')}Yeni Ürün Talebi</button><button class="btn" data-nt="ariza">${icon('wrench', 'sm')}Bakım / Onarım / Arıza Talebi</button><a class="btn" href="#/taleplerim">${icon('inbox', 'sm')}Tüm Talepler</a></div></section>
       <div class="grid g-4" style="margin-bottom:16px">${PAGES.kpi('Açık Talepler', fmtInt(acik.length), { ic: 'clock', tone: acik.length ? 'warning' : 'success', href: '#/taleplerim?d=Açık' })}${PAGES.kpi('Son 30 Gün', fmtInt(ay.length), { ic: 'calendar', href: '#/taleplerim' })}${PAGES.kpi('Sonuçlanan', fmtInt(kapali.length), { ic: 'checkCircle', tone: 'success', href: '#/taleplerim' })}${PAGES.kpi('Toplam', fmtInt(ts.length), { ic: 'inbox', href: '#/taleplerim' })}</div>
       <div class="grid g-main"><div data-l></div><div data-r></div></div>`;
     root.querySelectorAll('[data-nt]').forEach((b) => (b.onclick = () => newSubeTalep(b.dataset.nt)));
-    root.querySelector('[data-l]').appendChild(PAGES.card(`Son Talepler <span class="count-pill">${ts.length}</span>`, PAGES.miniTable([{ l: 'Talep No', f: (r) => `<span class="cell-link">${esc(r.talepNo)}</span>` }, { l: 'Tarih', f: (r) => fmtDate(r.tarih) }, { l: 'Konu', f: (r) => esc(r.konu) }, { l: 'Talep Eden', f: (r) => esc(r.talepEden) }, { l: 'Durum', f: (r) => badge(r.durum) }], ts.slice().sort((a, b) => (a.tarih < b.tarih ? 1 : -1)).slice(0, 8), { onRow: (r) => PAGES.recordDrawer('talepler', r) }), { flush: true, actions: `<a class="btn btn-sm btn-ghost" href="#/taleplerim">Tümü ${icon('arrowRight', 'sm')}</a>` }));
+    root.querySelector('[data-l]').appendChild(PAGES.card(`Şubenin Son Talepleri <span class="count-pill">${ts.length}</span>`, PAGES.miniTable([{ l: 'Talep No', f: (r) => `<span class="cell-link">${esc(r.talepNo)}</span>` }, { l: 'Tarih', f: (r) => fmtDate(r.tarih) }, { l: 'Konu', f: (r) => esc(r.konu) }, { l: 'Talep Eden', f: (r) => esc(r.talepEden) }, { l: 'Durum', f: (r) => badge(r.durum) }], ts.slice().sort((a, b) => (a.tarih < b.tarih ? 1 : -1)).slice(0, 8), { onRow: (r) => PAGES.recordDrawer('talepler', r) }), { flush: true, actions: `<a class="btn btn-sm btn-ghost" href="#/taleplerim">Tümü ${icon('arrowRight', 'sm')}</a>` }));
     const byK = PAGES.groupCount(ts, (t) => t.kategori || 'Diğer');
     root.querySelector('[data-r]').appendChild(PAGES.card('Kategoriye Göre', byK.length ? UI.hbar(byK.slice(0, 8), { fmt: fmtInt }) : '<p class="muted" style="margin:0">Henüz talep yok.</p>'));
   }
@@ -517,8 +537,8 @@
     { id: 'fatura', t: 'Fatura eşleştirme', d: 'Fatura açıklamasındaki Kibele talep / sipariş numarasıyla formu bulur, formdaki proje numarasıyla projeye bağlar; talep, sipariş ve proje numarasını faturaya yazar, borç kaydını projenin şube / bölümüne ayarlar, faturayı sorumluya yönlendirir ve sorumlunun müdür yardımcısını ekler.' },
     { id: 'isemri', t: 'İş emri otomatik yönlendirme', d: 'Yeni talebin iş emrini şubenin sorumlu mimarına atar; iş emri sahibi firmaya görev atar.' },
     { id: 'atama', t: 'Görev ataması: en boş firmaya dağıt', d: 'Üzerinizde görev ataması bekleyen iş emirlerini hakedişi girilmemiş işi en az olan firmalara dağıtır.' },
-    { id: 'afet', t: 'Şube deprem ve yağış uyarıları', d: 'Son 7 gündeki M3,5+ depremleri ve 7 gün içinde kuvvetli yağış beklenen şubeleri ana sayfada ve bildirimlerde gösterir (30 dk’da bir güncellenir).' },
     { id: 'rapor', t: 'Zamanlanmış Excel raporları', d: 'Otomatik Raporlama sayfasında tanımlanan günlük/haftalık/aylık raporları zamanı gelince hazırlar ve e-postayla gönderir.' },
+    { id: 'afet', t: 'Şube deprem ve yağış uyarıları', d: 'Son 7 gündeki M3,5+ depremleri ve 7 gün içinde kuvvetli yağış beklenen şubeleri ana sayfada ve bildirimlerde gösterir (30 dk’da bir güncellenir).' },
   ];
   const AUTO_DEF = { teklif: true, dask: true, sla: true, vergi: false, fatura: true, isemri: true, atama: false, afet: true, rapor: true };
   // Her kural tek başına çalışır; sonucu metin olarak döner. Sonuç ekranı AUTO_ROUTE ile açılır.
@@ -540,12 +560,13 @@
   function openAutomation() {
     const st = { ...AUTO_DEF, ...LS.get('auto', {}) };
     const foot = document.createElement('div'); foot.style.display = 'contents';
-    foot.innerHTML = `<span class="muted" style="margin-right:auto;font-size:12.5px" data-last>${LS.get('autoLast', '') ? 'Son çalışma: ' + esc(LS.get('autoLast', '')) : 'Henüz çalıştırılmadı'}</span><button class="btn" data-close>Kapat</button><button class="btn btn-primary" data-run>${icon('zap', 'sm')}Şimdi çalıştır</button>`;
-    const m = modal({ title: 'Otomasyonlar', icon: 'zap', body: `<p class="muted" style="margin:-4px 0 8px;font-size:12.5px">Her kuralı tek başına çalıştırabilir veya ilgili ekranı açabilirsiniz. “Şimdi Çalıştır” yalnızca açık olan kuralların hepsini çalıştırır.</p><ul class="list-plain auto-list" style="margin:-4px -4px">${AUTO.map((a) => `<li style="padding:12px 4px" data-row="${a.id}"><div class="li-t"><b>${esc(a.t)}</b><small>${esc(a.d)}</small><div class="auto-res" data-res="${a.id}"></div></div><div class="auto-acts"><button class="btn btn-sm" data-one="${a.id}" title="Yalnızca bu kuralı şimdi çalıştır">${icon('zap', 'sm')}Çalıştır</button>${AUTO_ROUTE[a.id] ? `<button class="btn btn-sm btn-ghost" data-open="${a.id}" title="İlgili ekranı aç">${icon('arrowRight', 'sm')}Aç</button>` : ''}<label class="switch" title="Otomatik çalışmayı aç / kapat"><input type="checkbox" data-a="${a.id}" ${st[a.id] ? 'checked' : ''}><span></span></label></div></li>`).join('')}</ul><div data-out></div>${window.KURAL ? KURAL.autoHtml() : ''}`, foot });
-    m.el.addEventListener('change', (e) => { const k = e.target.dataset.a; if (k) { st[k] = e.target.checked; LS.set('auto', st); } });
+    foot.innerHTML = `<span class="muted" style="margin-right:auto;font-size:12.5px" data-last>${LS.get('autoLast', '') ? 'Son çalışma: ' + esc(LS.get('autoLast', '')) : 'Henüz çalıştırılmadı'}</span><button class="btn" data-close>Kapat</button><button class="btn btn-primary" data-run>${icon('zap', 'sm')}Seçilenleri Çalıştır</button>`;
+    const m = modal({ title: 'Otomasyonlar', icon: 'zap', body: `<p class="muted" style="margin:-4px 0 8px;font-size:12.5px">Her kuralı tek başına çalıştırabilir veya ilgili ekranı açabilirsiniz. “Seçilenleri Çalıştır” yalnızca seçili (açık) kuralları çalıştırır.</p><ul class="list-plain auto-list" style="margin:-4px -4px">${AUTO.map((a) => `<li style="padding:12px 4px" data-row="${a.id}"><div class="li-t"><b>${esc(a.t)}</b><small>${esc(a.d)}</small><div class="auto-res" data-res="${a.id}"></div><div class="auto-acts"><label class="switch" title="Seçili kurallar “Seçilenleri Çalıştır” ile ve otomatik olarak çalışır"><input type="checkbox" data-a="${a.id}" ${st[a.id] ? 'checked' : ''}><span></span></label><span class="auto-on">${st[a.id] ? 'Seçili' : 'Kapalı'}</span><span class="grow"></span><button class="btn btn-sm" data-one="${a.id}" title="Yalnızca bu kuralı şimdi çalıştır">${icon('zap', 'sm')}Çalıştır</button>${AUTO_ROUTE[a.id] ? `<button class="btn btn-sm btn-ghost" data-open="${a.id}" title="İlgili ekranı aç">${icon('arrowRight', 'sm')}Aç</button>` : ''}</div></div></li>`).join('')}</ul><div data-out></div>${window.KURAL ? KURAL.autoHtml() : ''}`, foot });
+    // Seçim değişince arkadaki sayfa yenilenir (ör. afet kartı ana sayfada açılır / kapanır); pencere açık kalır
+    m.el.addEventListener('change', (e) => { const k = e.target.dataset.a; if (k) { st[k] = e.target.checked; LS.set('auto', st); const lab = e.target.closest('.auto-acts').querySelector('.auto-on'); lab.textContent = st[k] ? 'Seçili' : 'Kapalı'; rerender(true); } });
     m.el.addEventListener('click', (e) => {
       const one = e.target.closest('[data-one]');
-      if (one) { const id = one.dataset.one; const r = runRule(id); const box = m.el.querySelector(`[data-res="${id}"]`); box.innerHTML = `<span class="auto-done">${icon('checkCircle', 'sm')}${esc(r)}</span>${AUTO_ROUTE[id] ? ` <a href="${AUTO_ROUTE[id]}" data-go>Sonuçları aç ${icon('arrowRight', 'sm')}</a>` : ''}`; renderNav(); toast(`${esc(AUTO.find((a) => a.id === id).t)}: ${esc(r)}`); return; }
+      if (one) { const id = one.dataset.one; const r = runRule(id); const box = m.el.querySelector(`[data-res="${id}"]`); box.innerHTML = `<span class="auto-done">${icon('checkCircle', 'sm')}${esc(r)}</span>${AUTO_ROUTE[id] ? ` <a href="${AUTO_ROUTE[id]}" data-go>Sonuçları aç ${icon('arrowRight', 'sm')}</a>` : ''}`; renderNav(); rerender(true); toast(`${esc(AUTO.find((a) => a.id === id).t)}: ${esc(r)}`); return; }
       const op = e.target.closest('[data-open]'); if (op) { m.close(); location.hash = AUTO_ROUTE[op.dataset.open]; return; }
       if (e.target.closest('[data-go]')) { m.close(); return; }
       if (!e.target.closest('[data-mya]')) return;
@@ -559,10 +580,10 @@
       requestAnimationFrame(() => (out.querySelector('[data-p]').style.width = '100%'));
       setTimeout(() => {
         const res = AUTO.filter((a) => st[a.id]).map((a) => ({ id: a.id, t: runRule(a.id) }));
-        renderNav();
+        renderNav(); rerender(true);
         const now = new Date().toLocaleString('tr-TR'); LS.set('autoLast', now); foot.querySelector('[data-last]').textContent = 'Son çalışma: ' + now;
         out.innerHTML = `<div class="card" style="margin-top:14px;padding:12px 14px"><b>Çalışma tamamlandı</b><ul class="checklist" style="margin-top:8px">${res.map((x) => `<li class="ok">${icon('checkCircle', 'sm')}<span>${esc(x.t)}</span>${AUTO_ROUTE[x.id] ? `<a class="auto-link" href="${AUTO_ROUTE[x.id]}" data-go>Aç ${icon('arrowRight', 'sm')}</a>` : ''}</li>`).join('') || '<li>Etkin kural yok</li>'}</ul></div>`;
-        btn.disabled = false; toast('Açık olan otomasyonlar çalıştırıldı');
+        btn.disabled = false; toast('Seçili otomasyonlar çalıştırıldı');
       }, 1000);
     };
   }
@@ -685,9 +706,11 @@
   APP.openPalette = openPalette;
 
   /* ---------------- Tur ---------------- */
+  let tourTimer = 0;
   function startTour() {
+    clearTimeout(tourTimer);
     if (location.hash !== '#/' && location.hash !== '') location.hash = '#/';
-    setTimeout(() => UI.tour([
+    tourTimer = setTimeout(() => UI.tour([
       // Sıra ekrandaki konuma göre: sol menü → üst çubuk (soldan sağa) → ana sayfa (yukarıdan aşağıya)
       { el: '#sidebar', title: 'Tek Menüde İki Sistem', text: 'İşleyiş (İnşaat, Emlak, Talep Yönetimi) ve Kibele (Satın Alma) artık aynı menüde. Üstteki kutuyla menüde anında arama yapabilirsiniz.' },
       { el: '.nav-item[href="#/atolye"]', title: 'Atölye', text: 'Kod bilmeden platform verilerini bir çalışma sayfasına çekin, şube koduna göre eşleştirin, renklendirin, kaydedip paylaşın ve Excel\'e aktarın.' },
@@ -817,7 +840,6 @@
   }
 
   /* ---------------- Ayarlar ---------------- */
-  const DS_LIST = [['subeler', 'Şube Kartları'], ['binalar', 'Bina Kartları'], ['gayrimenkuller', 'Gayrimenkuller'], ['bolumler', 'Kat / Bölüm Kullanımları'], ['projeler', 'Projeler'], ['faturalar', 'Faturalar'], ['talepler', 'Talepler'], ['isEmirleri', 'İş Emirleri'], ['gorevler', 'Görevler'], ['firmalar', 'Firmalar'], ['satinAlma', 'Satın Alma Formları'], ['tedarikciler', 'Tedarikçiler'], ['dask', 'DASK Poliçeleri'], ['vergi', 'Emlak Vergisi Ödemeleri'], ['reklam', 'Şube Reklamları'], ['lokasyon', 'Şube Açılış / Kapanış'], ['cagri', 'Çağrı Merkezleri']];
   function renderSettings(root) {
     const t = LS.get('theme', 'system'); const meta = DB.metaInfo(); const total = Object.keys(DB.DS).reduce((s, k) => s + DB.DS[k].length, 0); const v = LS.get('vekalet', null);
     root.innerHTML = `${PAGES.crumbs([{ label: 'Ana Sayfa', href: '#/' }, { label: 'Ayarlar' }])}<div class="page-head"><div><h1>Ayarlar</h1><div class="sub">Görünüm, vekalet ve otomasyon tercihleri</div></div></div>
@@ -832,14 +854,13 @@
         <div class="notice" style="margin-bottom:16px">${icon('shield', 'sm')}<span>Veriler yalnızca bu tarayıcıda (IndexedDB) tutulur, hiçbir sunucuya gönderilmez. ${meta ? `Son yükleme: <b>${esc(meta.kaynak || '')}</b> · ${esc(new Date(meta.yuklenme || meta.tarih).toLocaleString('tr-TR'))}` : 'Henüz veri dosyası yüklenmedi.'} · ${fmtInt(total)} kayıt</span></div>
         <div class="grid g-2">
           <div class="stack" style="gap:10px"><b>Tam Yedek</b><p class="muted" style="margin:0;font-size:13px">Tüm modüller tek .xlsx dosyasında: önce her modülün özet sekmesi, ardından tablo sekmeleri. Geri yükleme bu tarayıcıdaki tüm veriyi dosyadakiyle değiştirir.</p>
-            <div class="row" style="flex-wrap:wrap"><button class="btn btn-primary" data-s="xout">${icon('download', 'sm')}Veri Dosyasını Yedekle</button><label class="btn btn-primary">${icon('upload', 'sm')}Veri Dosyasını Geri Yükle<input type="file" accept=".xlsx" hidden data-s="xin"></label><button class="btn" data-s="xtpl">${icon('table', 'sm')}Boş Şablon İndir</button></div>
-            <div class="row" style="flex-wrap:wrap"><button class="btn" data-s="xdemo">${icon('zap', 'sm')}Deneme Verisi Oluştur</button><span class="muted" style="font-size:12.5px">Portalı kurgusal örnek veriyle doldurur. İsterseniz sonra Veri Dosyasını Yedekle ile indirebilirsiniz.</span></div></div>
+            <div class="row" style="flex-wrap:wrap"><button class="btn btn-primary" data-s="xout">${icon('download', 'sm')}Veri Dosyasını Yedekle</button><label class="btn btn-primary">${icon('upload', 'sm')}Veri Dosyasını Geri Yükle<input type="file" accept=".xlsx" hidden data-s="xin"></label><button class="btn" data-s="xtpl">${icon('table', 'sm')}Boş Şablon İndir</button></div></div>
           <div class="stack" style="gap:10px"><b>Kısmi Yedek Ve Geri Yükleme</b><p class="muted" style="margin:0;font-size:13px">Seçilen alt başlıkları ayrı .xlsx olarak indirir. Kısmi geri yüklemede yalnızca işaretlediğiniz tablolar dosyadan alınır; diğerleri olduğu gibi kalır.</p>
             <div class="xsel" id="xSel">${[{ label: 'Genel', tables: EXCEL.TOP }].concat(EXCEL.MODULES).map((m, gi) => `<div class="xg"><label class="xg-h"><input type="checkbox" data-xg="${gi}"> ${esc(m.label)}</label>${m.tables.map((t) => `<label class="xg-i"><input type="checkbox" data-xt="${esc(t.sheet)}" data-g="${gi}"> ${esc(t.label)}<small>${esc(t.sheet)} · ${fmtInt(t.ds ? DB[t.ds].length : DB[t.parent].reduce((s, p) => s + (p[t.field] || []).length, 0))}</small></label>`).join('')}</div>`).join('')}</div>
             <small class="muted" data-xcount>Hiçbir tablo seçilmedi</small>
             <div class="row" style="flex-wrap:wrap"><button class="btn" data-s="xpout">${icon('download', 'sm')}Seçilenleri yedekle</button><label class="btn">${icon('upload', 'sm')}Kısmi geri yükle<input type="file" accept=".xlsx" hidden data-s="xpin"></label></div></div>
         </div>
-        <div class="row" style="margin-top:16px;justify-content:flex-end;flex-wrap:wrap"><button class="btn btn-danger" data-s="reset">${icon('trash', 'sm')}Tüm veriyi ve tercihleri sil</button></div></div></div>`;
+        <div class="row" style="margin-top:16px;justify-content:flex-end;flex-wrap:wrap"><button class="btn" data-s="xdemo" title="Portalı kurgusal örnek veriyle doldurur">${icon('zap', 'sm')}Deneme Verisi Oluştur</button><button class="btn btn-danger" data-s="reset">${icon('trash', 'sm')}Tüm veriyi ve tercihleri sil</button></div></div></div>`;
     const busy = (on) => root.querySelectorAll('#veri .btn').forEach((b) => b.classList.toggle('disabled', on));
     const selSheets = () => [...root.querySelectorAll('[data-xt]:checked')].map((x) => x.dataset.xt);
     async function doRestore(f, full) {
@@ -903,7 +924,7 @@
       if (a === 'xtpl') wrap(EXCEL.template, 'Boş Şablon İndirildi');
       if (a === 'xpout') { const sel = selSheets(); if (!sel.length) { toast('En az bir tablo işaretleyin', { type: 'error' }); return; } wrap(() => EXCEL.backupPartial(sel), `${sel.length} alt başlık indirildi`); }
       if (a === 'setout') { const keys = ['theme', 'collapsed', 'favs', 'auto', 'prefs', 'navGroups', 'openMods', 'rapor.plan', 'afet.tab', 'afet.big', 'slaOpenOnly', 'vekalet', 'homeLayout', 'homeTables', 'views', 'kurallar', 'ozetSecim']; const m = LS.get('rapor.mail', null); const ayarlar = Object.fromEntries(keys.map((k) => [k, LS.get(k, null)]).filter(([, v]) => v != null)); if (m) ayarlar['rapor.mail'] = { url: m.url, token: '' }; UI.download(`IsleyisPortal_Ayarlar_${TODAY}.json`, JSON.stringify({ uygulama: 'isleyis-portal-ayarlar', tarih: new Date().toISOString(), ayarlar }, null, 1), 'application/json'); toast('Ayarlar indirildi (güvenlik anahtarı hariç)'); }
-      if (a === 'vek') openVekalet(); if (a === 'oto') openAutomation(); if (a === 'tour') startTour();
+      if (a === 'vek') openVekalet(); if (a === 'oto') openAutomation();
       if (a === 'homereset' && (await UI.confirmBox('Ana Sayfayı Sıfırla', 'Ana sayfadaki bileşenlerin yeri, boyutu ve kaldırdığınız bileşenler varsayılana döner; ana sayfaya eklediğiniz tablolar kaldırılır. Verileriniz silinmez.', 'Sıfırla', true))) { LS.del('homeLayout'); LS.del('homeTables'); toast('Ana Sayfa Varsayılana Döndü'); }
       if (a === 'favreset' && (await UI.confirmBox('Favorileri Sıfırla', `${fmtInt(LS.get('favs', []).length)} favori menü kaldırılacak. Verileriniz silinmez.`, 'Sıfırla', true))) { LS.del('favs'); renderNav(); toast('Favoriler Sıfırlandı'); }
       if (a === 'reset' && (await UI.confirmBox('Tüm veriyi sil', 'Bu tarayıcıdaki tüm veri, taslaklar ve tercihler silinecek. Önce Veri Dosyasını Yedekle ile yedek almanız önerilir. Bu işlem geri alınamaz.', 'Sil', true))) { await DB.resetAll(); location.hash = '#/'; location.reload(); } });
@@ -934,17 +955,18 @@
 
   /* ---------------- Yönlendirme ---------------- */
   function parseHash() { const h = (location.hash || '#/').slice(1); const [path, qs] = h.split('?'); const params = Object.fromEntries(new URLSearchParams(qs || '')); return { parts: path.split('/').filter(Boolean).map(decodeURIComponent), params }; }
-  function route() {
+  // keepLayers: açık pencereyi kapatmadan arkadaki sayfayı yeniler (ör. Otomasyonlar penceresinden)
+  function route(opts = {}) {
     if (!authed()) { renderLogin(); return; }
     if (!$('#app')) mountShell();
-    UI.closeDropdown(); UI.layers.slice().forEach((l) => l.close()); currentGrid = null;
+    UI.closeDropdown(); if (!opts.keepLayers) UI.layers.slice().forEach((l) => l.close()); currentGrid = null;
     const content = $('#content'); content.innerHTML = ''; const page = document.createElement('div'); content.appendChild(page);
     const { parts, params } = parseHash();
     let title = 'Ana Sayfa';
     $('#app').classList.toggle('sube-mode', isSubeUser());
     try {
       // Şube kullanıcıları yalnızca talep ekranlarını, iş özetini, kılavuzu ve ayarları görür
-      if (isSubeUser() && parts.length && !['taleplerim', 'kilavuz', 'ayarlar', 'ozet', 'login'].includes(parts[0])) { page.innerHTML = `<div class="empty" style="padding:80px 20px"><div class="ill">${icon('lock', 'lg')}</div><b>Bu Ekran Şube Kullanıcılarına Kapalı</b>Şube kullanıcıları yeni ürün veya bakım / onarım / arıza talebi açabilir ve kendi taleplerini izleyebilir.<div style="margin-top:16px"><a class="btn" href="#/">Ana Sayfaya Dön</a></div></div>`; title = 'Erişim Yok'; }
+      if (isSubeUser() && parts.length && !['taleplerim', 'kilavuz', 'ayarlar', 'ozet', 'login'].includes(parts[0])) { page.innerHTML = `<div class="empty" style="padding:80px 20px"><div class="ill">${icon('lock', 'lg')}</div><b>Bu Ekran Şube Kullanıcılarına Kapalı</b>Şube kullanıcıları yeni ürün veya bakım / onarım / arıza talebi açabilir ve şube taleplerini izleyebilir.<div style="margin-top:16px"><a class="btn" href="#/">Ana Sayfaya Dön</a></div></div>`; title = 'Erişim Yok'; }
       else if (!parts.length) (isSubeUser() ? renderSubeHome : renderHome)(page, params);
       else if (parts[0] === 'taleplerim') { renderTaleplerim(page, params); title = 'Taleplerim'; }
       else if (parts[0] === 'eksik') { KURAL.renderPage(page, params); title = 'Eksik Veri Aksiyon Ekranı'; }
@@ -970,7 +992,7 @@
     renderNav();
     $('#app').classList.remove('nav-open'); removeScrim();
   }
-  function rerender() { const y = window.scrollY; route(); window.scrollTo(0, y); }
+  function rerender(keepLayers = false) { const y = window.scrollY; route({ keepLayers: keepLayers === true }); window.scrollTo(0, y); }
   APP.rerender = rerender;
 
   /* ---------------- Genel olaylar ---------------- */

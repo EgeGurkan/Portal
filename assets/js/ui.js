@@ -776,10 +776,16 @@
   }
 
   /* ---------- Tur (Hızlı Gezinti Turu) ---------- */
+  // Aynı anda tek tur: tur açıkken yeniden başlatılırsa mevcut tur kapanır ve ilk adımdan başlar
+  let activeTour = null;
   function tour(steps, onDone) {
+    if (activeTour) activeTour(true);
     let i = 0; const spot = document.createElement('div'); spot.className = 'tour-spot'; const card = document.createElement('div'); card.className = 'tour-card';
     document.body.append(spot, card);
-    const end = () => { spot.remove(); card.remove(); document.removeEventListener('keydown', key); onDone && onDone(); };
+    const end = (silent) => { spot.remove(); card.remove(); document.removeEventListener('keydown', key); window.removeEventListener('resize', onResize); if (activeTour === end) activeTour = null; if (silent !== true) onDone && onDone(); };
+    const onResize = () => show();
+    window.addEventListener('resize', onResize);
+    activeTour = end;
     const key = (e) => { if (e.key === 'Escape') end(); if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); };
     document.addEventListener('keydown', key);
     function go(d) { i += d; if (i < 0) i = 0; if (i >= steps.length) { end(); return; } show(); }

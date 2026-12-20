@@ -12,39 +12,39 @@
   /* ---------------- Sekme düzeni ---------------- */
   // tablo: { sheet, ds } veya alt tablo: { sheet, parent, field, fk }
   const MODULES = [
-    { sheet: 'InsaatYonetimi', label: 'İnşaat Yönetimi', tables: [
-      { sheet: 'Insaat_Projeler', ds: 'projeler', label: 'Projeler' },
-      { sheet: 'Insaat_Faturalar', ds: 'faturalar', label: 'Faturalar' },
+    { sheet: 'İnşaatYönetimi', label: 'İnşaat Yönetimi', tables: [
+      { sheet: 'İnşaat_Projeler', ds: 'projeler', label: 'Projeler' },
+      { sheet: 'İnşaat_Faturalar', ds: 'faturalar', label: 'Faturalar' },
     ] },
-    { sheet: 'EmlakYonetimi', label: 'Emlak Yönetimi', tables: [
+    { sheet: 'EmlakYönetimi', label: 'Emlak Yönetimi', tables: [
       { sheet: 'Emlak_Binalar', ds: 'binalar', label: 'Bina kartları' },
-      { sheet: 'Emlak_BinaKatlari', parent: 'binalar', field: 'katlar', fk: 'bina_id', label: 'Bina kat alanları' },
-      { sheet: 'Emlak_Subeler', ds: 'subeler', label: 'Şube kartları' },
-      { sheet: 'Emlak_SubeReklamlar', parent: 'subeler', field: 'reklamlar', fk: 'sube_kodu', label: 'Şube reklam ve tabelaları' },
+      { sheet: 'Emlak_BinaKatları', parent: 'binalar', field: 'katlar', fk: 'bina_id', label: 'Bina kat alanları' },
+      { sheet: 'Emlak_Şubeler', ds: 'subeler', label: 'Şube kartları' },
+      { sheet: 'Emlak_ŞubeReklamları', parent: 'subeler', field: 'reklamlar', fk: 'sube_kodu', label: 'Şube reklam ve tabelaları' },
       { sheet: 'Emlak_Gayrimenkuller', ds: 'gayrimenkuller', label: 'Gayrimenkuller' },
-      { sheet: 'Emlak_GmMalikler', parent: 'gayrimenkuller', field: 'malikler', fk: 'gayrimenkul_no', label: 'Gayrimenkul malikleri' },
-      { sheet: 'Emlak_GmBolumler', ds: 'bolumler', label: 'Kat / bölüm kullanımları' },
+      { sheet: 'Emlak_GmMalikleri', parent: 'gayrimenkuller', field: 'malikler', fk: 'gayrimenkul_no', label: 'Gayrimenkul malikleri' },
+      { sheet: 'Emlak_GmBölümleri', ds: 'bolumler', label: 'Kat / bölüm kullanımları' },
       { sheet: 'Emlak_DASK', ds: 'dask', label: 'DASK poliçeleri' },
       { sheet: 'Emlak_Vergi', ds: 'vergi', label: 'Emlak vergisi ödemeleri' },
-      { sheet: 'Emlak_Tasinmaz', ds: 'tasinmaz', label: 'Taşınmaz işlemleri' },
+      { sheet: 'Emlak_Taşınmaz', ds: 'tasinmaz', label: 'Taşınmaz işlemleri' },
     ] },
-    { sheet: 'Talep Yönetimi', label: 'Talep Yönetimi', tables: [
+    { sheet: 'TalepYönetimi', label: 'Talep Yönetimi', tables: [
       { sheet: 'Talep_Talepler', ds: 'talepler', label: 'Talepler' },
-      { sheet: 'Talep_IsEmirleri', ds: 'isEmirleri', label: 'İş emirleri' },
-      { sheet: 'Talep_Gorevler', ds: 'gorevler', label: 'Görevler' },
-      { sheet: 'Talep_GorevYorumlari', parent: 'gorevler', field: 'yorumlar', fk: 'gorev_no', label: 'Görev yorumları' },
+      { sheet: 'Talep_İşEmirleri', ds: 'isEmirleri', label: 'İş emirleri' },
+      { sheet: 'Talep_Görevler', ds: 'gorevler', label: 'Görevler' },
+      { sheet: 'Talep_GörevYorumları', parent: 'gorevler', field: 'yorumlar', fk: 'gorev_no', label: 'Görev yorumları' },
       { sheet: 'Talep_Firmalar', ds: 'firmalar', label: 'Görev atanan firmalar' },
-      { sheet: 'Talep_CagriMerkezleri', ds: 'cagri', label: 'Çağrı merkezleri' },
+      { sheet: 'Talep_ÇağrıMerkezleri', ds: 'cagri', label: 'Çağrı merkezleri' },
     ] },
     { sheet: 'Kibele', label: 'Satın Alma (Kibele)', tables: [
       { sheet: 'Kibele_Formlar', ds: 'satinAlma', label: 'Satın alma formları' },
       { sheet: 'Kibele_Kalemler', parent: 'satinAlma', field: 'kalemler', fk: 'tal_no', label: 'Form kalemleri' },
-      { sheet: 'Kibele_Tarihce', parent: 'satinAlma', field: 'tarihce', fk: 'tal_no', label: 'Onay ve işlem tarihçesi' },
-      { sheet: 'Kibele_Tedarikciler', ds: 'tedarikciler', label: 'Tedarikçiler' },
+      { sheet: 'Kibele_Tarihçe', parent: 'satinAlma', field: 'tarihce', fk: 'tal_no', label: 'Onay ve işlem tarihçesi' },
+      { sheet: 'Kibele_Tedarikçiler', ds: 'tedarikciler', label: 'Tedarikçiler' },
     ] },
   ];
   // Modüllerden önce gelen genel sekmeler (özet sekmesi yok)
-  const TOP = [{ sheet: 'Kullanicilar', ds: 'kullanicilar', label: 'Kullanıcılar ve roller' }, { sheet: 'Notlar', ds: 'notlar', label: 'Yönetici notları ve son tarihler' }, { sheet: 'Atolyeler', ds: 'atolyeler', label: 'Atölye çalışmaları (kayıtlı ve paylaşılan)' }, { sheet: 'Degisiklikler', ds: 'degisiklikler', label: 'Değişiklik geçmişi (kim, ne zaman, eski → yeni)' }];
+  const TOP = [{ sheet: 'Kullanıcılar', ds: 'kullanicilar', label: 'Kullanıcılar ve roller' }, { sheet: 'Notlar', ds: 'notlar', label: 'Yönetici notları ve son tarihler' }, { sheet: 'Atölyeler', ds: 'atolyeler', label: 'Atölye çalışmaları (kayıtlı ve paylaşılan)' }, { sheet: 'Değişiklikler', ds: 'degisiklikler', label: 'Değişiklik geçmişi (kim, ne zaman, eski → yeni)' }];
   const TABLES = TOP.concat(MODULES.flatMap((m) => m.tables.map((t) => ({ ...t, mod: m }))));
   EX.TOP = TOP;
   const DERIVED = ['reklam', 'lokasyon']; // şubelerden yeniden üretilir
@@ -129,19 +129,19 @@
     const now = new Date();
     const sheets = [];
     const count = (t) => (t.ds ? src[t.ds].length : src[t.parent].reduce((s, p) => s + (p[t.field] || []).length, 0));
-    sheets.push({ name: '_Bilgi', widths: [24, 60], aoa: [['alan', 'deger'], ['uygulama', 'isleyis-portal'], ['sema_surumu', SCHEMA_VER], ['dosya_turu', demo ? 'Deneme verisi (kurgusal)' : only ? 'Kısmi yedek' : 'Tam yedek'], ['olusturma', now.toISOString()], ['olusturan', DB.ME.ad], ['sekmeler', TABLES.filter(pick).map((t) => t.sheet).join(', ')], ['not', 'Sütun başlıkları alan kimlikleridir; değiştirmeyin. Satır ekleyip silebilir, hücreleri düzenleyebilirsiniz.']] });
+    sheets.push({ name: '_Bilgi', widths: [24, 60], aoa: [['alan', 'değer'], ['uygulama', 'işleyiş-portal'], ['şema_sürümü', SCHEMA_VER], ['dosya_türü', demo ? 'Deneme verisi (kurgusal)' : only ? 'Kısmi yedek' : 'Tam yedek'], ['oluşturma', now.toISOString()], ['oluşturan', DB.ME.ad], ['sekmeler', TABLES.filter(pick).map((t) => t.sheet).join(', ')], ['not', 'Sütun başlıkları alan kimlikleridir; değiştirmeyin. Satır ekleyip silebilir, hücreleri düzenleyebilirsiniz.']] });
     TOP.filter(pick).forEach((t) => { const fs = tableFields(t, src); const head = fs.map(snake); sheets.push({ name: t.sheet, filter: true, widths: head.map((h) => Math.min(40, Math.max(12, h.length + 4))), aoa: [head, ...src[t.ds].map((r) => fs.map((k) => out(r[k])))] }); });
 
     MODULES.forEach((m) => {
       const ts = m.tables.filter(pick); if (!ts.length) return;
-      const ov = [['tablo_sekmesi', 'aciklama', 'kayit_sayisi', 'alan_id', 'alan_etiketi', 'baglanti']];
+      const ov = [['tablo_sekmesi', 'açıklama', 'kayıt_sayısı', 'alan_kimliği', 'alan_etiketi', 'bağlantı']];
       ts.forEach((t) => { const fs = tableFields(t, src); fs.forEach((k, i) => ov.push([i ? '' : t.sheet, i ? '' : t.label, i ? '' : count(t), snake(k), labelOf(t.ds || t.parent, k), i ? '' : t.parent ? `${t.fk} → ${MODULES.flatMap((x) => x.tables).find((x) => x.ds === t.parent).sheet}` : `anahtar: ${snake(DB.KEYS[t.ds])}`])); if (t.parent) ov.push(['', '', '', t.fk, 'Ana kaydın anahtarı', '']); });
       sheets.push({ name: m.sheet, widths: [24, 28, 12, 28, 30, 36], aoa: ov });
       ts.forEach((t) => {
         const fs = tableFields(t, src);
         let head, rows;
         if (t.ds) { head = fs.map(snake); rows = src[t.ds].map((r) => fs.map((k) => out(r[k]))); }
-        else { const pk = keyOfParent(t); head = [t.fk, 'sira', ...fs.map(snake)]; rows = []; src[t.parent].forEach((p) => (p[t.field] || []).forEach((c, i) => rows.push([p[pk], i + 1, ...fs.map((k) => out(c[k]))]))); }
+        else { const pk = keyOfParent(t); head = [t.fk, 'sıra', ...fs.map(snake)]; rows = []; src[t.parent].forEach((p) => (p[t.field] || []).forEach((c, i) => rows.push([p[pk], i + 1, ...fs.map((k) => out(c[k]))]))); }
         sheets.push({ name: t.sheet, filter: true, widths: head.map((h) => Math.min(40, Math.max(10, h.length + 2))), aoa: [head, ...rows] });
       });
     });
@@ -149,15 +149,19 @@
   }
   const stamp = () => { const d = new Date(); return `${DB.iso(d)}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`; };
   async function save(name, sheets) { const buf = await run('write', { sheets }); UI.download(name, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); return buf.byteLength; }
-  EX.backup = async () => { const sh = buildSheets(DB.DS); await save(`IsleyisPortal_Veri_${stamp()}.xlsx`, sh); DB.LS.set('lastBackup', new Date().toISOString()); window.dispatchEvent(new Event('db:backup')); return sh; };
-  EX.backupPartial = async (sheetNames) => { await save(`IsleyisPortal_Kismi_${sheetNames.length === 1 ? sheetNames[0] : 'Secim'}_${stamp()}.xlsx`, buildSheets(DB.DS, { only: sheetNames })); DB.LS.set('lastExport', new Date().toISOString()); window.dispatchEvent(new Event('db:backup')); };
-  EX.demo = async () => { await save('IsleyisPortal_Deneme_Verisi.xlsx', buildSheets(DB.DEMO, { demo: true })); };
-  EX.template = async () => { const empty = Object.fromEntries(Object.keys(DB.DS).map((k) => [k, []])); await save('IsleyisPortal_Bos_Sablon.xlsx', buildSheets(empty)); };
+  EX.backup = async () => { const sh = buildSheets(DB.DS); await save(`İşleyişPortal_Veri_${stamp()}.xlsx`, sh); DB.LS.set('lastBackup', new Date().toISOString()); window.dispatchEvent(new Event('db:backup')); return sh; };
+  EX.backupPartial = async (sheetNames) => { await save(`İşleyişPortal_Kısmi_${sheetNames.length === 1 ? sheetNames[0] : 'Seçim'}_${stamp()}.xlsx`, buildSheets(DB.DS, { only: sheetNames })); DB.LS.set('lastExport', new Date().toISOString()); window.dispatchEvent(new Event('db:backup')); };
+  EX.demo = async () => { await save('İşleyişPortal_Deneme_Verisi.xlsx', buildSheets(DB.DEMO, { demo: true })); };
+  EX.template = async () => { const empty = Object.fromEntries(Object.keys(DB.DS).map((k) => [k, []])); await save('İşleyişPortal_Boş_Şablon.xlsx', buildSheets(empty)); };
   EX.buildSheets = buildSheets; EX.run = run;
 
   /* ---------------- İçe aktarma ---------------- */
+  // Sekme adı eşleştirme: Türkçe karakterli yeni adlar ve eski ASCII adlar (ör. Emlak_Subeler, Kullanicilar) birlikte tanınır
+  const fold = (s) => String(s).toLocaleLowerCase('tr-TR').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\s_]/g, '');
+  const LEGACY = { 'emlak_gmmalikleri': 'emlakgmmalikler', 'emlak_gmbolumleri': 'emlakgmbolumler', 'emlak_subereklamlari': 'emlaksubereklamlar' };
+  const sheetOf = (wb, t) => { if (wb.sheets[t.sheet]) return wb.sheets[t.sheet]; const want = fold(t.sheet); const alt = LEGACY[t.sheet.toLocaleLowerCase('tr-TR').replace(/ı/g, 'i').normalize('NFD').replace(/[\u0300-\u036f]/g, '')]; const n = wb.names.find((x) => fold(x) === want || (alt && fold(x) === alt)); return n ? wb.sheets[n] : null; };
   function parse(wb) {
-    const known = TABLES.filter((t) => wb.sheets[t.sheet]);
+    const known = TABLES.filter((t) => sheetOf(wb, t));
     if (!known.length) throw new Error('Dosyada tanınan bir tablo sekmesi yok. Örnek düzen için Boş Şablon İndir ile şablonu inceleyin.');
     const data = {}; const report = []; const issues = [];
     const MAXI = 600; const issue = (sheet, row, col, msg) => { if (issues.length < MAXI) issues.push({ sheet, row, col, msg }); };
@@ -178,7 +182,7 @@
       return v;
     };
     known.filter((t) => t.ds).forEach((t) => {
-      const [head = [], ...rows] = wb.sheets[t.sheet]; const demoRows = DB.DEMO[t.ds];
+      const [head = [], ...rows] = sheetOf(wb, t); const demoRows = DB.DEMO[t.ds];
       const fs = new Set(tableFields(t, DB.DS).map(snake));
       const cam = camelOf(t.ds, demoRows.slice(0, 200)); const keys = head.map((h) => cam(String(h).trim()));
       const unknown = head.map((h) => String(h).trim()).filter((h) => h && fs.size && !fs.has(h));
@@ -196,8 +200,8 @@
     });
     known.filter((t) => t.parent).forEach((t) => {
       const parents = data[t.parent]; if (!parents) { report.push({ sheet: t.sheet, n: 0, skip: 0, uyari: 'ana tablo dosyada yok, atlandı' }); return; }
-      const [head = [], ...rows] = wb.sheets[t.sheet]; const demoKids = DB.DEMO[t.parent].slice(0, 300).flatMap((p) => p[t.field] || []);
-      const cam = camelOf(null, demoKids); const fki = head.indexOf(t.fk); const si = head.indexOf('sira');
+      const [head = [], ...rows] = sheetOf(wb, t); const demoKids = DB.DEMO[t.parent].slice(0, 300).flatMap((p) => p[t.field] || []);
+      const cam = camelOf(null, demoKids); const fki = head.indexOf(t.fk); const si = head.indexOf('sıra') >= 0 ? head.indexOf('sıra') : head.indexOf('sira');
       const idx = new Map(parents.map((p) => [String(p[keyOfParent(t)]), p])); let n = 0, skip = 0;
       const recs = rows.filter((r) => r.some((c) => c !== '')).map((r) => ({ r, s: Number(r[si]) || 0 })).sort((a, b) => a.s - b.s);
       recs.forEach(({ r }, ri) => { const p = idx.get(String(r[fki])); if (!p) { skip++; issue(t.sheet, ri + 2, t.fk, `Ana kayıt bulunamadı: “${r[fki]}”`); return; } const o = {}; head.forEach((h, i) => { if (i === fki || i === si || !h) return; const k = cam(String(h)); o[k] = inp(r[i], sampleOf(demoKids, k)); }); p[t.field].push(o); n++; });
@@ -208,7 +212,8 @@
       data.reklam = []; data.subeler.forEach((s) => s.reklamlar.forEach((r, i) => data.reklam.push({ id: `${s.kod}-${i}`, subeKod: s.kod, subeAdi: s.ad, ...r })));
       data.lokasyon = data.subeler.map((s) => ({ kod: s.kod, ad: s.ad, tip: s.tip, il: s.il, acilis: s.acilis, kapanis: s.kapanis, durum: s.aktif === false || s.kapanis ? 'Kapalı' : 'Açık' }));
     }
-    const bilgi = Object.fromEntries((wb.sheets._Bilgi || []).slice(1).map((r) => [r[0], r[1]]));
+    const bilgi0 = Object.fromEntries((wb.sheets._Bilgi || []).slice(1).map((r) => [fold(r[0]), r[1]]));
+    const bilgi = { olusturma: bilgi0.olusturma || '', dosya_turu: bilgi0.dosyaturu || bilgi0.dosya_turu || '' };
     return { data, report, bilgi, issues };
   }
   // Mevcut veriyle fark: eklenen / silinen / güncellenen kayıtlar ve değişen hücre örnekleri
