@@ -297,7 +297,7 @@
       hizmeteBaslama: statu === 'Proje Tamamlandı' && chance(0.5) ? iso(bitis) : '', mimar, statu, baslangic: iso(bas), sonStatu: iso(bitis > TODAY ? TODAY : bitis), hedefBitis: iso(bitis),
       insaatMuh: chance(0.4) ? pick(MUHENDISLER) : '', makinaMuh: chance(0.35) ? pick(MUHENDISLER) : '', elektrikMuh: chance(0.45) ? pick(MUHENDISLER) : '',
       m2: tur === 'Yeni Yer Değerlendirme' || tur === 'Tadilat' ? rf(80, 900) : 0, butce, gerceklesen, ilerleme, gecici: statu === 'Proje Tamamlandı' && chance(0.6) ? iso(addDays(bitis, ri(5, 30))) : '',
-      puan: statu === 'Proje Tamamlandı' ? rf(2.5, 5, 1) : null, oncelik: wpick([['Normal', 70], ['Yüksek', 22], ['Acil', 8]]),
+      oncelik: wpick([['Normal', 70], ['Yüksek', 22], ['Acil', 8]]),
     });
   }
   projeler.sort((a, b) => (a.baslangic < b.baslangic ? 1 : -1));
@@ -409,7 +409,7 @@
     const uzman = ['Teklif', 'Satın Alma', 'Sipariş'].includes(phase) || (phase === 'Tamamlandı' && chance(0.4)) || (durum === 'Doğrudan Alım Yetkisi Onaylandı') ? pick(UZMANLAR) : '';
     const siparis = ['Sipariş', 'Tamamlandı'].includes(phase) ? (chance(0.15) ? `S${Y}-${ri(4000, 5500)} ; S${Y}-${ri(4000, 5500)}` : `S${Y}-${ri(4000, 5500)}`) : '';
     const items = makeItems();
-    const onayci = phase === 'Onay' && !mine ? (chance(0.45) ? ME.ad : pick(YONETICILER)) : pick(YONETICILER);
+    const onayci = pick(YONETICILER); // onay yöneticilerdedir (mimar / mühendis onaycı olmaz)
     const konu = `${saLoc()} - ${pick(SA_ITEMS)}`;
     satinAlma.push({
       talNo: `T${tarih.getFullYear()}-${saNo}`, tarih: iso(tarih), durum, phase, konu, talepEden: mine ? ME.ad : person(), talepEdenBirim: birim, uzman, siparisNo: siparis,
@@ -459,7 +459,6 @@
   });
   const tedarikciler = FIRMS.map((f, i) => ({ id: String(5000 + i * 7), ad: `${f} ${pick(['Ltd. Şti.', 'A.Ş.', 'San. Tic. Ltd. Şti.'])}`, kisa: f, kategori: /Mobilya/.test(f) ? 'Mobilya' : /Elektrik|Aydınlatma/.test(f) ? 'Elektrik' : /Isı|Klima|Mekanik|Tesisat/.test(f) ? 'Mekanik' : /Folyo|Tabela|Reklam|Grafik/.test(f) ? 'Reklam/Tabela' : /Peyzaj|Tesis Yönetimi|Teknik Servis/.test(f) ? 'Hizmet' : /Asansör|Yangın|Kilit/.test(f) ? 'Güvenlik/Sistem' : 'İnşaat', vergiNo: String(ri(1000000000, 9999999999)), il: pick(LOC).il, yetkili: person(), telefon: `0 000 ${ri(100, 999)} ${pad(ri(10, 99))} ${pad(ri(10, 99))}`, eposta: `info@${f.toLocaleLowerCase('tr-TR').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c').replace(/\s+/g, '')}.example`, puan: rf(2.8, 5, 1), aktifIs: ri(0, 18), ciro: ri(80, 9000) * 1000, durum: wpick([['Onaylı', 80], ['Değerlendirmede', 12], ['Askıda', 8]]), sonDegerlendirme: ago(ri(5, 300)) }));
   const tasinmaz = Array.from({ length: 90 }, (_, i) => { const g = pick(gayrimenkuller); const yr = ri(2010, 2020); return { id: String(i + 1), yil: yr, tarih: iso(new Date(yr, ri(0, 11), ri(1, 28))), gayrimenkulNo: g.no, binaAdi: g.binaAdi, il: g.il, islem: wpick([['Alım', 25], ['Satış', 25], ['Kiralama', 35], ['Tahliye', 15]]), tutar: ri(20, 4000) * 1000, girisYapan: pick(PEOPLE) }; }).sort((a, b) => (a.tarih < b.tarih ? 1 : -1));
-  const cagri = ['İstanbul Avrupa Çağrı Merkezi', 'İstanbul Anadolu Çağrı Merkezi', 'Ankara Çağrı Merkezi', 'İzmir Çağrı Merkezi', 'Güneydoğu Bölge Çağrı Merkezi', 'Karadeniz Bölge Çağrı Merkezi'].map((ad, i) => ({ id: String(i + 1), ad, sorumlu: person(), kullaniciSayisi: ri(4, 28), telefon: `0 000 ${ri(100, 999)} ${pad(ri(10, 99))} ${pad(ri(10, 99))}`, aktif: chance(0.9) ? 'Aktif' : 'Pasif', bolge: pick(['Marmara', 'İç Anadolu', 'Ege', 'Karadeniz']) }));
   const reklam = []; subeler.forEach((s) => s.reklamlar.forEach((r, i) => reklam.push({ id: `${s.kod}-${i}`, subeKod: s.kod, subeAdi: s.ad, ...r })));
   const lokasyon = subeler.map((s) => ({ kod: s.kod, ad: s.ad, tip: s.tip, il: s.il, acilis: s.acilis, kapanis: s.kapanis, durum: s.aktif ? 'Açık' : 'Kapalı' }));
 
@@ -607,8 +606,8 @@
     notlar.push({ id: `NOT-${notlar.length + 1}`, gonderenSicil: g.sicil, gonderen: g.ad, gonderenRol: g.rol, aliciSicil: ME.sicil, alici: ME.ad, metin, olusturma: ago(once), sonTarih: ahead(gun), oncelik: 'Normal', durum, kayitDs: ds, kayitId: String(id), ...(durum === 'Tamamlandı' ? { tamamlanma: ago(Math.max(0, once - 3)) } : {}) });
   });
   const ekler = []; // kayıtlara eklenen notlar ve ek dokümanlar (dosya içerikleri IndexedDB'de)
-  const DS = { kullanicilar, ekler, yetkiTalepleri, notlar, atolyeler, degisiklikler, binalar, subeler, gayrimenkuller, bolumler, projeler, faturalar, talepler, isEmirleri, gorevler, firmalar, satinAlma, dask, vergi, tedarikciler, tasinmaz, cagri, reklam, lokasyon };
-  const KEYS = { kullanicilar: 'sicil', yetkiTalepleri: 'id', ekler: 'id', notlar: 'id', atolyeler: 'id', degisiklikler: 'id', binalar: 'id', subeler: 'kod', gayrimenkuller: 'no', bolumler: 'id', projeler: 'kod', faturalar: 'no', talepler: 'talepNo', isEmirleri: 'isEmriNo', gorevler: 'gorevNo', firmalar: 'id', satinAlma: 'talNo', dask: 'policeNo', vergi: 'id', tedarikciler: 'id', tasinmaz: 'id', cagri: 'id', reklam: 'id', lokasyon: 'kod' };
+  const DS = { kullanicilar, ekler, yetkiTalepleri, notlar, atolyeler, degisiklikler, binalar, subeler, gayrimenkuller, bolumler, projeler, faturalar, talepler, isEmirleri, gorevler, firmalar, satinAlma, dask, vergi, tedarikciler, tasinmaz, reklam, lokasyon };
+  const KEYS = { kullanicilar: 'sicil', yetkiTalepleri: 'id', ekler: 'id', notlar: 'id', atolyeler: 'id', degisiklikler: 'id', binalar: 'id', subeler: 'kod', gayrimenkuller: 'no', bolumler: 'id', projeler: 'kod', faturalar: 'no', talepler: 'talepNo', isEmirleri: 'isEmriNo', gorevler: 'gorevNo', firmalar: 'id', satinAlma: 'talNo', dask: 'policeNo', vergi: 'id', tedarikciler: 'id', tasinmaz: 'id', reklam: 'id', lokasyon: 'kod' };
 
   // Eksik alanlı (içe aktarılmış) kayıtların ekranları bozmaması için zorunlu alanları tamamla
   const ARR_FIELDS = { subeler: ['reklamlar'], binalar: ['katlar'], gayrimenkuller: ['malikler'], satinAlma: ['kalemler', 'tarihce'], gorevler: ['yorumlar'], projeler: ['zaman'] };

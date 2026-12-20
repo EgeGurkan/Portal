@@ -35,7 +35,6 @@
       { sheet: 'Talep_Görevler', ds: 'gorevler', label: 'Görevler' },
       { sheet: 'Talep_GörevYorumları', parent: 'gorevler', field: 'yorumlar', fk: 'gorev_no', label: 'Görev yorumları' },
       { sheet: 'Talep_Firmalar', ds: 'firmalar', label: 'Görev atanan firmalar' },
-      { sheet: 'Talep_ÇağrıMerkezleri', ds: 'cagri', label: 'Çağrı merkezleri' },
     ] },
     { sheet: 'Kibele', label: 'Satın Alma (Kibele)', tables: [
       { sheet: 'Kibele_Formlar', ds: 'satinAlma', label: 'Satın alma formları' },

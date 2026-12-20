@@ -152,9 +152,9 @@
     if (foot) { const f = box.querySelector('.modal-foot'); if (typeof foot === 'string') f.innerHTML = foot; else f.appendChild(foot); }
     document.body.append(ov, box);
     const prev = document.activeElement;
-    const close = () => { ov.remove(); box.remove(); setTimeout(cleanCombos, 0); const i = stack.indexOf(layer); if (i >= 0) stack.splice(i, 1); onClose && onClose(); prev && prev.focus && prev.focus(); };
+    const close = () => { ov.remove(); box.remove(); setTimeout(cleanCombos, 0); const i = stack.indexOf(layer); if (i >= 0) stack.splice(i, 1); if (!stack.length) document.documentElement.classList.remove('layer-lock'); onClose && onClose(); prev && prev.focus && prev.focus(); };
     const layer = { el: box, close };
-    stack.push(layer);
+    stack.push(layer); document.documentElement.classList.add('layer-lock'); // pencere açıkken yalnızca pencere kayar
     ov.onclick = close; box.querySelectorAll('[data-close]').forEach((b) => (b.onclick = close));
     setTimeout(() => { const f = box.querySelector('input:not([type=hidden]):not([disabled]),select,textarea,.btn-primary'); (f || box.querySelector('[data-close]')).focus(); }, 30);
     return layer;

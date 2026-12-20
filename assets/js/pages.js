@@ -52,12 +52,10 @@
     vergi: [C('gayrimenkulNo', 'Gayrimenkul No', 'link'), C('binaAdi', 'Bina Adı', 'strong'), C('il', 'İl'), C('yil', 'Yıl'), C('tur', 'Vergi Türü'), C('taksit', 'Taksit'), C('tutar', 'Tutar', 'money', { sum: true }), C('vade', 'Vade', 'date'), C('odeme', 'Ödeme Tarihi', 'date'), C('durum', 'Durum', 'badge')],
     tedarikciler: [C('ad', 'Tedarikçi', 'strong', { w: 220 }), C('kategori', 'Kategori'), C('il', 'İl'), C('yetkili', 'Yetkili', 'person'), C('telefon', 'Telefon'), C('eposta', 'E-posta', null, { hidden: true }), C('puan', 'Puan', 'num', { dec: 1, render: (r) => stars(r.puan) }), C('aktifIs', 'Aktif İş', 'int'), C('ciro', 'Yıllık Ciro', 'money', { sum: true }), C('durum', 'Durum', 'badge'), C('sonDegerlendirme', 'Son Değerlendirme', 'date')],
     tasinmaz: [C('tarih', 'Tarih', 'date'), C('yil', 'Yıl'), C('gayrimenkulNo', 'Gayrimenkul No', 'link'), C('binaAdi', 'Bina Adı', 'strong'), C('il', 'İl'), C('islem', 'İşlem', 'badge'), C('tutar', 'Tutar', 'money', { sum: true }), C('girisYapan', 'Giriş Yapan')],
-    cagri: [C('ad', 'Çağrı Merkezi', 'strong'), C('bolge', 'Bölge'), C('sorumlu', 'Sorumlu', 'person'), C('kullaniciSayisi', 'Kullanıcı Sayısı', 'int', { sum: true, dec: 0 }), C('telefon', 'Telefon'), C('aktif', 'Durum', 'badge')],
     reklam: [C('subeKod', 'Şube Kodu', 'link'), C('subeAdi', 'Şube Adı', 'strong'), C('tip', 'Reklam Tipi'), C('boy', 'Boy (m)', 'num'), C('en', 'En (m)', 'num'), C('yon', 'Tek/Çift Yön'), C('isikli', 'Işıklı/Işıksız', 'badge'), C('beyan', 'Beyan Alanı (m²)', 'num', { sum: true })],
     lokasyon: [C('kod', 'Şube/Birim Kodu', 'link'), C('ad', 'Şube/Birim Adı', 'strong'), C('tip', 'Tip'), C('il', 'İl'), C('acilis', 'Açılış Tarihi', 'date'), C('kapanis', 'Kapanış Tarihi', 'date'), C('durum', 'Durum', 'badge')],
     bolumler: [C('gayrimenkulNo', 'Gayrimenkul No', 'link'), C('binaAdi', 'Bina Adı', 'strong'), C('alanTuru', 'Alan Kullanım Türü'), C('birimAdi', 'Şube/Birim Adı'), C('birimKodu', 'Şube/Birim Kodu'), C('katNo', 'Kat No'), C('toplam', 'Toplam Kat Alanı (m²)', 'num', { sum: true }), C('kullanim', 'Kullanım Alanı (m²)', 'num', { sum: true }), C('durum', 'Alan Kullanım Durumu', 'badge'), C('yerlesme', 'Yerleştiği Tarih', 'date'), C('bosaltma', 'Boşalttığı Tarih', 'date')],
     firmalar: [C('ad', 'Firma', 'strong', { w: 200 }), C('yuk', 'Hakedişi Girilmemiş İş', 'int', { value: (r) => firmLoad(r.ad), render: (r) => loadBadge(r) }), C('toplamIs', 'Toplam Görev', 'int', { value: (r) => DB.gorevler.filter((g) => g.firma === r.ad).length }), C('kategori', 'Kategori'), C('yetkili', 'Yetkili', 'person'), C('telefon', 'Telefon'), C('eposta', 'E-posta'), C('aktif', 'Durum', 'badge'), C('aciklama', 'Açıklama', null, { hidden: true })],
-    drafts: [C('id', 'Taslak', 'link'), C('guncelleme', 'Son Güncelleme', 'date'), C('konu', 'Konu', 'strong', { w: 340 }), C('kalem', 'Kalem Sayısı', 'int'), C('toplam', 'Tutar', 'money'), C('adim', 'Adım')],
   };
   /* ---------------- Son tarih geri sayımı (açık işler) ---------------- */
   const OPEN_FAT = (r) => !/ödendi|reddedildi/i.test(r.durum || '');
@@ -436,7 +434,8 @@
   const gmView = (id, label, f, desc) => L(id, label, { ds: 'gayrimenkuller', filter: f, modes: ['table', 'map'], map: mapGM, desc });
   const projeRows = (f) => () => DB.projeler.filter(f);
   const mine = (v) => v === ME.ad;
-  const draftRows = () => DB.LS.get('drafts', []).map((d) => ({ id: d.id, guncelleme: d.updated, konu: d.konu || '(Konu girilmedi)', kalem: (d.kalemler || []).filter((k) => k.kalem).length, toplam: (d.kalemler || []).reduce((s, k) => s + (Number(k.tutar) || 0), 0), adim: `${(d.step || 0) + 1}/5` }));
+  // Taslaklar "Oluşturduğum Talepler" listesinin en üstünde Taslak durumuyla görünür; tıklayınca sihirbazda kaldığı adımdan açılır
+  const draftForms = () => DB.LS.get('drafts', []).map((d) => ({ talNo: d.id, tarih: d.updated, durum: 'Taslak', phase: 'Taslak', konu: d.konu || '(Konu girilmedi)', talepEden: ME.ad, talepEdenBirim: ME.birim, uzman: '', siparisNo: '', toplam: (d.kalemler || []).reduce((t, k) => t + (Number(k.tutar) || 0), 0), kalemler: [], _draft: true }));
 
   const MODULES = [
     {
@@ -537,10 +536,8 @@
       id: 'satinalma', label: 'Satın Alma (Kibele)', icon: 'cart', desc: 'Satın alma formları ve tedarikçiler', tree: [
         L('yeni', 'Yeni Form Oluştur', { href: '#/sa/yeni', icon: 'plus', kw: 'yeni talep form oluştur' }),
         G('Bana Ait Formlar', 'user', [
-          L('onayimda', 'Onayımı Bekleyen Formlar', { kw: 'onayımda onay', ds: 'satinAlma', filter: (r) => r.phase === 'Onay' && mine(r.onayci), desc: 'Onayınızı bekleyen satın alma formları', cols: COLS.satinAlma.map((c) => (c.key === 'talepEdenBirim' ? { ...c, hidden: false } : c)) }),
-          L('aksiyon-bekleyenler', 'Aksiyon Bekleyen Formlarım', { kw: 'revizyon geri çekildi teklif süresi', ds: 'satinAlma', filter: (r) => mine(r.talepEden) && ['Teklif Süresi Sona Erdi', 'Geri çekildi', 'Revizyon Bekleniyor', 'Taslak olarak kaydedildi'].includes(r.durum), desc: 'Sizden işlem bekleyen formlar' }),
-          L('olusturdugum', 'Oluşturduğum Talepler', { ds: 'satinAlma', filter: (r) => mine(r.talepEden), chips: { key: 'phase', options: DB.SA_PHASES.map((p) => ({ value: p, label: p })) }, modes: ['table', 'board'], board: boardSA, cols: COLS.satinAlma.map((c) => (c.key === 'talepEden' ? { ...c, hidden: true } : c.key === 'talepEdenBirim' ? { ...c, hidden: false } : c)) }),
-          L('taslaklarim', 'Taslaklarım', { ds: 'drafts', rows: draftRows, key: 'id', cols: COLS.drafts, isNew: true, emptyText: 'Kaydedilmiş taslağınız yok. Yeni form oluşturduğunuzda taslaklar otomatik kaydedilir.' }),
+          L('onayimda', 'Onayımı Bekleyen Formlar', { yonetici: true, kw: 'onayımda onay', ds: 'satinAlma', filter: (r) => r.phase === 'Onay' && mine(r.onayci), desc: 'Onayınızı bekleyen satın alma formları', cols: COLS.satinAlma.map((c) => (c.key === 'talepEdenBirim' ? { ...c, hidden: false } : c)) }),
+          L('olusturdugum', 'Oluşturduğum Talepler', { ds: 'satinAlma', rows: () => draftForms().concat(DB.satinAlma.filter((r) => mine(r.talepEden))), key: 'talNo', kw: 'taslak taslaklarım', chips: { key: 'phase', options: DB.SA_PHASES.map((p) => ({ value: p, label: p })) }, modes: ['table', 'board'], board: boardSA, cols: COLS.satinAlma.map((c) => (c.key === 'talepEden' ? { ...c, hidden: true } : c.key === 'talepEdenBirim' ? { ...c, hidden: false } : c)) }),
           L('arsivim', 'Arşivlenen Formlarım', { kw: 'arşivim tamamlanan iptal', ds: 'satinAlma', filter: (r) => mine(r.talepEden) && ['Tamamlandı', 'İptal'].includes(r.phase) || (mine(r.talepEden) && r.durum === 'Doğrudan Alım Yetkisi Onaylandı' && daysBetween(r.tarih, TODAY) > 30) }),
         ], 'Oluşturduğunuz veya onayınızdaki formlar'),
         G('Bölüm ve Kurum', 'users', [
@@ -560,13 +557,13 @@
   const findLeaf = (mid, lid) => LEAVES.find((x) => x.mod.id === mid && x.leaf.id === lid);
 
   /* ---------------- Kayıt açma ---------------- */
-  const ROUTE = { binalar: (r) => `#/r/bina/${r.id}`, subeler: (r) => `#/r/sube/${r.kod}`, gayrimenkuller: (r) => `#/r/gm/${r.no}`, projeler: (r) => `#/r/proje/${r.kod}`, gorevler: (r) => `#/r/gorev/${r.gorevNo}`, satinAlma: (r) => `#/r/sa/${r.talNo}`, drafts: (r) => `#/sa/yeni?d=${r.id}` };
+  const ROUTE = { binalar: (r) => `#/r/bina/${r.id}`, subeler: (r) => `#/r/sube/${r.kod}`, gayrimenkuller: (r) => `#/r/gm/${r.no}`, projeler: (r) => `#/r/proje/${r.kod}`, gorevler: (r) => `#/r/gorev/${r.gorevNo}`, satinAlma: (r) => (r._draft ? `#/sa/yeni?d=${r.talNo}` : `#/r/sa/${r.talNo}`) };
   function openRecord(ds, r) { if (ROUTE[ds]) go(ROUTE[ds](r)); else recordDrawer(ds, r); }
   const linkTo = (ds, r, text) => (r ? `<a href="${ROUTE[ds] ? ROUTE[ds](r) : '#'}">${esc(text)}</a>` : esc(text));
 
   function recordDrawer(ds, r) {
     const cols = (COLS[ds] || []).filter((c) => !c.render || c.type);
-    const title = { faturalar: `Fatura ${r.no}`, talepler: `Talep ${r.talepNo}`, isEmirleri: `İş Emri ${r.isEmriNo}`, dask: `DASK ${r.policeNo}`, vergi: 'Vergi Ödemesi', tedarikciler: r.ad, tasinmaz: 'Taşınmaz Girişi', cagri: r.ad, reklam: 'Reklam Bilgisi', lokasyon: r.ad, bolumler: 'Gayrimenkul Bölümü' }[ds] || 'Kayıt';
+    const title = { faturalar: `Fatura ${r.no}`, talepler: `Talep ${r.talepNo}`, isEmirleri: `İş Emri ${r.isEmriNo}`, dask: `DASK ${r.policeNo}`, vergi: 'Vergi Ödemesi', tedarikciler: r.ad, tasinmaz: 'Taşınmaz Girişi', reklam: 'Reklam Bilgisi', lokasyon: r.ad, bolumler: 'Gayrimenkul Bölümü' }[ds] || 'Kayıt';
     const kv = (COLS[ds] || []).map((c) => { let v; if (c.render) v = c.render(r); else if (c.type === 'badge') v = badge(c.value ? c.value(r) : r[c.key]); else { const raw = c.value ? c.value(r) : r[c.key]; v = esc(c.type === 'date' ? fmtDate(raw) : c.type === 'money' ? fmtMoney(raw) : c.type === 'num' ? fmtNum(raw, c.dec ?? 2) : raw == null ? '' : raw); } return `<div><span>${esc(c.label)}</span><span>${v || '<span class="muted">—</span>'}</span></div>`; }).join('');
     let related = '';
     const gm = r.gayrimenkulNo && DB.get('gayrimenkuller', r.gayrimenkulNo);
@@ -656,7 +653,7 @@
     const cb = root.querySelector('[data-create]'); if (cb) cb.onclick = () => (cb.dataset.create === 'firma' ? (can('talep') ? firmaDialog(null, () => { g.refresh(); }) : YETKI.deny('talep')) : cb.dataset.create === 'fatura' ? faturaDialog(null, () => { g.refresh(); APP.refreshNav(); }) : APP.newTalep({ tip: cb.dataset.create === 'bankamatik' ? 'Bankamatik' : 'Hizmet Binası' }));
   }
   /* ---------------- CSV içe aktarma ---------------- */
-  const KEY_LABEL = { binalar: 'Bina No', subeler: 'Şube/Birim Kodu', gayrimenkuller: 'Gayrimenkul No', bolumler: 'Bölüm No', projeler: 'Proje Kodu', faturalar: 'Fatura No', talepler: 'Talep No', isEmirleri: 'İş Emri No', gorevler: 'Görev Numarası', satinAlma: 'Tal.No', dask: 'Poliçe No', vergi: 'Kayıt No', tedarikciler: 'Tedarikçi No', tasinmaz: 'Kayıt No', cagri: 'Kayıt No', reklam: 'Kayıt No', lokasyon: 'Şube/Birim Kodu' };
+  const KEY_LABEL = { binalar: 'Bina No', subeler: 'Şube/Birim Kodu', gayrimenkuller: 'Gayrimenkul No', bolumler: 'Bölüm No', projeler: 'Proje Kodu', faturalar: 'Fatura No', talepler: 'Talep No', isEmirleri: 'İş Emri No', gorevler: 'Görev Numarası', satinAlma: 'Tal.No', dask: 'Poliçe No', vergi: 'Kayıt No', tedarikciler: 'Tedarikçi No', tasinmaz: 'Kayıt No', reklam: 'Kayıt No', lokasyon: 'Şube/Birim Kodu' };
   function parseCell(c, v) {
     v = String(v == null ? '' : v).trim();
     if (!v) return '';
