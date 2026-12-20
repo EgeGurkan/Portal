@@ -776,10 +776,10 @@
   }
 
   /* ---------- Tur (Hızlı Gezinti Turu) ---------- */
-  // Aynı anda tek tur: tur açıkken yeniden başlatılırsa mevcut tur kapanır ve ilk adımdan başlar
+  // Aynı anda tek tur: tur açıkken düğmeye tekrar basılırsa hiçbir şey olmaz, mevcut tur etkilenmez
   let activeTour = null;
   function tour(steps, onDone) {
-    if (activeTour) activeTour(true);
+    if (activeTour) return;
     let i = 0; const spot = document.createElement('div'); spot.className = 'tour-spot'; const card = document.createElement('div'); card.className = 'tour-card';
     document.body.append(spot, card);
     const end = (silent) => { spot.remove(); card.remove(); document.removeEventListener('keydown', key); window.removeEventListener('resize', onResize); if (activeTour === end) activeTour = null; if (silent !== true) onDone && onDone(); };
@@ -824,5 +824,5 @@
   const startTc = () => { titleCaseIn(document.body); tcObs.observe(document.body, { childList: true, subtree: true, characterData: true }); };
   if (document.body) startTc(); else document.addEventListener('DOMContentLoaded', startTc);
 
-  window.UI = { icon, esc, copyText, countdown, capsLabel, fmtDate, fmtNum, fmtInt, fmtMoney, fmtCompact, relDate, daysBetween, norm, initials, tone, badge, toast, modal, drawer, confirmBox, dropdown, closeDropdown, vbar, hbar, donut, line, renderMap, exportCSV, exportXLSX: exportCSV, readXlsxRows, fieldId, toCSV, download, parseCSV, readFile, cellText, Grid, filterRows, combo, tour, SER, layers: stack };
+  window.UI = { icon, esc, copyText, countdown, capsLabel, fmtDate, fmtNum, fmtInt, fmtMoney, fmtCompact, relDate, daysBetween, norm, initials, tone, badge, toast, modal, drawer, confirmBox, dropdown, closeDropdown, vbar, hbar, donut, line, renderMap, exportCSV, exportXLSX: exportCSV, readXlsxRows, fieldId, toCSV, download, parseCSV, readFile, cellText, Grid, filterRows, combo, tour, tourActive: () => !!activeTour, SER, layers: stack };
 })();

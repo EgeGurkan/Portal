@@ -66,14 +66,17 @@
     const byId = new Map(items.map((x) => [x.id, x]));
     const order = lay.order.filter((id) => byId.has(id));
     items.forEach((x, i) => { if (order.includes(x.id)) return; let pos = 0; for (let j = i - 1; j >= 0; j--) { const k = order.indexOf(items[j].id); if (k >= 0) { pos = k + 1; break; } } order.splice(pos, 0, x.id); });
-    const grid = document.createElement('div'); grid.className = 'home-grid' + (homeEditing ? ' home-edit' : ''); grid.dataset.hgrid = ''; grid.title = '';
+    const isCustom = lay.order.length > 0 || Object.keys(lay.span).length > 0 || Object.keys(lay.h).length > 0;
+    const grid = document.createElement('div'); grid.className = 'home-grid' + (homeEditing ? ' home-edit' : '') + (isCustom ? ' home-dense' : ''); grid.dataset.hgrid = ''; grid.title = '';
     const anchor = q('[data-nodata]') || q('.hero'); anchor.after(grid);
     const hidden = [];
     const pack = (w) => {
-      if (!w || !w.isConnected) return;
+      if (!w || !w.isConnected || !grid.classList.contains('home-dense')) return;
       const h = w.classList.contains('sized') && w.style.height ? parseFloat(w.style.height) : (w.firstElementChild ? w.firstElementChild.getBoundingClientRect().height : w.getBoundingClientRect().height);
-      w.style.gridRowEnd = `span ${Math.max(4, Math.ceil((Math.max(40, h) + 16) / 8))}`;
+      const next = `span ${Math.max(4, Math.ceil((Math.max(40, h) + 16) / 8))}`;
+      if (w.style.gridRowEnd !== next) w.style.gridRowEnd = next;
     };
+    const enableDense = () => { if (!grid.classList.contains('home-dense')) { grid.classList.add('home-dense'); [...grid.children].forEach(pack); } };
     if (homeLayout._ro) { homeLayout._ro.disconnect(); homeLayout._ro = null; }
     const ro = window.ResizeObserver ? new ResizeObserver((entries) => {
       requestAnimationFrame(() => entries.forEach((en) => pack(en.target.closest('.hw'))));
@@ -114,6 +117,7 @@
       if (!grip && !rs) return; e.preventDefault();
       const w = (grip || rs).closest('.hw');
       if (grip) {
+        enableDense();
         w.classList.add('dragging');
         const mv = (ev) => {
           const t = document.elementFromPoint(ev.clientX, ev.clientY); const tw = t && t.closest('.hw');
@@ -127,6 +131,7 @@
         return;
       }
       // boyutlandırma
+      enableDense();
       const gap = parseFloat(getComputedStyle(grid).columnGap) || 16; const colW = (grid.clientWidth + gap) / 12;
       const r0 = w.getBoundingClientRect(); const x0 = e.clientX, y0 = e.clientY;
       let sp = Math.round((r0.width + gap) / colW), h = Math.round(r0.height);
@@ -708,6 +713,7 @@
   /* ---------------- Tur ---------------- */
   let tourTimer = 0;
   function startTour() {
+    if (UI.tourActive && UI.tourActive()) return;
     clearTimeout(tourTimer);
     if (location.hash !== '#/' && location.hash !== '') location.hash = '#/';
     tourTimer = setTimeout(() => UI.tour([
