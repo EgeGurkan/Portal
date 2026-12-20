@@ -100,7 +100,68 @@
   }
   const fatCols = COLS.faturalar; const at = fatCols.findIndex((c) => c.key === 'firma');
   fatCols.splice(at, 0, C('talepNo', 'Kibele Talep No', null, { render: (r) => (r.talepNo ? `<a href="#/r/sa/${esc(r.talepNo)}" onclick="event.stopPropagation()">${esc(r.talepNo)}</a>` : '<span class="muted">—</span>') }), C('siparisNo', 'Sipariş No'));
-  fatCols.push(C('borcBirim', 'Borç Kaydı (Şube / Bölüm)', null, { w: 200 }), C('sorumluMudurYrd', 'Sorumlu Müdür Yardımcısı', 'person'), C('aciklama', 'Açıklama', null, { w: 280, hidden: true }));
+  fatCols.push(C('borcBirim', 'Borç Kaydı (Şube / Bölüm)', null, { w: 200 }), C('sorumluMudurYrd', 'Sorumlu Müdür Yardımcısı', 'person'), C('aciklama', 'Açıklama', null, { w: 280, hidden: true }), C('kontrolEden', 'Kontrol Eden', 'person', { hidden: true }), C('muhasebeKontrol', 'Muhasebe Kontrolü', 'person', { hidden: true }), C('onaylayan', 'Onaylayan', 'person', { hidden: true }), C('onayTarihi', 'Onay Tarihi', 'date', { hidden: true }));
+
+  /* ---------------- Fatura onay akışı ----------------
+     1) Sorumlu mimar / mühendis faturanın ilk verilerini girer, kontrol eder ve muhasebeye gönderir
+     2) Muhasebe son kontrolleri yapar ve sorumlunun müdür yardımcısına iletir
+     3) Müdür yardımcısı kontrol eder ve onaylar → ödemeler servisi
+     Muhasebe ve müdür yardımcısı faturayı nedeniyle bir önceki adıma geri gönderebilir. */
+  const FA_S = { giris: 'Aksiyon Bekliyor', muh: 'Muhasebe Kontrolünde', my: 'Müdür Yardımcısı Onayında', odeme: 'Ödemeler Servisinde' };
+  const FA_STEPS = ['Giriş ve Kontrol', 'Muhasebe Kontrolü', 'Müdür Yardımcısı Onayı', 'Ödemeler Servisi'];
+  const FA_IDX = { 'Eşleşme Bekliyor': 0, 'Aksiyon Bekliyor': 0, 'Muhasebe Kontrolünde': 1, 'Müdür Yardımcısı Onayında': 2, 'Ödemeler Servisinde': 3, 'Ödendi': 4 };
+  const faStep = (f) => (f.durum in FA_IDX ? FA_IDX[f.durum] : -1);
+  const isMuhasebe = () => /muhasebe|finans/.test(UI.norm(`${ME.ekip || ''} ${ME.unvan || ''}`));
+  const faMY = (f) => { if (f.sorumluMudurYrd) return f.sorumluMudurYrd; const u = DB.kullanicilar.find((x) => x.ad === f.sorumlu); const m = u && u.amirSicil ? DB.get('kullanicilar', u.amirSicil) : null; return m ? m.ad : ''; };
+  // Oturumdaki kişinin bu faturada yapabileceği adım: 'giris' | 'muh' | 'my' | null
+  function faCan(f) {
+    const s = faStep(f); const vk = vekilOf();
+    if (s === 0) return f.sorumlu === ME.ad || (vk && f.sorumlu === vk) || (!f.sorumlu && !!ME.disiplin) ? 'giris' : null;
+    if (s === 1) return isMuhasebe() ? 'muh' : null;
+    if (s === 2) { const my = faMY(f); return my === ME.ad || (vk && my === vk) || (!my && ME.rol === 'Müdür Yardımcısı') ? 'my' : null; }
+    return null;
+  }
+  function faAdvance(f) {
+    const k = faCan(f); if (!k) return null;
+    if (k === 'giris') { const miss = [!f.firma && 'firma', !(Number(f.tutar) > 0) && 'tutar', !f.projeKod && 'proje kodu'].filter(Boolean); if (miss.length) return { err: `${f.no}: ${miss.join(', ')} eksik` }; return { patch: { durum: FA_S.muh, kontrolEden: ME.ad, kontrolTarihi: TODAY, iadeNot: '', sorumluMudurYrd: faMY(f) }, msg: 'kontrol edildi ve muhasebeye gönderildi' }; }
+    if (k === 'muh') return { patch: { durum: FA_S.my, muhasebeKontrol: ME.ad, muhasebeTarihi: TODAY, iadeNot: '', sorumluMudurYrd: faMY(f) }, msg: `muhasebe kontrolünden geçti, ${faMY(f) || 'müdür yardımcısı'} onayına iletildi` };
+    return { patch: { durum: FA_S.odeme, onaylayan: ME.ad, onayTarihi: TODAY, iadeNot: '' }, msg: 'onaylandı ve ödemeler servisine gönderildi' };
+  }
+  function faFlowHtml(f) {
+    const s = faStep(f); const red = f.durum === 'Reddedildi';
+    const who = [f.kontrolEden ? `${f.kontrolEden} · ${fmtDate(f.kontrolTarihi)}` : f.sorumlu || 'Sorumlu atanmadı', f.muhasebeKontrol ? `${f.muhasebeKontrol} · ${fmtDate(f.muhasebeTarihi)}` : 'Muhasebe birimi', f.onaylayan ? `${f.onaylayan} · ${fmtDate(f.onayTarihi)}` : faMY(f) || 'Müdür yardımcısı', f.durum === 'Ödendi' ? 'Ödendi' : 'Ödeme bekliyor'];
+    const now = s >= 0 && s < 3 ? [f.sorumlu || 'Sorumlu atanmadı', 'Muhasebe birimi', faMY(f) || 'Müdür yardımcısı'][s] : '';
+    return `<div class="fa-flow">${FA_STEPS.map((t, i) => `<div class="fa-st ${red ? '' : i < s || s === 4 ? 'done' : i === s ? 'cur' : ''}"><span class="n">${!red && (i < s || s === 4) ? '✓' : i + 1}</span><div><b>${t}</b><small>${esc(who[i])}</small></div></div>`).join('')}</div>
+      ${red ? `<div class="notice danger" style="margin-bottom:12px">${icon('xCircle', 'sm')}<span>Fatura reddedildi${f.redNot ? `: ${esc(f.redNot)}` : ''}</span></div>` : ''}
+      ${f.iadeNot && !red ? `<div class="notice warning" style="margin-bottom:12px">${icon('undo', 'sm')}<span><b>Geri gönderildi:</b> ${esc(f.iadeNot)}</span></div>` : ''}
+      ${now ? `<p class="muted fa-now">${icon('clock', 'sm')} Şu an <b>${FA_STEPS[s]}</b> adımında · ${esc(now)}${faCan(f) ? ' <span class="badge warning plain">Sizin işleminiz bekleniyor</span>' : ''}</p>` : ''}`;
+  }
+  function faActs(f) {
+    const k = faCan(f);
+    if (k === 'giris') return `<button class="btn btn-danger" data-a="fa-red">Reddet</button><button class="btn" data-a="fa-edit">${icon('edit', 'sm')}Bilgileri Düzenle</button><button class="btn btn-primary" data-a="fa-ok">${icon('send', 'sm')}Kontrol Ettim, Muhasebeye Gönder</button>`;
+    if (k === 'muh') return `<button class="btn" data-a="fa-back">${icon('undo', 'sm')}Sorumluya Geri Gönder</button><button class="btn btn-primary" data-a="fa-ok">${icon('send', 'sm')}Kontrol Tamam, Müdür Yardımcısına İlet</button>`;
+    if (k === 'my') return `<button class="btn" data-a="fa-back">${icon('undo', 'sm')}Muhasebeye Geri Gönder</button><button class="btn btn-success" data-a="fa-ok">${icon('check', 'sm')}Onayla</button>`;
+    return '<button class="btn" data-close>Kapat</button>';
+  }
+  const faNote = (title, label) => new Promise((res) => {
+    const f = document.createElement('div'); f.style.display = 'contents'; f.innerHTML = '<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>Gönder</button>'; let val = null;
+    const m = modal({ title, icon: 'edit', body: `<div class="field"><label for="fa_nt">${esc(label)} <span class="req">*</span></label><textarea class="textarea" id="fa_nt"></textarea></div>`, foot: f, onClose: () => res(val) });
+    f.querySelector('[data-ok]').onclick = () => { const v = m.el.querySelector('#fa_nt').value.trim(); if (v.length < 3) { m.el.querySelector('#fa_nt').classList.add('invalid'); return; } val = v; m.close(); };
+  });
+  async function faDo(f, act, done) {
+    if (act === 'fa-edit') { faturaDialog(f, done); return; }
+    if (act === 'fa-ok') { const r = faAdvance(f); if (!r) { toast('Bu adım sizde değil', { type: 'warn' }); return; } if (r.err) { toast(`${esc(r.err)}. Önce “Bilgileri Düzenle” ile tamamlayın.`, { type: 'error', ms: 7000 }); return; } DB.update('faturalar', f.no, r.patch); APP.undoToast(`<b>${esc(f.no)}</b> ${esc(r.msg)}`, done); done(); return; }
+    const k = faCan(f);
+    if (act === 'fa-back' && (k === 'muh' || k === 'my')) { const n = await faNote(k === 'muh' ? 'Sorumluya Geri Gönder' : 'Muhasebeye Geri Gönder', 'Geri gönderme nedeni'); if (n == null) return; DB.update('faturalar', f.no, { durum: k === 'muh' ? FA_S.giris : FA_S.muh, iadeNot: `${ME.ad} (${fmtDate(TODAY)}): ${n}` }); toast(`<b>${esc(f.no)}</b> ${k === 'muh' ? esc(f.sorumlu || 'sorumluya') : 'muhasebeye'} geri gönderildi`, { type: 'warn' }); done(); }
+    if (act === 'fa-red' && k === 'giris') { const n = await faNote('Faturayı Reddet', 'Ret nedeni'); if (n == null) return; DB.update('faturalar', f.no, { durum: 'Reddedildi', redNot: `${ME.ad} (${fmtDate(TODAY)}): ${n}` }); toast(`<b>${esc(f.no)}</b> reddedildi`, { type: 'warn' }); done(); }
+  }
+  const faBulk = (label, ic) => ({ label, icon: ic, fn: (sel, done) => {
+    let n = 0; const errs = []; let msg = '';
+    DB.withSource('Toplu işlem', () => sel.forEach((f) => { const r = faAdvance(f); if (!r) return; if (r.err) { errs.push(r.err); return; } DB.update('faturalar', f.no, r.patch); n++; msg = r.msg; }));
+    toast(n ? `${n} fatura ${esc(msg.replace(/, .*? onayına/, ', müdür yardımcısı onayına'))}` : 'Seçilenler arasında sizin işleminizi bekleyen fatura yok', { type: n ? '' : 'warn' });
+    if (errs.length) toast(`${errs.length} fatura eksik bilgi nedeniyle gönderilmedi: ${esc(errs.slice(0, 3).join(' · '))}`, { type: 'warn', ms: 8000 });
+    done(); APP.refreshNav();
+  } });
 
   /* ---------------- Hazır görünümler (preset views) ve gecikme kuralları ---------------- */
   const ACTIVE_P = ['Devam Ediyor', 'Proje Tanımlandı', 'Beklemede'];
@@ -359,7 +420,10 @@
           L('proje-gerceklesen', 'Proje Gerçekleşen Tutarlar', { ds: 'projeler', filter: (r) => r.statu !== 'Proje İptal', kw: 'bütçe sapma maliyet', cols: [C('kod', 'Proje Kodu', 'link'), C('ad', 'Proje Adı', 'strong', { w: 280 }), C('tur', 'Tür'), C('statu', 'Statü', 'badge'), C('butce', 'Bütçe', 'money', { sum: true }), C('gerceklesen', 'Gerçekleşen', 'money', { sum: true }), C('sapma', 'Sapma', 'money', { sum: true, value: (r) => r.gerceklesen - r.butce, render: (r) => `<span style="color:${r.gerceklesen > r.butce ? 'var(--danger)' : 'var(--success)'}">${fmtNum(r.gerceklesen - r.butce)}</span>` }), C('oran', 'Gerçekleşme', 'progress', { value: (r) => Math.min(100, Math.round((r.gerceklesen / r.butce) * 100)) })] }),
         ]),
         G('Faturalar', 'receipt', [
-          L('aksiyon-bekleyen-faturalarim', 'Aksiyon Bekleyen Faturalarım', { kw: 'onay ödeme', ds: 'faturalar', filter: (r) => r.durum === 'Aksiyon Bekliyor' && mine(r.sorumlu), bulk: [{ label: 'Onayla ve ödemeye gönder', icon: 'send', fn: (sel, done) => { sel.forEach((r) => DB.update('faturalar', r.no, { durum: 'Ödemeler Servisinde' })); toast(`${sel.length} fatura ödemeler servisine gönderildi`); done(); APP.refreshNav(); } }] }),
+          L('aksiyon-bekleyen-faturalarim', 'Aksiyon Bekleyen Faturalarım', { kw: 'onay ödeme kontrol', ds: 'faturalar', filter: (r) => r.durum === 'Aksiyon Bekliyor' && faCan(r) === 'giris', desc: '1. adım: ilk verileri girip kontrol edin ve muhasebeye gönderin.', bulk: [faBulk('Kontrol Ettim, Muhasebeye Gönder', 'send')] }),
+          L('muhasebe-kontrolu', 'Muhasebe Kontrolündeki Faturalar', { kw: 'muhasebe son kontrol', ds: 'faturalar', filter: (r) => r.durum === FA_S.muh, desc: '2. adım: muhasebe son kontrolleri yapar ve müdür yardımcısına iletir.', emptyText: 'Muhasebe kontrolünü bekleyen fatura yok.', bulk: [faBulk('Kontrol Tamam, Müdür Yardımcısına İlet', 'send')] }),
+          L('onayimdaki-faturalar', 'Onayımı Bekleyen Faturalar', { kw: 'müdür yardımcısı onay fatura', ds: 'faturalar', filter: (r) => r.durum === FA_S.my && faCan(r) === 'my', desc: '3. adım: müdür yardımcısı kontrol edip onaylar; onaylanan fatura ödemeler servisine gider.', emptyText: 'Onayınızı bekleyen fatura yok.', bulk: [faBulk('Onayla ve Ödemeye Gönder', 'check')] }),
+          L('onay-akisi', 'Onay Akışındaki Faturalar', { kw: 'fatura akış takip', ds: 'faturalar', filter: (r) => faStep(r) >= 0 && faStep(r) <= 2, chips: { key: 'durum' }, desc: 'Giriş ve kontrol → muhasebe kontrolü → müdür yardımcısı onayı adımlarındaki tüm faturalar.' }),
           L('odemeler-servisi', 'Ödemeler Servisindeki Faturalar', { ds: 'faturalar', filter: (r) => r.durum === 'Ödemeler Servisinde', kw: 'ödeme' }),
           L('tum-faturalar', 'Tüm Faturalar', { ds: 'faturalar', chips: { key: 'durum' }, create: 'fatura' }),
         ]),
@@ -486,10 +550,10 @@
     if (ds === 'talepler' || ds === 'isEmirleri') { const g = DB.gorevler.find((x) => x.talepNo === r.talepNo); if (g) related += `<li><span class="li-ic">${icon('clipboard', 'sm')}</span><div class="li-t">${linkTo('gorevler', g, g.gorevNo)}<small>Görev · ${esc(g.statu)}</small></div></li>`; const s = DB.subeler.find((x) => x.ad === r.sube); if (s) related += `<li><span class="li-ic">${icon('store', 'sm')}</span><div class="li-t">${linkTo('subeler', s, s.ad)}<small>Şube kartı</small></div></li>`; }
     if (ds === 'reklam' || ds === 'lokasyon') { const s = DB.get('subeler', r.subeKod || r.kod); if (s) related += `<li><span class="li-ic">${icon('store', 'sm')}</span><div class="li-t">${linkTo('subeler', s, s.ad)}<small>Şube kartı</small></div></li>`; }
     if (ds === 'tedarikciler') { const gs = DB.gorevler.filter((g) => r.ad.startsWith(g.firma)); related += `<li><span class="li-ic">${icon('clipboard', 'sm')}</span><div class="li-t"><b>${gs.length}</b> görev<small>Ortalama puan: ${gs.filter((g) => g.puan).length ? fmtNum(sumBy(gs.filter((g) => g.puan), (g) => g.puan) / gs.filter((g) => g.puan).length, 1) : '—'}</small></div></li>`; }
-    const body = `<div class="kv one">${kv}</div>${related ? `<h4 style="margin:22px 0 8px">İlişkili kayıtlar</h4><div class="card"><ul class="list-plain">${related}</ul></div>` : ''}`;
+    const body = `${ds === 'faturalar' ? faFlowHtml(r) : ''}<div class="kv one">${kv}</div>${related ? `<h4 style="margin:22px 0 8px">İlişkili kayıtlar</h4><div class="card"><ul class="list-plain">${related}</ul></div>` : ''}`;
     const foot = document.createElement('div'); foot.style.display = 'contents';
     let acts = '<button class="btn" data-close>Kapat</button>';
-    if (ds === 'faturalar' && r.durum === 'Aksiyon Bekliyor') acts = '<button class="btn btn-danger" data-a="red">Reddet</button><button class="btn btn-primary" data-a="onay">Onayla ve ödemeye gönder</button>';
+    if (ds === 'faturalar') acts = faActs(r);
     if (ds === 'talepler' && r.durum === 'Açık') acts = '<button class="btn" data-a="iptal">Talebi iptal et</button><button class="btn" data-a="kapat">Talebi kapat</button>';
     // İş emri sahibi firmaya görev atar
     const ie = ds === 'isEmirleri' ? r : ds === 'talepler' ? DB.isEmirleri.find((x) => x.talepNo === r.talepNo) : null;
@@ -505,12 +569,11 @@
     const d = drawer({ title: esc(title), body: body + atamaNot, foot, icon: { faturalar: 'receipt', talepler: 'wrench', isEmirleri: 'clipboard', dask: 'umbrella', vergi: 'wallet', tedarikciler: 'truck', firmalar: 'truck' }[ds] || 'file' });
     foot.onclick = (e) => {
       const a = e.target.closest('[data-a]'); if (!a) return;
+      if (ds === 'faturalar' && a.dataset.a.startsWith('fa-')) { if (a.dataset.a === 'fa-edit') d.close(); faDo(r, a.dataset.a, () => { d.close(); APP.rerender(); APP.refreshNav(); }); return; }
       if (['ata', 'ustlen', 'kapat', 'iptal', 'firma'].includes(a.dataset.a) && !can('talep')) { YETKI.deny('talep'); return; }
       if (a.dataset.a === 'ata') { d.close(); assignDialog(ie.isEmriNo); return; }
       if (a.dataset.a === 'firma') { d.close(); firmaDialog(r); return; }
       if (a.dataset.a === 'ustlen') { const e2 = { isEmriNo: DB.nextIsEmriNo(), talepNo: r.talepNo, tarih: TODAY, sube: r.sube, firma: '', isEmriSahibi: ME.ad, yonlendiren: ME.ad, durum: 'Açık', kategori: r.kategori, konu: r.konu }; DB.add('isEmirleri', e2); d.close(); assignDialog(e2.isEmriNo); return; }
-      if (a.dataset.a === 'onay') { DB.update('faturalar', r.no, { durum: 'Ödemeler Servisinde' }); toast(`${r.no} ödemeler servisine gönderildi`); }
-      if (a.dataset.a === 'red') { DB.update('faturalar', r.no, { durum: 'Reddedildi' }); toast(`${r.no} reddedildi`, { type: 'warn' }); }
       if (a.dataset.a === 'kapat') { DB.update('talepler', r.talepNo, { durum: 'Kapalı', kapanis: TODAY }); toast(`${r.talepNo} kapatıldı`); }
       if (a.dataset.a === 'iptal') { DB.update('talepler', r.talepNo, { durum: 'İptal', kapanis: TODAY }); toast(`${r.talepNo} iptal edildi`, { type: 'warn' }); }
       d.close(); APP.rerender(); APP.refreshNav();
@@ -1015,25 +1078,33 @@
   /* ---------------- Yeni fatura girişi (muhasebe) ---------------- */
   function faturaDialog(f0, onDone) {
     if (!can('fatura')) { YETKI.deny('fatura'); return; }
+    const v0 = f0 || {}; const rate = f0 && Number(f0.tutar) ? Math.round((Number(f0.kdv) / Number(f0.tutar)) * 100) : 20;
     const foot = document.createElement('div'); foot.style.display = 'contents';
-    foot.innerHTML = `<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>${icon('save', 'sm')}Faturayı Kaydet</button>`;
-    const m = modal({ title: 'Yeni Fatura Girişi', icon: 'receipt', wide: true, body: `<div class="form-grid">
-      <div class="field"><label for="fa_no">Fatura No <span class="req">*</span></label><input class="input" id="fa_no" placeholder="F${DB.Y}-12345"></div>
-      <div class="field"><label for="fa_t">Fatura Tarihi</label><input class="input" type="date" id="fa_t" value="${TODAY}"></div>
-      <div class="field"><label for="fa_f">Firma <span class="req">*</span></label><input class="input" id="fa_f" list="fa_fl"><datalist id="fa_fl">${[...new Set(DB.faturalar.map((x) => x.firma).concat(DB.tedarikciler.map((x) => x.ad)))].slice(0, 150).map((x) => `<option value="${esc(x)}">`).join('')}</datalist></div>
-      <div class="field"><label for="fa_k">Kalem</label><select class="select" id="fa_k">${['Hakediş', 'Malzeme', 'Hizmet', 'Danışmanlık', 'Avans'].map((x) => `<option>${x}</option>`).join('')}</select></div>
-      <div class="field"><label for="fa_tu">Tutar (KDV hariç) <span class="req">*</span></label><input class="input num" type="number" min="0" step="0.01" id="fa_tu" style="text-align:right"></div>
-      <div class="field"><label for="fa_kd">KDV Oranı</label><select class="select" id="fa_kd">${[20, 10, 1, 0].map((x) => `<option value="${x}">%${x}</option>`).join('')}</select></div>
-      <div class="field"><label for="fa_v">Vade</label><input class="input" type="date" id="fa_v" value="${DB.ahead(30)}"></div>
-      <div class="field"><label for="fa_p">Proje Kodu <small class="muted">(biliniyorsa)</small></label><input class="input" id="fa_p" list="fa_pl" placeholder="Boş bırakılabilir"><datalist id="fa_pl">${DB.projeler.filter((p) => ACTIVE_P.includes(p.statu)).map((p) => `<option value="${esc(p.kod)}">${esc(p.ad)}</option>`).join('')}</datalist></div>
-      <div class="field span-2"><label for="fa_a">Açıklama</label><textarea class="textarea" id="fa_a" placeholder="Örn. T${DB.Y}-5979 talebi kapsamında malzeme bedeli"></textarea><small class="muted">Açıklamada Kibele talep (T${DB.Y}-…) veya sipariş (S${DB.Y}-…) numarası varsa fatura otomatik olarak forma, projeye, borç birimine ve sorumluya eşleştirilir.</small></div></div>`, foot });
+    foot.innerHTML = `<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>${icon('save', 'sm')}${f0 ? 'Değişiklikleri Kaydet' : 'Faturayı Kaydet'}</button>`;
+    const m = modal({ title: f0 ? `Fatura Bilgileri · ${esc(f0.no)}` : 'Yeni Fatura Girişi', icon: 'receipt', wide: true, body: `<div class="form-grid">
+      <div class="field"><label for="fa_no">Fatura No <span class="req">*</span></label><input class="input" id="fa_no" placeholder="F${DB.Y}-12345" value="${esc(v0.no || '')}" ${f0 ? 'disabled' : ''}></div>
+      <div class="field"><label for="fa_t">Fatura Tarihi</label><input class="input" type="date" id="fa_t" value="${esc(v0.tarih || TODAY)}"></div>
+      <div class="field"><label for="fa_f">Firma <span class="req">*</span></label><input class="input" id="fa_f" list="fa_fl" value="${esc(v0.firma || '')}"><datalist id="fa_fl">${[...new Set(DB.faturalar.map((x) => x.firma).concat(DB.tedarikciler.map((x) => x.ad)))].slice(0, 150).map((x) => `<option value="${esc(x)}">`).join('')}</datalist></div>
+      <div class="field"><label for="fa_k">Kalem</label><select class="select" id="fa_k">${['Hakediş', 'Malzeme', 'Hizmet', 'Danışmanlık', 'Avans'].map((x) => `<option ${x === v0.kalem ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+      <div class="field"><label for="fa_tu">Tutar (KDV hariç) <span class="req">*</span></label><input class="input num" type="number" min="0" step="0.01" id="fa_tu" style="text-align:right" value="${esc(v0.tutar ?? '')}"></div>
+      <div class="field"><label for="fa_kd">KDV Oranı</label><select class="select" id="fa_kd">${[20, 10, 1, 0].map((x) => `<option value="${x}" ${x === rate ? 'selected' : ''}>%${x}</option>`).join('')}</select></div>
+      <div class="field"><label for="fa_v">Vade</label><input class="input" type="date" id="fa_v" value="${esc(v0.vade || DB.ahead(30))}"></div>
+      <div class="field"><label for="fa_p">Proje Kodu <small class="muted">(biliniyorsa)</small></label><input class="input" id="fa_p" list="fa_pl" placeholder="Boş bırakılabilir" value="${esc(v0.projeKod || '')}"><datalist id="fa_pl">${DB.projeler.filter((p) => ACTIVE_P.includes(p.statu)).map((p) => `<option value="${esc(p.kod)}">${esc(p.ad)}</option>`).join('')}</datalist></div>
+      <div class="field span-2"><label for="fa_a">Açıklama</label><textarea class="textarea" id="fa_a" placeholder="Örn. T${DB.Y}-5979 talebi kapsamında malzeme bedeli">${esc(v0.aciklama || '')}</textarea><small class="muted">Açıklamada Kibele talep (T${DB.Y}-…) veya sipariş (S${DB.Y}-…) numarası varsa fatura otomatik olarak forma, projeye, borç birimine ve sorumluya eşleştirilir.</small></div></div>`, foot });
     const q = (s) => m.el.querySelector(s);
     foot.querySelector('[data-ok]').onclick = () => {
-      const no = q('#fa_no').value.trim(); const firma = q('#fa_f').value.trim(); const tutar = Number(q('#fa_tu').value);
+      const no = f0 ? f0.no : q('#fa_no').value.trim(); const firma = q('#fa_f').value.trim(); const tutar = Number(q('#fa_tu').value);
+      if (f0) {
+        if (!firma || !(tutar > 0)) { if (!firma) q('#fa_f').classList.add('invalid'); if (!(tutar > 0)) q('#fa_tu').classList.add('invalid'); toast('Firma ve tutar zorunlu', { type: 'error' }); return; }
+        const kdv2 = Math.round(tutar * Number(q('#fa_kd').value)) / 100; const p2 = DB.get('projeler', q('#fa_p').value.trim());
+        if (q('#fa_p').value.trim() && !p2) { q('#fa_p').classList.add('invalid'); toast('Proje kodu bulunamadı', { type: 'error' }); return; }
+        DB.update('faturalar', no, { tarih: q('#fa_t').value || f0.tarih, firma, kalem: q('#fa_k').value, tutar, kdv: kdv2, toplam: Math.round((tutar + kdv2) * 100) / 100, vade: q('#fa_v').value, projeKod: p2 ? p2.kod : '', projeAdi: p2 ? p2.ad : '', aciklama: q('#fa_a').value.trim(), ...(f0.durum === 'Eşleşme Bekliyor' && p2 ? { durum: 'Aksiyon Bekliyor' } : {}), ...(!f0.sorumlu ? { sorumlu: ME.ad } : {}) });
+        m.close(); APP.undoToast(`<b>${esc(no)}</b> bilgileri güncellendi`, onDone); onDone && onDone(); return;
+      }
       let bad = false; if (!no || DB.get('faturalar', no)) { q('#fa_no').classList.add('invalid'); bad = true; } if (!firma) { q('#fa_f').classList.add('invalid'); bad = true; } if (!(tutar > 0)) { q('#fa_tu').classList.add('invalid'); bad = true; }
       if (bad) { toast(no && DB.get('faturalar', no) ? 'Bu fatura numarası zaten kayıtlı' : 'Zorunlu alanları doldurun', { type: 'error' }); return; }
       const kdv = Math.round(tutar * Number(q('#fa_kd').value)) / 100; const p = DB.get('projeler', q('#fa_p').value.trim());
-      const rec = { no, tarih: q('#fa_t').value || TODAY, projeKod: p ? p.kod : '', projeAdi: p ? p.ad : '', talepNo: '', siparisNo: '', firma, kalem: q('#fa_k').value, tutar, kdv, toplam: Math.round((tutar + kdv) * 100) / 100, vade: q('#fa_v').value, durum: p ? 'Aksiyon Bekliyor' : 'Eşleşme Bekliyor', sorumlu: p ? p.mimar || '' : '', aciklama: q('#fa_a').value.trim(), borcBirim: '', sorumluMudurYrd: '' };
+      const rec = { no, tarih: q('#fa_t').value || TODAY, projeKod: p ? p.kod : '', projeAdi: p ? p.ad : '', talepNo: '', siparisNo: '', firma, kalem: q('#fa_k').value, tutar, kdv, toplam: Math.round((tutar + kdv) * 100) / 100, vade: q('#fa_v').value, durum: p ? 'Aksiyon Bekliyor' : 'Eşleşme Bekliyor', sorumlu: (p && p.mimar) || (ME.disiplin ? ME.ad : ''), aciklama: q('#fa_a').value.trim(), borcBirim: '', sorumluMudurYrd: '', kontrolEden: '', kontrolTarihi: '', muhasebeKontrol: '', muhasebeTarihi: '', onaylayan: '', onayTarihi: '', iadeNot: '' };
       DB.add('faturalar', rec); const r = matchInvoices([rec]); m.close();
       APP.undoToast(r.n ? `<b>${esc(no)}</b> kaydedildi ve ${esc(rec.talepNo)} → ${esc(rec.projeKod || 'proje yok')} ile eşleşti; ${esc(rec.sorumlu || 'sorumlu')} kişisine yönlendirildi` : `<b>${esc(no)}</b> kaydedildi${rec.durum === 'Eşleşme Bekliyor' ? ' · Kibele eşleşmesi bekliyor' : ''}`, onDone); onDone && onDone();
     };
@@ -1533,5 +1604,5 @@
   }
   const routeOf = (ds, r) => (ROUTE[ds] ? ROUTE[ds](r) : null);
 
-  window.PAGES = { tadilatMail: (kod) => { const p = DB.get('projeler', kod); if (p) mailDialog(p); }, tadilatMetni: tadilatMail, programDays, fmtGun, faturaDialog, exportKalem, kalemImport, zamanDialog, matchInvoice, matchInvoices, presetsFor, presetTest, LATE, COMPARE, commitOf, routeOf, renderTakvim, renderOzet, OZET_TITLE, DS_LABEL, checklistDialog, vadeRows, firmLoad, firmTiers, assignDialog, autoAssign, hakedisDialog, firmaDialog, canAssign, atamaBekliyor, MODULES, LEAVES, COLS, KEY_LABEL, importDialog, findLeaf, renderList, renderGM, renderBina, renderSube, renderProje, renderGorev, renderSA, renderWizard, openRecord, recordDrawer, accScore, sla, kpi, card, miniTable, crumbs, notFound, el, groupCount, last12, sumBy, starBtn };
+  window.PAGES = { faStep, faCan, faMY, FA_S, tadilatMail: (kod) => { const p = DB.get('projeler', kod); if (p) mailDialog(p); }, tadilatMetni: tadilatMail, programDays, fmtGun, faturaDialog, exportKalem, kalemImport, zamanDialog, matchInvoice, matchInvoices, presetsFor, presetTest, LATE, COMPARE, commitOf, routeOf, renderTakvim, renderOzet, OZET_TITLE, DS_LABEL, checklistDialog, vadeRows, firmLoad, firmTiers, assignDialog, autoAssign, hakedisDialog, firmaDialog, canAssign, atamaBekliyor, MODULES, LEAVES, COLS, KEY_LABEL, importDialog, findLeaf, renderList, renderGM, renderBina, renderSube, renderProje, renderGorev, renderSA, renderWizard, openRecord, recordDrawer, accScore, sla, kpi, card, miniTable, crumbs, notFound, el, groupCount, last12, sumBy, starBtn };
 })();

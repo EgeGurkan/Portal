@@ -99,7 +99,7 @@
   function tone(v) {
     const s = String(v || '');
     if (/iptal|reddedildi|gecikmiş|sona erdi|askıda|geri çekildi|tahliye|gecikti|kapalı\/iptal|^yok$|acil/i.test(s)) return 'danger';
-    if (/bekl|onayda|taslak|doluyor|tadilat|değerlendirmede|aksiyon|yüksek|aday|ihtiyaç/i.test(s)) return 'warning';
+    if (/bekl|onayda|onayında|kontrolünde|taslak|doluyor|tadilat|değerlendirmede|aksiyon|yüksek|aday|ihtiyaç/i.test(s)) return 'warning';
     if (/tamamlan|ödendi|onaylandı|faturalandı|onaylı|kullanımda|^aktif$|^evet$|^var$|değerlendirildi|^kapalı$/i.test(s)) return 'success';
     if (/açık|devam|tanımlandı|teklif|atandı|servisinde|kiraya|kiralık|sipariş|^normal$/i.test(s)) return 'info';
     return '';

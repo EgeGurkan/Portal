@@ -585,6 +585,21 @@
       if (i < 40) { f.projeKod = ''; f.projeAdi = ''; f.sorumlu = ''; f.durum = 'Eşleşme Bekliyor'; }
     }
   });
+  // Fatura onay akışı: sorumlu mimar / mühendis → muhasebe → müdür yardımcısı → ödemeler servisi
+  const muhU = kullanicilar.filter((u) => u.ekip === 'Muhasebe');
+  const amirAd = (ad) => { const u = kullanicilar.find((x) => x.ad === ad); const m = u && u.amirSicil ? kullanicilar.find((x) => x.sicil === u.amirSicil) : null; return m ? m.ad : ''; };
+  const dPlus = (d, n) => { const x = addDays(new Date(d), n); return iso(x > TODAY ? TODAY : x); };
+  faturalar.forEach((f, i) => {
+    f.sorumluMudurYrd = f.sorumluMudurYrd || amirAd(f.sorumlu);
+    Object.assign(f, { kontrolEden: '', kontrolTarihi: '', muhasebeKontrol: '', muhasebeTarihi: '', onaylayan: '', onayTarihi: '', iadeNot: '' });
+    const m = muhU.length ? muhU[i % muhU.length].ad : '';
+    if (f.durum === 'Aksiyon Bekliyor' && f.projeKod && i % 3 === 1) f.durum = 'Muhasebe Kontrolünde';
+    else if (f.durum === 'Aksiyon Bekliyor' && f.projeKod && i % 3 === 2 && f.sorumluMudurYrd) f.durum = 'Müdür Yardımcısı Onayında';
+    const s = { 'Muhasebe Kontrolünde': 1, 'Müdür Yardımcısı Onayında': 2, 'Ödemeler Servisinde': 3, 'Ödendi': 3 }[f.durum] || 0;
+    if (s >= 1) Object.assign(f, { kontrolEden: f.sorumlu, kontrolTarihi: dPlus(f.tarih, 2) });
+    if (s >= 2) Object.assign(f, { muhasebeKontrol: m, muhasebeTarihi: dPlus(f.tarih, 4) });
+    if (s >= 3) Object.assign(f, { onaylayan: f.sorumluMudurYrd, onayTarihi: dPlus(f.tarih, 6) });
+  });
   // Kayda bağlı yönetici notları: kartta en güncel not sabit, öncekiler arşivde
   const notP = aktifP[0]; const notS = subeler.find((s) => s.tip === 'ŞUBE');
   [[notP && 'projeler', notP && notP.kod, 'Etap planını güncelleyip bütçe revizyonunu sisteme girin.', 4, 'Açık', 3], [notP && 'projeler', notP && notP.kod, 'Proje ekibini netleştirin ve mekanik mühendisini atayın.', -10, 'Tamamlandı', 20], [notP && 'projeler', notP && notP.kod, 'Keşif raporunu proje kartına ekleyin.', -25, 'Tamamlandı', 34], [notS && 'subeler', notS && notS.kod, 'Engelli erişim kriterlerini yerinde kontrol edip karta işleyin.', 6, 'Açık', 2], [notS && 'subeler', notS && notS.kod, 'Tabela ölçülerini reklam bilgilerine girin.', -15, 'Tamamlandı', 30]].forEach(([ds, id, metin, gun, durum, once], i) => {

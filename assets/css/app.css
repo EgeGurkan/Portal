@@ -1292,3 +1292,16 @@ button.nav-item { width: 100%; border: 0; background: transparent; font: inherit
 .pick-item:hover { border-color: var(--accent, var(--primary)); background: var(--primary-50); }
 .pick-item input { margin-top: 3px; }
 .pick-item small { display: block; color: var(--text-3); font-size: 12px; margin-top: 2px; }
+
+/* Fatura onay akışı */
+.fa-flow { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 14px; }
+.fa-st { display: flex; gap: 8px; align-items: flex-start; padding: 8px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); min-width: 0; }
+.fa-st .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11.5px; font-weight: 700; background: var(--surface-3); color: var(--text-3); flex: none; }
+.fa-st b { display: block; font-size: 12px; line-height: 1.25; }
+.fa-st small { display: block; font-size: 11px; color: var(--text-3); overflow: hidden; text-overflow: ellipsis; }
+.fa-st.done { border-color: color-mix(in srgb, var(--success) 40%, transparent); }
+.fa-st.done .n { background: var(--success); color: #fff; }
+.fa-st.cur { border-color: var(--primary); background: var(--primary-50); }
+.fa-st.cur .n { background: var(--primary); color: #fff; }
+.fa-now { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; margin: -4px 0 14px; }
+@media (max-width: 720px) { .fa-flow { grid-template-columns: 1fr 1fr; } }

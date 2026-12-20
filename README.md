@@ -105,7 +105,7 @@ flowchart LR
 
 ### Yetkiler ve Kullanıcı Yönetimi
 
-- **Kişiye Göre Yetki:** Gayrimenkul bilgileri, bina ve şube kartları, projeler ve zaman çizelgesi, fatura girişi, satın alma formu, iş emri ve görev işlemleri ayrı yetki alanlarıdır. Örneğin mimarlar gayrimenkul bilgilerini düzenleyemez (gayrimenkul ekibi düzenler), fatura girişini muhasebe birimi yapar.
+- **Kişiye Göre Yetki:** Gayrimenkul bilgileri, bina ve şube kartları, projeler ve zaman çizelgesi, fatura girişi, satın alma formu, iş emri ve görev işlemleri ayrı yetki alanlarıdır. Örneğin mimarlar gayrimenkul bilgilerini düzenleyemez (gayrimenkul ekibi düzenler).
 - **Yetki İste:** Yetkisi olmayan kişi kilitli ekranda *Yetki İste* düğmesine basar; talep yöneticinin bildirimlerine *İzin Ver / Reddet* olarak düşer. Onaylanınca ekran hemen düzenlenebilir olur, kişiye sonuç bildirimi gelir.
 - **Kullanıcılar ve Yetkiler Ekranı:** Yalnızca yöneticilere açıktır (menü altı ve Ayarlar). Kişi eklenir, düzenlenir, çıkarılır; her kişinin yetkileri tek tıkla açılıp kapatılır. Kişiye özel ayar yoksa rol, ekip ve disiplinden gelen varsayılan yetkiler geçerlidir.
 
@@ -121,6 +121,7 @@ flowchart LR
 - **Kibele Kalem Listesi:** Satın alma sihirbazında ve form kartında kalemler Excel'e aktarılır, Excel'den yüklenir (satır bazlı uyarılar ve önizlemeyle; mevcut kalemlerin yerine veya sonuna).
 - **Rapor Karşılaştırma:** Aynı zamanlamadan üretilen raporlar otomatik tanınır; yeni raporun yanında öncekine göre eklenen, çıkan ve değişen kayıt sayısı görünür, *Öncekiyle Karşılaştır* hücre bazında farkları açar ve Excel'e aktarır.
 - **Yeni Fatura Girişi:** Fatura açıklamasında Kibele numarası varsa kayıt anında forma, projeye, borç birimine ve sorumluya eşleşir.
+- **Fatura Onay Akışı:** Sorumlu mimar / mühendis ilk verileri girer, kontrol eder ve muhasebeye gönderir → muhasebe son kontrolleri yapıp sorumlunun müdür yardımcısına iletir → müdür yardımcısı kontrol edip onaylar ve fatura ödemeler servisine gider. Muhasebe ve müdür yardımcısı nedenini yazarak faturayı bir önceki adıma geri gönderebilir. Her adımın listesi (*Aksiyon Bekleyen Faturalarım*, *Muhasebe Kontrolündeki Faturalar*, *Onayımı Bekleyen Faturalar*, *Onay Akışındaki Faturalar*), toplu işlem, bildirim ve fatura kartında adım çubuğu vardır.
 
 ### Asistan Komutları
 

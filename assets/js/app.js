@@ -156,7 +156,9 @@
     gorev: DB.gorevler.filter((g) => g.isEmriSahibi === ME.ad && ['Açık', 'Görev Onayda'].includes(g.statu)).length,
     gorevLate: DB.gorevler.filter((g) => g.isEmriSahibi === ME.ad && PAGES.sla(g)?.open && PAGES.sla(g)?.late).length,
     proje: DB.projeler.filter((p) => p.mimar === ME.ad && ['Devam Ediyor', 'Proje Tanımlandı', 'Beklemede'].includes(p.statu)).length,
-    fatura: DB.faturalar.filter((f) => f.durum === 'Aksiyon Bekliyor' && f.sorumlu === ME.ad).length,
+    fatura: DB.faturalar.filter((f) => f.durum === 'Aksiyon Bekliyor' && PAGES.faCan(f) === 'giris').length,
+    faturaMuh: DB.faturalar.filter((f) => f.durum === PAGES.FA_S.muh && PAGES.faCan(f) === 'muh').length,
+    faturaMy: DB.faturalar.filter((f) => f.durum === PAGES.FA_S.my && PAGES.faCan(f) === 'my').length,
     dask: DB.dask.filter((d) => d.durum === 'Süresi Doluyor').length,
     taslak: LS.get('drafts', []).length,
     atama: DB.isEmirleri.filter((e) => PAGES.canAssign(e) && PAGES.atamaBekliyor(e)).length,
@@ -170,7 +172,9 @@
     DB.satinAlma.filter((r) => r.phase === 'Onay' && r.onayci === ME.ad).forEach((r) => list.push({ id: 'sa-' + r.talNo, tone: 'info', ic: 'cart', text: `<b>${esc(r.talNo)}</b> numaralı form onayınızı bekliyor`, sub: `${esc(r.talepEden)} · ${fmtDate(r.tarih)}`, route: `#/r/sa/${r.talNo}`, d: r.tarih }));
     DB.gorevler.filter((g) => g.isEmriSahibi === ME.ad && PAGES.sla(g)?.open && PAGES.sla(g)?.late).slice(0, 6).forEach((g) => list.push({ id: 'g-' + g.gorevNo, tone: 'danger', ic: 'alert', text: `<b>${esc(g.gorevNo)}</b> görevinin hedef tarihi aşıldı (${esc(PAGES.sla(g).label)})`, sub: `${esc(g.servis)} · ${esc(g.firma)}`, route: `#/r/gorev/${g.gorevNo}`, d: g.hedef }));
     DB.dask.filter((d) => d.durum === 'Süresi Doluyor').slice(0, 5).forEach((d) => list.push({ id: 'd-' + d.policeNo, tone: 'warning', ic: 'umbrella', text: `DASK poliçesi <b>${fmtDate(d.bitis)}</b> tarihinde sona eriyor`, sub: esc(d.binaAdi), route: '#/m/emlak/dask-policeler', d: d.bitis }));
-    DB.faturalar.filter((f) => f.durum === 'Aksiyon Bekliyor' && f.sorumlu === ME.ad).slice(0, 4).forEach((f) => list.push({ id: 'f-' + f.no, tone: 'warning', ic: 'receipt', text: `<b>${esc(f.no)}</b> faturası aksiyonunuzu bekliyor`, sub: `${esc(f.firma)} · ${fmtMoney(f.toplam)}`, route: '#/m/insaat/aksiyon-bekleyen-faturalarim', d: f.tarih }));
+    DB.faturalar.filter((f) => f.durum === 'Aksiyon Bekliyor' && PAGES.faCan(f) === 'giris').slice(0, 4).forEach((f) => list.push({ id: 'f-' + f.no + (f.iadeNot ? '-iade' : ''), tone: f.iadeNot ? 'danger' : 'warning', ic: 'receipt', text: f.iadeNot ? `<b>${esc(f.no)}</b> faturası size geri gönderildi` : `<b>${esc(f.no)}</b> faturasını kontrol edip muhasebeye gönderin`, sub: f.iadeNot ? esc(f.iadeNot.slice(0, 90)) : `${esc(f.firma)} · ${fmtMoney(f.toplam)}`, route: '#/m/insaat/aksiyon-bekleyen-faturalarim', d: f.tarih }));
+    const fmuh = DB.faturalar.filter((f) => f.durum === PAGES.FA_S.muh && PAGES.faCan(f) === 'muh'); if (fmuh.length) list.push({ id: `fmuh-${fmuh.length}-${TODAY}`, tone: 'warning', ic: 'receipt', text: `<b>${fmuh.length}</b> fatura muhasebe kontrolünü bekliyor`, sub: 'Kontrol edip müdür yardımcısına iletin', route: '#/m/insaat/muhasebe-kontrolu', d: TODAY });
+    DB.faturalar.filter((f) => f.durum === PAGES.FA_S.my && PAGES.faCan(f) === 'my').slice(0, 5).forEach((f) => list.push({ id: 'fmy-' + f.no, tone: 'warning', ic: 'receipt', text: `<b>${esc(f.no)}</b> faturası onayınızı bekliyor`, sub: `${esc(f.firma)} · ${fmtMoney(f.toplam)} · muhasebe: ${esc(f.muhasebeKontrol || '—')}`, route: '#/m/insaat/onayimdaki-faturalar', d: f.muhasebeTarihi || f.tarih }));
     const atamaN = DB.isEmirleri.filter((e) => PAGES.canAssign(e) && PAGES.atamaBekliyor(e)).length;
     if (atamaN) list.unshift({ id: `atama-${atamaN}-${TODAY}`, tone: 'warning', ic: 'send', text: `<b>${atamaN}</b> iş emri firmaya görev ataması bekliyor`, sub: 'Talep Yönetimi › İş Emirleri', route: '#/m/talep/atama-bekleyen', d: TODAY });
     if (window.AFET) list.unshift(...AFET.notifications());
@@ -275,7 +279,7 @@
     const terms = norm(navQuery.trim()).split(/\s+/).filter(Boolean); const q = terms.length > 0;
     const hl = (s) => { if (!q) return esc(s); const n = norm(s); let best = null; terms.forEach((t) => { const i = n.indexOf(t); if (i >= 0 && (!best || t.length > best[1])) best = [i, t.length]; }); if (!best) return esc(s); const [i, len] = best; return esc(s.slice(0, i)) + '<mark>' + esc(s.slice(i, i + len)) + '</mark>' + esc(s.slice(i + len)); };
     const leafHref = (m, l) => l.href || `#/m/${m.id}/${l.id}`;
-    const LB = { 'talep/atama-bekleyen': [c.atama, 'warn'], 'satinalma/onayimda': [c.onay, 'danger'], 'satinalma/aksiyon-bekleyenler': [c.aksiyonSA, 'warn'], 'satinalma/taslaklarim': [c.taslak, ''], 'talep/aksiyon-bekleyen-gorevlerim': [c.gorev, c.gorevLate ? 'danger' : 'warn'], 'insaat/aksiyon-bekleyen-faturalarim': [c.fatura, 'warn'], 'insaat/aksiyon-bekleyen-projelerim': [c.proje, ''] };
+    const LB = { 'talep/atama-bekleyen': [c.atama, 'warn'], 'satinalma/onayimda': [c.onay, 'danger'], 'satinalma/aksiyon-bekleyenler': [c.aksiyonSA, 'warn'], 'satinalma/taslaklarim': [c.taslak, ''], 'talep/aksiyon-bekleyen-gorevlerim': [c.gorev, c.gorevLate ? 'danger' : 'warn'], 'insaat/aksiyon-bekleyen-faturalarim': [c.fatura, 'warn'], 'insaat/muhasebe-kontrolu': [c.faturaMuh, 'warn'], 'insaat/onayimdaki-faturalar': [c.faturaMy, 'danger'], 'insaat/aksiyon-bekleyen-projelerim': [c.proje, ''] };
     const lb = (m, l) => LB[`${m.id}/${l.id}`] || [0, ''];
     const matches = (m, g, l) => terms.every((t) => norm(`${m.label} ${g ? g.group : ''} ${l.label} ${l.kw || ''}`).includes(t));
     const leafHtml = (m, l, top) => { const [n, tone] = lb(m, l); return `<a class="nav-leaf ${top ? 'top' : ''} ${rp === leafHref(m, l) ? 'active' : ''}" href="${leafHref(m, l)}" title="${esc(l.desc || l.label)}">${top ? icon(TOP_ICON[l.id] || 'file', 'sm') : ''}<span class="nl">${hl(l.label)}</span>${n ? `<span class="nb ${tone}">${n}</span>` : ''}</a>`; };
@@ -290,7 +294,7 @@
       nav.innerHTML = html; renderRadar(); renderSaveState(); updateBell(); return;
     }
     if (!q) {
-      const mine = [['#/m/satinalma/onayimda', 'inbox', 'Onayımdaki formlar', c.onay, 'danger'], ['#/?not=1', 'send', 'Yönetici notlarım', c.not, c.notHot ? 'danger' : 'warn'], ['#/eksik', 'alert', 'Eksik verilerim', c.eksik, 'warn'],['#/m/talep/atama-bekleyen', 'send', 'Görev ataması bekleyenler', c.atama, 'warn'], ['#/raporlar', 'download', 'Hazır raporlar', c.rapor, ''],['#/m/talep/aksiyon-bekleyen-gorevlerim', 'clipboard', 'Bekleyen görevlerim', c.gorev, c.gorevLate ? 'danger' : 'warn'], ['#/m/insaat/aksiyon-bekleyen-faturalarim', 'receipt', 'Bekleyen faturalarım', c.fatura, 'warn'], ['#/m/insaat/aksiyon-bekleyen-projelerim', 'crane', 'Aktif projelerim', c.proje, ''], ['#/m/satinalma/taslaklarim', 'edit', 'Taslak formlarım', c.taslak, '']].filter((x) => x[3] > 0);
+      const mine = [['#/m/satinalma/onayimda', 'inbox', 'Onayımdaki formlar', c.onay, 'danger'], ['#/?not=1', 'send', 'Yönetici notlarım', c.not, c.notHot ? 'danger' : 'warn'], ['#/eksik', 'alert', 'Eksik verilerim', c.eksik, 'warn'],['#/m/talep/atama-bekleyen', 'send', 'Görev ataması bekleyenler', c.atama, 'warn'], ['#/raporlar', 'download', 'Hazır raporlar', c.rapor, ''],['#/m/talep/aksiyon-bekleyen-gorevlerim', 'clipboard', 'Bekleyen görevlerim', c.gorev, c.gorevLate ? 'danger' : 'warn'], ['#/m/insaat/aksiyon-bekleyen-faturalarim', 'receipt', 'Bekleyen faturalarım', c.fatura, 'warn'], ['#/m/insaat/muhasebe-kontrolu', 'receipt', 'Muhasebe kontrolündeki faturalar', c.faturaMuh, 'warn'], ['#/m/insaat/onayimdaki-faturalar', 'check', 'Onayımı bekleyen faturalar', c.faturaMy, 'danger'], ['#/m/insaat/aksiyon-bekleyen-projelerim', 'crane', 'Aktif projelerim', c.proje, ''], ['#/m/satinalma/taslaklarim', 'edit', 'Taslak formlarım', c.taslak, '']].filter((x) => x[3] > 0);
       const oz = LS.get('ozetSecim', []).length; mine.unshift(['#/ozet', 'printer', 'İş Özeti', oz, '']);
       if (mine.length) html += `<div class="nav-section">İşlerim</div>${mine.map(([h, ic, t, n, tone]) => `<a class="nav-item ${rp === h ? 'active' : ''}" href="${h}" title="${esc(t)}">${icon(ic)}<span class="label">${esc(t)}</span>${n ? `<span class="nb ${tone}">${n}</span>` : ''}</a>`).join('')}`;
       if (favs.length) html += `<div class="nav-section">Favoriler</div>${favs.slice(0, 6).map((f) => `<a class="nav-item ${rp === f.route ? 'active' : ''}" href="${f.route}" title="${esc(f.title)}">${icon('star', 'sm')}<span class="label">${esc(f.title)}</span></a>`).join('')}`;
@@ -422,7 +426,7 @@
     const dd = dropdown(anchor, `<div class="dd-head"><span class="avatar">${ME.initials}</span><div><b>${esc(ME.ad)}</b><small>Sicil: ${ME.sicil} · ${esc(ME.rol || 'Personel')}${ME.disiplin ? ' · ' + esc(ME.disiplin) : ''}<br>${esc(ME.birim)} | ${esc(ME.ekip)} | ${esc(ME.unvan)}</small></div></div><div class="dd-sep"></div>
       <button class="dd-item" data-u="kullanici">${icon('users', 'sm')}Kullanıcı / rol değiştir</button>
       <div class="dd-label">Hızlı Görünüm (sunum için)</div>
-      <div class="quick-roles">${[['mimar', 'Mimar'], ['mudyrd', 'Müdür Yardımcısı'], ['talep', 'Talep Sahibi']].map(([k, l]) => `<button class="chip ${quickRoleOf() === k ? 'on' : ''}" data-qr="${k}">${l}</button>`).join('')}</div>
+      <div class="quick-roles">${[['mimar', 'Mimar'], ['muhasebe', 'Muhasebe'], ['mudyrd', 'Müdür Yardımcısı'], ['talep', 'Talep Sahibi']].map(([k, l]) => `<button class="chip ${quickRoleOf() === k ? 'on' : ''}" data-qr="${k}">${l}</button>`).join('')}</div>
       ${window.YETKI && YETKI.isAdmin() ? `<a class="dd-item" href="#/yetkiler">${icon('key', 'sm')}Kullanıcılar ve Yetkiler${YETKI.pending().length ? ` <span class="badge warning plain" style="margin-left:auto">${YETKI.pending().length}</span>` : ''}</a>` : ''}
       <button class="dd-item" data-u="vekalet">${icon('key', 'sm')}Vekalet Al/Bırak</button>
       <button class="dd-item" data-u="oto">${icon('zap', 'sm')}OTO Çalıştır (Otomasyonlar)</button>
@@ -472,14 +476,16 @@
   function quickRoleUser(kind) {
     const U = DB.kullanicilar.filter((u) => u.aktif !== 'Pasif');
     if (kind === 'mimar') return U.find((u) => String(u.sicil) === String(BASE_ME.sicil) && u.disiplin === 'Mimar') || U.find((u) => u.disiplin === 'Mimar' && u.rol === 'Personel');
-    if (kind === 'mudyrd') return U.find((u) => u.rol === 'Müdür Yardımcısı');
+    // Müdür yardımcısı görünümü: varsayılan mimarın bağlı olduğu müdür yardımcısı (faturaları onay için ona gelir)
+    if (kind === 'mudyrd') { const me0 = U.find((u) => String(u.sicil) === String(BASE_ME.sicil)); return (me0 && me0.amirSicil && U.find((u) => String(u.sicil) === String(me0.amirSicil) && u.rol === 'Müdür Yardımcısı')) || U.find((u) => u.rol === 'Müdür Yardımcısı'); }
+    if (kind === 'muhasebe') return U.find((u) => /muhasebe/i.test(`${u.ekip} ${u.unvan}`) && u.tip !== 'Şube');
     // Talep sahibi: şube kadrosundan müdür yardımcısı (kendisine bağlı 2. müdür ve yetkilileri görür)
     if (kind === 'talep') return U.find((u) => u.tip === 'Şube' && u.unvan === 'Müdür Yardımcısı' && /^ataşehir\//i.test(String(u.birim).toLocaleLowerCase('tr-TR'))) || U.find((u) => u.tip === 'Şube' && u.unvan === 'Müdür Yardımcısı') || U.find((u) => u.tip === 'Şube');
     return null;
   }
-  function quickRoleOf() { if (ME.rol === 'Müdür Yardımcısı') return 'mudyrd'; if (isSubeUser()) return 'talep'; if (ME.disiplin === 'Mimar' && ME.rol === 'Personel') return 'mimar'; return ''; }
+  function quickRoleOf() { if (ME.rol === 'Müdür Yardımcısı') return 'mudyrd'; if (/muhasebe/i.test(`${ME.ekip} ${ME.unvan}`)) return 'muhasebe'; if (isSubeUser()) return 'talep'; if (ME.disiplin === 'Mimar' && ME.rol === 'Personel') return 'mimar'; return ''; }
   function quickRole(kind) {
-    const u = quickRoleUser(kind); const label = { mimar: 'Mimar', mudyrd: 'Müdür Yardımcısı', talep: 'Talep Sahibi' }[kind];
+    const u = quickRoleUser(kind); const label = { mimar: 'Mimar', muhasebe: 'Muhasebe', mudyrd: 'Müdür Yardımcısı', talep: 'Talep Sahibi' }[kind];
     // Mimar görünümü varsayılan oturum kullanıcısıdır: veri boş olsa da her zaman açılır
     if (!u && kind === 'mimar') { LS.del('meSicil'); applyUser(); document.body.innerHTML = ''; route(); toast(`${label} görünümü: ${esc(ME.ad)}`); return; }
     if (!u) { toast(DB.kullanicilar.length ? `${label} rolünde bir kullanıcı bulunamadı. Veri dosyasındaki Kullanıcılar sekmesini kontrol edin.` : `${label} görünümü için kullanıcı listesi gerekiyor. Ayarlar › Deneme Verisi Oluştur ile örnek veri yükleyin veya veri dosyanızı geri yükleyin.`, { type: 'warn', ms: 7000 }); return; }
@@ -793,7 +799,7 @@
         ${PAGES.kpi('Onayımı Bekleyen Formlar', fmtInt(c.onay), { ic: 'inbox', tone: c.onay ? 'danger' : 'success', href: '#/m/satinalma/onayimda', foot: c.onay ? 'Kibele · Satın Alma' : 'Bekleyen Onay Yok' })}
         ${PAGES.kpi('Aksiyon Bekleyen Görevlerim', fmtInt(c.gorev), { ic: 'clipboard', tone: 'warning', href: '#/m/talep/aksiyon-bekleyen-gorevlerim', foot: c.gorevLate ? `<span style="color:var(--danger)">${c.gorevLate} Gecikme</span>` : 'Gecikme Yok' })}
         ${PAGES.kpi('Aktif Projelerim', fmtInt(c.proje), { ic: 'crane', href: '#/m/insaat/aksiyon-bekleyen-projelerim', foot: 'Mimar Olarak Atandığınız' })}
-        ${PAGES.kpi('Aksiyon Bekleyen Faturalar', fmtInt(c.fatura), { ic: 'receipt', tone: 'violet', href: '#/m/insaat/aksiyon-bekleyen-faturalarim', foot: `${c.dask} DASK Poliçesi Yenilenecek` })}
+        ${PAGES.kpi('Aksiyon Bekleyen Faturalar', fmtInt(c.fatura + c.faturaMuh + c.faturaMy), { ic: 'receipt', tone: 'violet', href: c.faturaMy ? '#/m/insaat/onayimdaki-faturalar' : c.faturaMuh ? '#/m/insaat/muhasebe-kontrolu' : '#/m/insaat/aksiyon-bekleyen-faturalarim', foot: `${c.dask} DASK Poliçesi Yenilenecek` })}
       </div>
       ${APP.autoOn('afet') ? '<div data-afet data-wid="afet" style="margin-bottom:16px"></div>' : ''}
       <div class="grid g-main home-main"><div class="stack" data-left></div><div class="stack" data-right></div></div>
@@ -864,7 +870,8 @@
       ['Kayıtlı görünüm nedir?', 'Liste ekranlarının üstündeki sekmeler hazır görünümlerdir: Geciken İşler, Son 30 Gün, Eksik Verisi Olan, Sorumluluğumdakiler. Kendi arama, durum ve sütun filtrelerinizi “Görünümü Kaydet” ile adlandırıp tek tıkla açabilirsiniz.'],
       ['Yanlışlıkla yaptığım değişikliği nasıl geri alırım?', 'Kayıt sonrası çıkan bildirimdeki Geri Al düğmesine basın veya Ctrl + Z kullanın. Her kartta “Geçmiş” düğmesi kim, ne zaman, eski değer → yeni değer bilgisini gösterir. Değişiklikler tarayıcıya anında kaydedilir; üst çubukta son yedek zamanı görünür.'],
       ['Vade takvimi ve iş özeti nerede?', 'Diğer › Vade Takvimi; DASK, vergi, proje etap/hedef/geçici kabul, görev ve fatura tarihlerini 30, 60, 90 gün filtreleriyle tek listede gösterir. Diğer › İş Özeti; metrikler, kritik uyarılar ve listelerden seçip eklediğiniz kayıtlarla A4 yazdırılabilir rapor üretir.'],
-      ['Yetkim olmayan bir ekranı nasıl düzenlerim?', 'Kişiye göre yetkiler uygulanır: örneğin mimarlar gayrimenkul bilgilerini, muhasebe dışındakiler fatura girişini düzenleyemez. Kilitli bir kartta “Yetki İste” düğmesine basın; talebiniz yöneticilerin bildirimlerine İzin Ver / Reddet olarak düşer, onaylanınca ekran hemen düzenlenebilir olur. Yetkilerinizi Ayarlar › Profil kartında görürsünüz.'],
+      ['Yetkim olmayan bir ekranı nasıl düzenlerim?', 'Kişiye göre yetkiler uygulanır: örneğin mimarlar gayrimenkul bilgilerini düzenleyemez, bunu gayrimenkul ekibi yapar. Kilitli bir kartta “Yetki İste” düğmesine basın; talebiniz yöneticilerin bildirimlerine İzin Ver / Reddet olarak düşer, onaylanınca ekran hemen düzenlenebilir olur. Yetkilerinizi Ayarlar › Profil kartında görürsünüz.'],
+      ['Faturalar hangi adımlardan geçer?', 'Gelen fatura önce sorumlu mimar / mühendise düşer: ilk verileri girer, kontrol eder ve “Muhasebeye Gönder” der. Muhasebe son kontrolleri yapar ve faturayı sorumlunun müdür yardımcısına iletir. Müdür yardımcısı kontrol edip onaylar; onaylanan fatura ödemeler servisine gider. Muhasebe ve müdür yardımcısı faturayı nedenini yazarak bir önceki adıma geri gönderebilir. Her adımın bekleyen faturaları İşlerim bölümünde ve bildirimlerde görünür.'],
       ['Kişi ve yetki yönetimi nerede?', 'Yönetici rolündeki kullanıcılar sol menünün altındaki “Kullanıcılar ve Yetkiler” ekranından (Ayarlar’dan da açılır) kişi ekler, düzenler, çıkarır ve her kişinin alanlarını tek tıkla açıp kapatır. Bekleyen yetki talepleri aynı ekranda ve bildirimlerde görünür.'],
       ['Proje zaman çizelgesi ve tadilat maili nasıl çalışır?', 'Proje kartındaki Zaman Çizelgesi sekmesinde “şap atılacak” gibi kayıtları tarihleriyle girin. Proje numarasıyla eşleşen Kibele talepleri burada listelenir; tarihi girildiğinde çizelgede yerini alır. “Tadilat Programı Oluştur” hizmete başlama tarihine göre Cuma (mobilya, reklam, folyo, perde), Cumartesi (elektrik, mekanik, kiralık kasa), Pazar (BT, inşaat) ve Pazar akşamı (temizlik) kayıtlarını oluşturur. “Tadilat Maili Oluştur” alıcıları, iş tarihlerini ve ekip iletişim bilgilerini hazır metin olarak getirir.'],
       ['Tadilat maili hatırlatması ne zaman gelir?', 'Hizmete başlamaya 2 hafta ve 1 hafta kala birer kez “Tadilat programı mailini ilettiniz mi?” bildirimi gelir. İlettim derseniz hatırlatma biter; Hayır derseniz veya cevaplamazsanız 1 hafta kala yeniden sorulur.'],
