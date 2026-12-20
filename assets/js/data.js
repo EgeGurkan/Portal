@@ -472,7 +472,7 @@
   };
 
   /* ---------------- Kullanıcılar, roller, yönetici notları ---------------- */
-  const ROLLER = ['Yönetici', 'Müdür Yardımcısı', 'Birim Müdürü', 'Bölüm Müdürü', 'Personel'];
+  const ROLLER = ['Yönetici', 'Müdür Yardımcısı', 'Birim Müdürü', 'Bölüm Müdürü', 'Personel', 'Şube Personeli'];
   const YONETICI_ROLLER = ROLLER.slice(0, 4);
   const DISIPLINLER = ['Mimar', 'İnşaat Mühendisi', 'Makine/Mekanik Mühendisi', 'Elektrik Mühendisi'];
   let sicilNo = 204600;
@@ -508,6 +508,38 @@
   // Satın alma formlarının bir kısmı projelere bağlı: proje kartında Bütçe → Taahhüt → Gerçekleşen takibi
   const aktifP = projeler.filter((p) => ['Devam Ediyor', 'Proje Tanımlandı', 'Beklemede'].includes(p.statu));
   satinAlma.forEach((s) => { const cand = aktifP.filter((p) => Number(p.butce) >= (Number(s.toplam) || 0) * 2.5); s.projeKod = cand.length && chance(0.35) ? pick(cand).kod : ''; });
+  // Genel müdürlük personelinin bağlı olduğu müdür yardımcısı (amir): radar kapsamı ve fatura yönlendirmesi için
+  const myler = kullanicilar.filter((u) => u.rol === 'Müdür Yardımcısı');
+  kullanicilar.filter((u) => u.rol === 'Personel').forEach((u, i) => { u.amirSicil = myler.length ? myler[i % myler.length].sicil : ''; });
+  // Şube kullanıcıları (talep sahipleri): Yetkili → 2. Müdür → Müdür Yardımcısı → Müdür hiyerarşisi; yalnızca talep açarlar
+  const subeKadro = subeler.filter((s) => s.tip === 'ŞUBE' && s.aktif).filter((s, i) => /^(ataşehir|kadıköy)\//i.test(s.ad.toLocaleLowerCase('tr-TR')) || i % 23 === 0).slice(0, 14);
+  let tNoSube = talepler.reduce((m, t) => Math.max(m, +String(t.talepNo).split('-T')[1] || 0), 0) + 1;
+  subeKadro.forEach((s) => {
+    let ust = '';
+    ['Müdür', 'Müdür Yardımcısı', '2. Müdür', 'Yetkili'].forEach((unvan) => {
+      const u = { sicil: String(sicilNo += ri(3, 40)), ad: uniquePerson(), rol: 'Şube Personeli', disiplin: '', birim: s.ad, ekip: s.ad, unvan, eposta: '', aktif: 'Aktif', tip: 'Şube', subeKod: s.kod, amirSicil: ust };
+      kullanicilar.push(u); ust = u.sicil;
+    });
+    const kadro = kullanicilar.filter((u) => u.subeKod === s.kod);
+    talepler.filter((t) => t.subeKod === s.kod).forEach((t) => { if (chance(0.85)) t.talepEden = pick(kadro).ad; });
+    // Şube kadrosunun açtığı örnek talepler: yeni ürün ve bakım / onarım / arıza
+    for (let k = 0; k < ri(6, 11); k++) {
+      const urun = chance(0.3); const kat = urun ? pick(Object.keys(KATEGORI_SA)) : pick(Object.keys(KATEGORI)); const tarih = addDays(TODAY, -ri(0, 120));
+      const durum = (TODAY - tarih) / 864e5 < 20 ? wpick([['Açık', 70], ['Kapalı', 30]]) : wpick([['Açık', 25], ['Kapalı', 75]]);
+      talepler.unshift({ talepNo: `BO-${Y}-T${tNoSube++}`, tarih: iso(tarih), sube: s.ad, subeKod: s.kod, il: s.il, kategori: kat, konu: pick((urun ? KATEGORI_SA : KATEGORI)[kat]), tur: urun ? 'Yeni Ürün' : 'Arıza', tip: 'Hizmet Binası', oncelik: wpick([['Normal', 60], ['Yüksek', 25], ['Acil', 8], ['Düşük', 7]]), talepEden: pick(kadro).ad, durum, aciklama: '', kapanis: durum !== 'Açık' ? iso(addDays(tarih, ri(1, 15))) : '' });
+    }
+  });
+  talepler.sort((a, b) => (a.tarih < b.tarih ? 1 : -1));
+  // Gelen faturalar: açıklamada Kibele talep veya sipariş numarası geçer; eşleştirme otomasyonu proje, borç birimi ve sorumluyu doldurur
+  const saProje = satinAlma.filter((s) => s.projeKod);
+  faturalar.forEach((f, i) => {
+    f.aciklama = `${f.kalem} bedeli · ${f.firma}`; f.talepNo = f.talepNo || ''; f.siparisNo = f.siparisNo || ''; f.borcBirim = f.borcBirim || ''; f.sorumluMudurYrd = f.sorumluMudurYrd || '';
+    if (i < 70 && saProje.length) {
+      const s = pick(saProje); const sip = String(s.siparisNo || '').split(';')[0].trim();
+      f.aciklama = sip && chance(0.5) ? `${sip} numaralı siparişe ait ${f.kalem.toLocaleLowerCase('tr-TR')} faturası` : `Kibele ${s.talNo} talebi kapsamında ${f.kalem.toLocaleLowerCase('tr-TR')} bedeli`;
+      if (i < 40) { f.projeKod = ''; f.projeAdi = ''; f.sorumlu = ''; f.durum = 'Eşleşme Bekliyor'; }
+    }
+  });
   // Kayda bağlı yönetici notları: kartta en güncel not sabit, öncekiler arşivde
   const notP = aktifP[0]; const notS = subeler.find((s) => s.tip === 'ŞUBE');
   [[notP && 'projeler', notP && notP.kod, 'Etap planını güncelleyip bütçe revizyonunu sisteme girin.', 4, 'Açık', 3], [notP && 'projeler', notP && notP.kod, 'Proje ekibini netleştirin ve mekanik mühendisini atayın.', -10, 'Tamamlandı', 20], [notP && 'projeler', notP && notP.kod, 'Keşif raporunu proje kartına ekleyin.', -25, 'Tamamlandı', 34], [notS && 'subeler', notS && notS.kod, 'Engelli erişim kriterlerini yerinde kontrol edip karta işleyin.', 6, 'Açık', 2], [notS && 'subeler', notS && notS.kod, 'Tabela ölçülerini reklam bilgilerine girin.', -15, 'Tamamlandı', 30]].forEach(([ds, id, metin, gun, durum, once], i) => {

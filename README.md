@@ -84,7 +84,7 @@ flowchart LR
 
 - **Geri Al:** Kayıt ve içe aktarım sonrası 9 saniyelik *Geri Al* bildirimi ve Ctrl+Z. Değişiklikler anında tarayıcıya kaydedilir; üst çubukta son kayıt, son yedek ve son dışa aktarma zamanı görünür.
 - **Sütun ve Yoğunluk:** Sütun gizleme ve Rahat / Normal / Kompakt satır yüksekliği.
-- **Yönetici Özeti Yazdır:** Özet metrikler, kritik uyarılar ve listelerden seçilen kayıtlar A4 yazdırılabilir tek sayfada.
+- **İş Özeti Yazdır:** Özet metrikler, kritik uyarılar ve listelerden seçilen kayıtlar A4 yazdırılabilir tek sayfada.
 
 ### Operasyonel Akış ve Karar Destek
 
@@ -94,7 +94,20 @@ flowchart LR
 - **Brifingi Kopyala:** Kartın özet bilgilerini, eksik veri uyarılarını, açık işlerini ve notlarını e-posta / Teams mesajına hazır metin olarak panoya kopyalar.
 - **Görev Kapanış Kontrol Listesi:** Görev onaylanırken veya hakediş girilirken kategoriye göre zorunlu maddeler ve fotoğraf / doküman bağlantısı.
 - **Kural Ayarları:** Eksik veri kuralları arayüzden pasife alınabilir, yeni zorunlu alan kuralı eklenebilir (yönetici rolleri).
-- **Hızlı Rol Değiştirici:** Kullanıcı menüsünden tek tıkla Mimar / Müdür Yardımcısı / İş Emri Sahibi görünümü.
+- **Hızlı Rol Değiştirici:** Kullanıcı menüsünden tek tıkla Mimar / Müdür Yardımcısı / Talep Sahibi görünümü.
+- **Fatura Eşleştirme:** Gelen faturanın açıklamasındaki Kibele talep (T2026-…) veya sipariş (S2026-…) numarasıyla form bulunur, formdaki proje numarasıyla projeye bağlanır. Faturaya talep, sipariş ve proje numarası yazılır, borç kaydı projenin şube / bölümüne ayarlanır, fatura projenin sorumlusuna yönlendirilir ve sorumlunun bağlı olduğu müdür yardımcısı eklenir. Açılışta ve veri yüklendikten sonra otomatik çalışır; listede *Kibele ile Eşleştir* ve *Eşleşme Bekliyor* görünümü vardır.
+- **Otomasyonlar:** Her kural tek başına çalıştırılabilir ve sonuç ekranı tek tıkla açılır; *Şimdi Çalıştır* yalnızca açık kuralları çalıştırır.
+
+### Talep Sahipleri (Şube Kullanıcıları)
+
+- Şube çalışanları (Yetkili, 2. Müdür, Müdür Yardımcısı, Müdür) yalnızca **Yeni Ürün** veya **Bakım / Onarım / Arıza** talebi açar ve kendi taleplerini izler; diğer modüller bu kullanıcılara kapalıdır.
+- Çalışan kendi sayılarını görür; amir olanlar **Benim / Ekibim / Tümü** kapsamını seçer (ekip: kendisine bağlı personel). Aynı kapsam üst çubuktaki eksik veri ve gecikme sayaçlarında genel müdürlük kullanıcıları için de geçerlidir.
+
+### Kişiselleştirme
+
+- **Klavye Kısayolları:** Ayarlar'da mevcut kısayollar değiştirilebilir, kaldırılabilir; herhangi bir sayfaya yeni kısayol eklenebilir.
+- **Ana Sayfa Kartları:** Her kart (özet kartları dahil) üzerine gelince taşınır, boyutlandırılır ve kaldırılır; büyüyen kartın yanındakiler otomatik alt satıra geçer.
+- **Portal Asistanı:** Örnek sorular kişinin aktif işlerinden üretilir; düğmenin üzerinde 2 sn beklemek pencereyi açar, sayfaya çift tıklamak kapatır; Mac tarzı küçült / büyüt efekti.
 
 ### Teknik
 

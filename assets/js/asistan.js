@@ -20,6 +20,7 @@
     gorevler: { tur: 'Görev', idLbl: 'Görev ID', key: 'gorevNo', fields: ['gorevNo', 'konu', 'servis', 'firma'], hint: ['gorev', 'gorevi', 'ariza'], route: (r) => `#/r/gorev/${r.gorevNo}`, title: (r) => `${r.gorevNo} · ${r.konu}`, link: 'Görev kartını aç' },
     satinAlma: { tur: 'Satın Alma Formu', idLbl: 'Form ID', key: 'talNo', fields: ['talNo', 'konu'], hint: ['form', 'satin', 'satinalma', 'siparis'], route: (r) => `#/r/sa/${r.talNo}`, title: (r) => `${r.talNo} · ${r.konu}`, link: 'Formu aç' },
     firmalar: { tur: 'Firma', idLbl: 'Firma ID', key: 'id', fields: ['id', 'ad'], hint: ['firma', 'firmasi', 'firmanin'], route: () => '#/m/talep/firmalar', title: (r) => r.ad, link: 'Firmalar ekranını aç' },
+    talepler: { tur: 'Talep', idLbl: 'Talep ID', key: 'talepNo', fields: ['talepNo', 'konu'], hint: ['talep', 'talebi', 'talebim'], route: () => (APP.isSubeUser && APP.isSubeUser() ? '#/taleplerim' : '#/m/talep/tum-acik-talepler'), title: (r) => `${r.talepNo} · ${r.konu}`, link: 'Talepler ekranını aç' },
   };
 
   /* ---------------- Alan eş anlamlıları (sözlük) ---------------- */
@@ -43,6 +44,7 @@
     gorevler: { statu: ['statü', 'durum'], hedef: ['hedef tarih', 'son tarih', 'hedef', 'ne zaman'], firma: ['hangi firma', 'firma'], hakedis: ['hakediş'], isEmriSahibi: ['iş emri sahibi'], sla: ['gecikme', 'gecikti mi', 'kaç gün'] },
     satinAlma: { durum: ['durum', 'statü'], toplam: ['tutar', 'bütçe', 'toplam'], talepEden: ['talep eden', 'kim istedi'], uzman: ['uzman', 'satın alma uzmanı'], onayci: ['onaycı', 'kim onaylayacak'] },
     firmalar: { yuk: ['iş yükü', 'kaç iş', 'yük'], yetkili: ['yetkili'], telefon: ['telefon'], kategori: ['kategori'] },
+    talepler: { durum: ['ne durumda', 'durumu', 'durum', 'statü'], oncelik: ['öncelik'], kategori: ['kategori'], talepEden: ['kim açtı', 'talep eden'], tarih: ['ne zaman açıldı', 'tarih'], sube: ['hangi şube'] },
   };
   const COMPUTED = {
     subeler: {
@@ -162,7 +164,7 @@
   const idTags = (ds, r, k) => `<div class="as-ids" data-notc><span class="tag" title="Kayıt kimliği">${esc(DSETS[ds].idLbl)}: ${esc(ID(ds, r))}</span>${k ? `<span class="tag" title="Alan kimliği: ${esc(UI.fieldId(k))}">Alan: ${esc(k)}</span>` : ''}</div>`;
   const linkBtn = (ds, r) => `<a class="btn btn-sm as-link" href="${DSETS[ds].route(r)}">${esc(DSETS[ds].link)} ${icon('arrowRight', 'sm')}</a>`;
   function summary(ds, r) {
-    const pick = { subeler: ['tip', 'il', 'ilce', 'sorumluMimar', 'calismaRuhsati', 'erisim'], binalar: ['il', 'ilce', 'mulkiyet', 'toplamAlan', 'iskanBelgesi'], gayrimenkuller: ['kullanim', 'mulkiyet', 'il', 'ilce', 'alan'], projeler: ['statu', 'ilerleme', 'binaAdi', 'mimar', 'butce', 'hedefBitis'], gorevler: ['statu', 'servis', 'firma', 'hedef', 'sla'], satinAlma: ['durum', 'talepEden', 'toplam', 'tarih'], firmalar: ['yuk', 'yetkili', 'telefon', 'aktif'] }[ds] || [];
+    const pick = { subeler: ['tip', 'il', 'ilce', 'sorumluMimar', 'calismaRuhsati', 'erisim'], binalar: ['il', 'ilce', 'mulkiyet', 'toplamAlan', 'iskanBelgesi'], gayrimenkuller: ['kullanim', 'mulkiyet', 'il', 'ilce', 'alan'], projeler: ['statu', 'ilerleme', 'binaAdi', 'mimar', 'butce', 'hedefBitis'], gorevler: ['statu', 'servis', 'firma', 'hedef', 'sla'], satinAlma: ['durum', 'talepEden', 'toplam', 'tarih'], firmalar: ['yuk', 'yetkili', 'telefon', 'aktif'], talepler: ['durum', 'tarih', 'sube', 'kategori', 'oncelik', 'talepEden'] }[ds] || [];
     return `<div class="kv one as-kv">${pick.map((k) => { const v = valueOf(ds, r, k); return `<div><span>${esc(v.label)}</span><span>${esc(v.txt) || '<span class="muted">—</span>'}</span></div>`; }).join('')}</div>`;
   }
   function answerField(ds, r, k) {
@@ -195,6 +197,14 @@
   }
   const HELP = `Kayıtlar hakkında doğal Türkçe sorular sorabilirsiniz. Örnekler:<ul class="as-list"><li>${icon('store', 'sm')}<span>“Kadıköy/İstanbul şubesi çalışma ruhsatı var mı?”</span></li><li>${icon('crane', 'sm')}<span>“<i>Proje kodu</i> metrekaresi kaç?”, ardından “peki bütçesi?”</span></li><li>${icon('alert', 'sm')}<span>“Eksik verilerim neler?” veya bir kayıttan sonra “eksik verileri neler?”</span></li><li>${icon('users', 'sm')}<span>“En boş firma hangisi?”</span></li></ul>Cevapta eşleşen <b>Kayıt ID</b> ve <b>Alan ID</b> gösterilir; karta tek tıkla gidebilirsiniz.`;
 
+  // Kullanıcının (kapsamındaki) talepleri: şube kullanıcıları için kapsam seçimine göre, diğerleri için kendi açtıkları
+  function answerTalepler(qn) {
+    const ts = (APP.isSubeUser && APP.isSubeUser() ? APP.subeTalepler() : DB.talepler.filter((t) => t.talepEden === DB.ME.ad)).slice().sort((a, b) => (a.tarih < b.tarih ? 1 : -1));
+    if (!ts.length) return 'Kapsamınızda talep bulunmuyor. Sol menüden yeni ürün veya bakım / onarım / arıza talebi açabilirsiniz.';
+    if (/son talebim/.test(qn)) { const t = ts[0]; ctx = { ds: 'talepler', id: t.talepNo }; return answerField('talepler', t, 'durum'); }
+    const acik = ts.filter((t) => t.durum === 'Açık'); const list = /acik/.test(qn) ? acik : ts;
+    return `<div class="as-q-title">${/acik/.test(qn) ? 'Açık Talepleriniz' : 'Talepleriniz'} · <span class="muted">${fmtInt(list.length)} kayıt</span></div><ul class="as-list">${list.slice(0, 6).map((t) => `<li>${icon('inbox', 'sm')}<span><b>${esc(t.talepNo)}</b> · ${esc(t.konu)} <small class="muted">· ${esc(t.durum)} · ${fmtDate(t.tarih)}${t.talepEden !== DB.ME.ad ? ` · ${esc(t.talepEden)}` : ''}</small></span></li>`).join('')}</ul>${list.length > 6 ? `<p class="as-note">… ve ${fmtInt(list.length - 6)} talep daha</p>` : ''}<a class="btn btn-sm as-link" href="${APP.isSubeUser && APP.isSubeUser() ? '#/taleplerim' : '#/m/talep/tum-acik-talepler'}">Talepleri aç ${icon('arrowRight', 'sm')}</a>`;
+  }
   function respond(q) {
     if (!DB.hasData()) return 'Portalda henüz veri yok. Ayarlar › Veri Dosyası bölümünden veri yükleyin; ardından kayıtlar hakkında soru sorabilirsiniz.';
     const qn = qnorm(q);
@@ -203,6 +213,7 @@
     const followUp = /\b(peki|bunun|onun|ayni|aynisi|kaydin|o kaydin)\b/.test(qn);
     const mineQ = /\b(verilerim|eksiklerim|benim eksik|eksik verim|sorumlulugumdaki)/.test(qn);
     if (/\b(en bos|bos firma|firma yuku|is yuku|firma yogun|hangi firma.*(bos|musait|uygun))/.test(qn)) return answerFirms();
+    if (/\b(taleplerim|talebim|son talebim|acik taleplerim)/.test(qn)) return answerTalepler(qn);
     const ent = findEntities(q, qn);
     const prev = recOf(ctx);
     let list = ent.list; const top = list[0];
@@ -231,15 +242,41 @@
 
   /* ---------------- Arayüz ---------------- */
   const LSK = 'asistan.log';
+  // Örnek sorular: oturumdaki kişinin aktif işlerinden üretilir (görevleri, projeleri, sorumlu olduğu şubeler, talepleri)
   const examples = () => {
-    const s = DB.subeler.find((x) => x.tip === 'ŞUBE' && norm(x.ad).startsWith('atasehir/')) || DB.subeler.find((x) => x.tip === 'ŞUBE' && x.ad.includes('/'));
-    const p = DB.projeler.find((x) => x.tur === 'Tadilat' && Number(x.m2)) || DB.projeler[0];
-    return [s ? `${s.ad.replace(/\s*Şubesi$/i, '')} şubesi çalışma ruhsatı var mı?` : 'Şube çalışma ruhsatı var mı?', 'Eksik verilerim neler?', 'En boş firma hangisi?', p ? `${p.kod} metrekaresi kaç?` : 'Proje bütçesi ne kadar?'];
+    const me = DB.ME.ad; const out = [];
+    const add = (q) => { if (q && !out.includes(q) && out.length < 4) out.push(q); };
+    if (APP.isSubeUser && APP.isSubeUser()) {
+      const ts = APP.subeTalepler().slice().sort((a, b) => (a.tarih < b.tarih ? 1 : -1)); const acik = ts.filter((t) => t.durum === 'Açık');
+      add('Açık taleplerim neler?');
+      if (acik[0]) add(`${acik[0].talepNo} durumu ne?`);
+      const s = DB.ME.subeKod ? DB.get('subeler', DB.ME.subeKod) : null; if (s) add(`${s.ad.replace(/\s*Şubesi$/i, '')} şubesi çalışma ruhsatı var mı?`);
+      if (ts[0]) add('Son talebim ne durumda?');
+      return out;
+    }
+    const gor = DB.gorevler.filter((g) => g.isEmriSahibi === me && PAGES.sla(g)?.open).sort((a, b) => (a.hedef < b.hedef ? -1 : 1));
+    const pr = DB.projeler.filter((p) => [p.mimar, p.insaatMuh, p.makinaMuh, p.elektrikMuh].includes(me) && ['Devam Ediyor', 'Proje Tanımlandı', 'Beklemede'].includes(p.statu));
+    const my = window.KURAL ? KURAL.mine() : [];
+    const subeMine = DB.subeler.filter((s) => [s.sorumluMimar, s.sorumluInsaat, s.sorumluMekanik, s.sorumluElektrik].includes(me));
+    if (gor[0]) add(`${gor[0].gorevNo} hedef tarihi ne zaman?`);
+    if (pr[0]) add(`${pr[0].kod} bütçesi ne kadar?`);
+    if (my.length) add('Eksik verilerim neler?');
+    if (subeMine[0]) add(`${subeMine[0].ad.replace(/\s*Şubesi$/i, '')} şubesi çalışma ruhsatı var mı?`);
+    if (DB.isEmirleri.some((e) => PAGES.canAssign(e) && PAGES.atamaBekliyor(e))) add('En boş firma hangisi?');
+    if (pr[1]) add(`${pr[1].kod} ilerleme yüzde kaç?`);
+    // İşi olmayan kullanıcılar için genel örnekler
+    const s = DB.subeler.find((x) => x.tip === 'ŞUBE' && x.ad.includes('/')); const p = DB.projeler.find((x) => Number(x.m2));
+    if (s) add(`${s.ad.replace(/\s*Şubesi$/i, '')} şubesi çalışma ruhsatı var mı?`);
+    if (p) add(`${p.kod} metrekaresi kaç?`);
+    add('En boş firma hangisi?');
+    return out;
   };
-  let el = null;
+  let el = null; let hoverT = 0;
+  const hasChat = () => !!el.querySelector('.as-msg');
+  const syncTrash = () => { const has = hasChat() || el.querySelector('.as-in').value.trim() !== ''; el.querySelector('[data-as=clear]').classList.toggle('show', has); };
   function bubble(who, html) {
     const box = el.querySelector('.as-msgs'); box.querySelector('.as-empty')?.remove();
-    const d = document.createElement('div'); d.className = `as-msg ${who}`; d.innerHTML = html; box.appendChild(d); box.scrollTop = box.scrollHeight; return d;
+    const d = document.createElement('div'); d.className = `as-msg ${who}`; d.innerHTML = html; box.appendChild(d); box.scrollTop = box.scrollHeight; syncTrash(); return d;
   }
   function ask(q, pickDsId, origQ) {
     q = String(q || '').trim(); if (!q) return;
@@ -254,31 +291,55 @@
   }
   function renderEmpty() {
     const box = el.querySelector('.as-msgs');
-    box.innerHTML = `<div class="as-empty"><div class="as-ill">${icon('compass', 'lg')}</div><b>Merhaba ${esc(String(DB.ME.ad || '').split(' ')[0])}, ne öğrenmek istersiniz?</b><p>Şube, bina, gayrimenkul, proje, görev, form ve firma kayıtlarını sorabilirsiniz. Cevaplar tarayıcıdaki veriden, kayıt ve alan kimlikleriyle gelir.</p><div class="as-chips" data-notc>${examples().map((x) => `<button class="chip" data-as-q="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>`;
+    box.innerHTML = `<div class="as-empty"><div class="as-ill">${icon('compass', 'lg')}</div><b>Merhaba ${esc(String(DB.ME.ad || '').split(' ')[0])}, ne öğrenmek istersiniz?</b><p>${APP.isSubeUser && APP.isSubeUser() ? 'Taleplerinizi ve şubenizin bilgilerini sorabilirsiniz.' : 'Aşağıdaki sorular sizin aktif işlerinizden hazırlandı. Şube, bina, gayrimenkul, proje, görev, form ve firma kayıtlarını sorabilirsiniz.'}</p><div class="as-chips" data-notc>${examples().map((x) => `<button class="chip" data-as-q="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>`;
+    syncTrash();
   }
-  function open() { el.classList.add('open'); el.querySelector('.as-fab').setAttribute('aria-expanded', 'true'); setTimeout(() => el.querySelector('.as-in').focus(), 60); }
-  function close() { el.classList.remove('open'); el.querySelector('.as-fab').setAttribute('aria-expanded', 'false'); }
+  // Mac tarzı pencere: açılırken ve küçültülürken düğmeye doğru "genie" efekti, büyüt / eski boyut
+  function open() {
+    if (el.classList.contains('open')) return;
+    if (!hasChat()) renderEmpty();
+    el.classList.remove('closing'); el.classList.add('open', 'opening'); el.querySelector('.as-fab').setAttribute('aria-expanded', 'true');
+    setTimeout(() => el.classList.remove('opening'), 420); setTimeout(() => el.querySelector('.as-in').focus(), 80);
+  }
+  function close(minimize) {
+    if (!el.classList.contains('open')) return;
+    el.classList.add(minimize ? 'minimizing' : 'closing');
+    setTimeout(() => { el.classList.remove('open', 'closing', 'minimizing'); el.querySelector('.as-fab').setAttribute('aria-expanded', 'false'); }, minimize ? 460 : 220);
+  }
+  const toggleMax = () => { el.classList.add('resizing'); el.classList.toggle('max'); setTimeout(() => el.classList.remove('resizing'), 360); const b = el.querySelector('[data-as=max]'); b.title = el.classList.contains('max') ? 'Eski boyutuna getir' : 'Büyüt'; };
+  AS.open = open; AS.close = () => close(false); AS.toggle = () => (el && el.classList.contains('open') ? close(false) : open());
   AS.ask = (q) => { if (!el) return null; open(); ask(q); return el.querySelector('.as-msg.bot:last-child'); };
   AS.answer = (q) => respond(q); // test ve otomasyon için: yalnızca cevap HTML'i
   AS.context = () => ctx;
   AS.init = () => {
     if (document.querySelector('.asistan')) { el = document.querySelector('.asistan'); return; }
     el = document.createElement('div'); el.className = 'asistan';
-    el.innerHTML = `<button class="as-fab" aria-label="Portal Asistanı" aria-expanded="false" title="Portal Asistanı">${icon('compass')}<span>Asistan</span></button>
+    el.innerHTML = `<button class="as-fab" aria-label="Portal Asistanı" aria-expanded="false" title="Portal Asistanı (üzerinde 2 sn bekleyince açılır)">${icon('compass')}<span>Asistan</span></button>
       <section class="as-panel" role="dialog" aria-label="Portal Asistanı">
-        <header class="as-head"><span class="as-logo">${icon('compass', 'sm')}</span><div><b>Portal Asistanı</b><small>Kayıt ve alan kimliğiyle eşleştirir · çevrimdışı çalışır</small></div><span class="grow"></span><button class="icon-btn sm" data-as="clear" title="Sohbeti temizle" aria-label="Sohbeti temizle">${icon('trash', 'sm')}</button><button class="icon-btn sm" data-as="close" title="Kapat (Esc)" aria-label="Kapat">${icon('x', 'sm')}</button></header>
+        <header class="as-head"><div class="as-lights"><button class="as-light red" data-as="close" title="Kapat (Esc)" aria-label="Kapat"></button><button class="as-light yellow" data-as="min" title="Küçült" aria-label="Küçült"></button><button class="as-light green" data-as="max" title="Büyüt" aria-label="Büyüt"></button></div><span class="as-logo">${icon('compass', 'sm')}</span><div><b>Portal Asistanı</b><small>Kayıt ve alan kimliğiyle eşleştirir · çevrimdışı çalışır</small></div><span class="grow"></span><button class="icon-btn sm as-trash" data-as="clear" title="Sohbeti temizle" aria-label="Sohbeti temizle">${icon('trash', 'sm')}</button></header>
         <div class="as-msgs" aria-live="polite"></div>
-        <form class="as-form"><input class="input as-in" placeholder="Örn. Kadıköy/İstanbul şubesi çalışma ruhsatı var mı?" aria-label="Soru" maxlength="300" autocomplete="off"><button class="btn btn-primary" type="submit" aria-label="Gönder">${icon('send', 'sm')}</button></form>
+        <form class="as-form"><input class="input as-in" placeholder="Bir soru yazın…" aria-label="Soru" maxlength="300" autocomplete="off"><button class="btn btn-primary" type="submit" aria-label="Gönder">${icon('send', 'sm')}</button></form>
       </section>`;
     document.body.appendChild(el); renderEmpty();
-    el.querySelector('.as-fab').onclick = () => (el.classList.contains('open') ? close() : open());
-    el.querySelector('.as-form').onsubmit = (e) => { e.preventDefault(); const i = el.querySelector('.as-in'); const q = i.value; i.value = ''; ask(q); };
+    const fab = el.querySelector('.as-fab');
+    fab.onclick = () => { clearTimeout(hoverT); el.classList.contains('open') ? close(false) : open(); };
+    // Düğmenin üzerinde 2 saniye beklenirse pencere açılır
+    fab.addEventListener('mouseenter', () => { clearTimeout(hoverT); fab.classList.add('arming'); hoverT = setTimeout(() => { fab.classList.remove('arming'); open(); }, 2000); });
+    fab.addEventListener('mouseleave', () => { clearTimeout(hoverT); fab.classList.remove('arming'); });
+    el.querySelector('.as-form').onsubmit = (e) => { e.preventDefault(); const i = el.querySelector('.as-in'); const q = i.value; i.value = ''; ask(q); syncTrash(); };
+    el.querySelector('.as-in').addEventListener('input', syncTrash);
     el.addEventListener('click', (e) => {
-      const b = e.target.closest('[data-as]'); if (b) { if (b.dataset.as === 'close') close(); else { ctx = null; renderEmpty(); } return; }
+      const b = e.target.closest('[data-as]');
+      if (b) { const a = b.dataset.as; if (a === 'close') close(false); else if (a === 'min') close(true); else if (a === 'max') toggleMax(); else { ctx = null; el.querySelector('.as-in').value = ''; renderEmpty(); } return; }
       const p = e.target.closest('[data-as-pick]'); if (p) { const [pds, pid] = p.dataset.asPick.split('|'); const pr = DB.get(pds, pid); ask(pr ? DSETS[pds].title(pr) : pid, p.dataset.asPick, p.dataset.asQ); return; }
       const c = e.target.closest('[data-as-q]'); if (c) { ask(c.dataset.asQ); return; }
-      if (e.target.closest('a.as-link') && window.innerWidth < 900) close();
+      if (e.target.closest('a.as-link') && window.innerWidth < 900) close(false);
     });
-    el.addEventListener('keydown', (e) => { if (e.key === 'Escape' && el.classList.contains('open')) { e.stopPropagation(); close(); } });
+    el.querySelector('.as-head').addEventListener('dblclick', (e) => { if (!e.target.closest('button')) toggleMax(); });
+    el.addEventListener('keydown', (e) => { if (e.key === 'Escape' && el.classList.contains('open')) { e.stopPropagation(); close(false); } });
   };
+  // Sayfanın herhangi bir yerine (asistan penceresi dışında) çift tıklayınca asistan kapanır
+  document.addEventListener('dblclick', (e) => { if (el && el.classList.contains('open') && !e.target.closest('.asistan')) close(true); });
+  // Kullanıcı değişince örnek sorular yenilenir
+  AS.reset = () => { if (!el) return; ctx = null; if (!hasChat()) renderEmpty(); };
 })();

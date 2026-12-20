@@ -63,6 +63,42 @@
   const cdCell = (k, open) => (r) => `<span class="cellx"><span class="num">${fmtDate(r[k])}</span>${UI.countdown(r[k], open(r))}</span>`;
   [['faturalar', 'vade', OPEN_FAT], ['vergi', 'vade', OPEN_VERGI], ['dask', 'bitis', OPEN_DASK]].forEach(([ds, k, open]) => { const c = COLS[ds].find((x) => x.key === k); if (c) c.render = cdCell(k, open); });
 
+  /* ---------------- Fatura → Kibele → Proje eşleştirme ----------------
+     Fatura açıklamasındaki Kibele talep (T2026-1234) veya sipariş (S2026-4567) numarası bulunur,
+     formdaki proje koduna göre proje bağlanır; borç kaydı projenin şube / bölümüne, fatura projenin sorumlusuna
+     yönlendirilir ve sorumlunun bağlı olduğu müdür yardımcısı faturaya eklenir. */
+  const TAL_RE = /\bT\d{4}-\d+\b/i; const SIP_RE = /\bS\d{4}-\d+\b/i;
+  const sipList = (sa) => String(sa.siparisNo || '').split(';').map((v) => v.trim().toUpperCase()).filter(Boolean);
+  function matchInvoice(f) {
+    const txt = `${f.aciklama || ''} ${f.talepNo || ''} ${f.siparisNo || ''}`;
+    const t = txt.match(TAL_RE); const s = txt.match(SIP_RE);
+    let sa = t ? DB.get('satinAlma', t[0].toUpperCase()) : null; let by = sa ? 'talep' : '';
+    if (!sa && s) { sa = DB.satinAlma.find((x) => sipList(x).includes(s[0].toUpperCase())) || null; by = sa ? 'sipariş' : ''; }
+    if (!sa) return null;
+    const p = sa.projeKod ? DB.get('projeler', sa.projeKod) : null;
+    const sube = p ? DB.subeler.find((x) => String(x.kod) === String(p.kullaniciKodu)) || null : sa.subeKod ? DB.get('subeler', sa.subeKod) : null;
+    const sorumlu = (p && p.mimar) || (sube && sube.sorumluMimar) || f.sorumlu || '';
+    const u = DB.kullanicilar.find((x) => x.ad === sorumlu);
+    const my = u && u.amirSicil ? DB.kullanicilar.find((x) => String(x.sicil) === String(u.amirSicil)) : null;
+    const patch = { talepNo: sa.talNo, siparisNo: (s && sipList(sa).includes(s[0].toUpperCase()) ? s[0].toUpperCase() : sipList(sa)[0]) || '', projeKod: p ? p.kod : f.projeKod, projeAdi: p ? p.ad : f.projeAdi, borcBirim: p ? `${p.kullaniciKodu} · ${p.kullanici}` : sube ? `${sube.kod} · ${sube.ad}` : sa.talepEdenBirim || '', sorumlu, sorumluMudurYrd: my ? my.ad : '' };
+    if (f.durum === 'Eşleşme Bekliyor') patch.durum = 'Aksiyon Bekliyor';
+    return { sa, p, patch, by };
+  }
+  // Yalnızca eksik alanı olan faturalar işlenir; değişiklikler geçmişe "Otomasyon" kaynağıyla yazılır
+  function matchInvoices(list = DB.faturalar) {
+    let n = 0, bulunamadi = 0; const ornek = [];
+    DB.withSource('Otomasyon', () => list.forEach((f) => {
+      if (f.talepNo && f.borcBirim && f.sorumlu && f.sorumluMudurYrd) return;
+      const m = matchInvoice(f);
+      if (!m) { if (TAL_RE.test(f.aciklama || '') || SIP_RE.test(f.aciklama || '')) bulunamadi++; return; }
+      DB.update('faturalar', f.no, m.patch); n++; if (ornek.length < 5) ornek.push(`${f.no} → ${m.sa.talNo}${m.p ? ` → ${m.p.kod}` : ''} · ${m.patch.sorumlu || 'sorumlu yok'}`);
+    }));
+    return { n, bulunamadi, ornek };
+  }
+  const fatCols = COLS.faturalar; const at = fatCols.findIndex((c) => c.key === 'firma');
+  fatCols.splice(at, 0, C('talepNo', 'Kibele Talep No', null, { render: (r) => (r.talepNo ? `<a href="#/r/sa/${esc(r.talepNo)}" onclick="event.stopPropagation()">${esc(r.talepNo)}</a>` : '<span class="muted">—</span>') }), C('siparisNo', 'Sipariş No'));
+  fatCols.push(C('borcBirim', 'Borç Kaydı (Şube / Bölüm)', null, { w: 200 }), C('sorumluMudurYrd', 'Sorumlu Müdür Yardımcısı', 'person'), C('aciklama', 'Açıklama', null, { w: 280, hidden: true }));
+
   /* ---------------- Hazır görünümler (preset views) ve gecikme kuralları ---------------- */
   const ACTIVE_P = ['Devam Ediyor', 'Proje Tanımlandı', 'Beklemede'];
   const LATE = {
@@ -76,6 +112,7 @@
   const RESP_F = ['sorumluMimar', 'sorumluInsaat', 'sorumluMekanik', 'sorumluElektrik', 'mimar', 'insaatMuh', 'makinaMuh', 'elektrikMuh', 'isEmriSahibi', 'sorumlu'];
   function presetsFor(ds) {
     const out = [];
+    if (ds === 'faturalar') out.push({ id: 'eslesme', label: 'Eşleşme Bekliyor', icon: 'link', desc: 'Açıklamasında Kibele talep / sipariş numarası olan ama henüz eşleşmemiş faturalar', test: (r) => !r.talepNo && (TAL_RE.test(r.aciklama || '') || SIP_RE.test(r.aciklama || '')) });
     if (LATE[ds]) out.push({ id: 'geciken', label: 'Geciken İşler', icon: 'alert', desc: 'Son tarihi geçmiş, hâlâ açık kayıtlar', test: LATE[ds] });
     if (SOON[ds]) { const [k, open] = SOON[ds]; out.push({ id: 'yakin', label: 'Son 30 Gün', icon: 'clock', desc: 'Önümüzdeki 30 gün içinde son tarihi dolacak açık kayıtlar', test: (r) => open(r) && !!r[k] && r[k] >= TODAY && r[k] <= DB.ahead(30) }); }
     if (window.KURAL && KURAL.RULES[ds] && KURAL.rulesOf(ds).length) {
@@ -122,7 +159,7 @@
     ] },
   };
   COLS.subeler.find((c) => c.key === 'erisim').better = 'high';
-  // Yönetici özetine (yazdırılabilir A4) eklenebilecek kayıt türleri
+  // İş özetine (yazdırılabilir A4) eklenebilecek kayıt türleri
   const OZET_DS = ['subeler', 'binalar', 'projeler', 'gayrimenkuller', 'gorevler', 'talepler', 'satinAlma', 'faturalar', 'dask', 'vergi', 'isEmirleri'];
 
   /* ---------------- Bütçe → Taahhüt → Gerçekleşen ---------------- */
@@ -159,7 +196,7 @@
   const MUL_HEX = { 'Banka Malı': '#2a78d6', Kiralık: '#eb6834', 'Banka Malı/Kiralık': '#1baf7a' };
   const mapBina = { lat: (r) => r.lat, lng: (r) => r.lng, color: (r) => MUL_HEX[r.mulkiyet], popup: (r) => `<b>${esc(r.ad)}</b><br>${esc(r.mulkiyet)} · ${fmtNum(r.toplamAlan)} m²<br><a href="#" data-open="${esc(r.id)}">Bina kartını aç →</a>`, legend: Object.keys(MUL_HEX).map((k) => ({ label: k, color: MUL_HEX[k] })) };
   const TIP_HEX = { 'ŞUBE': '#2a78d6', 'BÖLGE': '#eb6834', 'GM BİRİMİ': '#1baf7a' };
-  const mapSube = { lat: (r) => r.lat, lng: (r) => r.lng, color: (r) => TIP_HEX[r.tip], popup: (r) => `<b>${esc(r.ad)}</b><br>${esc(r.kod)} · ${esc(r.tip)}<br>Erişilebilirlik: ${accScore(r) == null ? 'veri yok' : '%' + accScore(r)}<br><a href="#" data-open="${esc(r.kod)}">Şube kartını aç →</a>`, legend: Object.keys(TIP_HEX).map((k) => ({ label: k, color: TIP_HEX[k] })) };
+  const mapSube = { lat: (r) => r.lat, lng: (r) => r.lng, color: (r) => TIP_HEX[r.tip], popup: (r) => `<b>${esc(r.ad)}</b><br>${esc(r.kod)} · ${esc(r.tip)}<br>Erişilebilirlik: ${accScore(r) == null ? 'veri yok' : '%' + accScore(r)}<br><a href="#" data-open="${esc(r.kod)}">Şube kartını aç →</a>`, legend: Object.keys(TIP_HEX).map((k) => ({ label: UI.capsLabel(k), color: TIP_HEX[k] })) };
 
   /* ---------------- Firma iş yükü ve görev atama ----------------
      Mevcut iş = firmaya atanmış, iptal edilmemiş ve hakedişi henüz girilmemiş görevler. */
@@ -513,7 +550,7 @@
       rows: leaf.rows || (() => (leaf.filter ? DB[ds].filter(leaf.filter) : DB[ds])),
       columns: leaf.cols || COLS[ds], sort: leaf.sort, chips: leaf.chips, modes: leaf.modes, board: leaf.board, map: leaf.map,
       rowClass: leaf.rowClass, emptyText: leaf.emptyText,
-      bulk: (leaf.bulk || []).concat(OZET_DS.includes(ds) ? [{ label: 'Yönetici Özetine Ekle', icon: 'printer', fn: (sel, done) => { APP.addToOzet(ds, sel); done(); } }] : []),
+      bulk: (leaf.bulk || []).concat(ds === 'faturalar' ? [{ label: 'Kibele ile Eşleştir', icon: 'link', fn: (sel, done) => { const r = matchInvoices(sel); toast(r.n ? ` fatura Kibele formu ve projesiyle eşleştirildi` : 'Eşleştirilecek fatura bulunamadı (açıklamada talep / sipariş numarası yok veya zaten eşleşmiş)', { type: r.n ? '' : 'warn', ms: 6000 }); done(); } }] : []).concat(OZET_DS.includes(ds) ? [{ label: 'İş Özetine Ekle', icon: 'printer', fn: (sel, done) => { APP.addToOzet(ds, sel); done(); } }] : []),
       presets: leaf.rows ? [] : presetsFor(ds), initialPreset: params.view, lateFirst: leaf.rows ? null : LATE[ds], compare: COMPARE[ds],
       onRow: (r) => openRecord(ds, r), onCount: (n) => { countEl.textContent = fmtInt(n); },
     });
@@ -1180,10 +1217,11 @@
     APP.setGrid(g);
   }
 
-  /* ---------------- Yönetici Özeti (A4, yazdırılabilir) ---------------- */
+  /* ---------------- İş Özeti (A4, yazdırılabilir) ---------------- */
   const OZET_TITLE = { subeler: (r) => `${r.kod} · ${r.ad}`, binalar: (r) => r.ad, projeler: (r) => `${r.kod} · ${r.ad}`, gayrimenkuller: (r) => `${r.no} · ${r.binaAdi}`, gorevler: (r) => `${r.gorevNo} · ${r.konu}`, talepler: (r) => `${r.talepNo} · ${r.konu}`, satinAlma: (r) => `${r.talNo} · ${r.konu}`, faturalar: (r) => `${r.no} · ${r.firma}`, dask: (r) => `${r.policeNo} · ${r.binaAdi}`, vergi: (r) => `${r.binaAdi} · ${r.taksit}`, isEmirleri: (r) => `${r.isEmriNo} · ${r.konu}` };
   const DS_LABEL = { subeler: 'Şubeler', binalar: 'Binalar', projeler: 'Projeler', gayrimenkuller: 'Gayrimenkuller', gorevler: 'Görevler', talepler: 'Talepler', satinAlma: 'Satın Alma Formları', faturalar: 'Faturalar', dask: 'DASK Poliçeleri', vergi: 'Vergi Ödemeleri', isEmirleri: 'İş Emirleri' };
   function renderOzet(root) {
+    if (APP.isSubeUser && APP.isSubeUser()) { renderOzetSube(root); return; }
     const sel = DB.LS.get('ozetSecim', []).map((x) => ({ ...x, r: DB.get(x.ds, x.id) })).filter((x) => x.r);
     const lateG = DB.gorevler.filter(LATE.gorevler); const lateV = DB.vergi.filter(LATE.vergi); const daskSoon = DB.dask.filter((d) => d.durum === 'Süresi Doluyor');
     const overB = DB.projeler.filter((p) => ACTIVE_P.includes(p.statu) && Number(p.butce) && (Number(p.gerceklesen) > p.butce || commitOf(p.kod) > p.butce));
@@ -1203,21 +1241,35 @@
       [afet.length, 'danger', `${fmtInt(afet.length)} afet / hava durumu uyarısı`, afet.map((a) => String(a.text || '').replace(/<[^>]+>/g, ''))],
     ].filter((x) => x[0]);
     const groups = [...new Set(sel.map((x) => x.ds))];
-    root.innerHTML = `${crumbs([{ label: 'Ana Sayfa', href: '#/' }, { label: 'Yönetici Özeti' }])}
-      <div class="page-head no-print"><div><h1>Yönetici Özeti</h1><div class="sub">Toplantıya hazır, tek sayfalık özet: metrikler, kritik uyarılar ve seçtiğiniz kayıtlar. Liste ekranlarında kayıt seçip <b>Yönetici Özetine Ekle</b> ile buraya ekleyin.</div></div><div class="actions">${sel.length ? `<button class="btn" data-clear>${icon('trash', 'sm')}Seçimi Temizle</button>` : ''}<button class="btn" data-copy>${icon('copy', 'sm')}Metin Olarak Kopyala</button><button class="btn btn-primary" data-print>${icon('printer', 'sm')}Yönetici Özeti Yazdır</button></div></div>
+    root.innerHTML = `${crumbs([{ label: 'Ana Sayfa', href: '#/' }, { label: 'İş Özeti' }])}
+      <div class="page-head no-print"><div><h1>İş Özeti</h1><div class="sub">Toplantıya hazır, tek sayfalık özet: metrikler, kritik uyarılar ve seçtiğiniz kayıtlar. Liste ekranlarında kayıt seçip <b>İş Özetine Ekle</b> ile buraya ekleyin.</div></div><div class="actions">${sel.length ? `<button class="btn" data-clear>${icon('trash', 'sm')}Seçimi Temizle</button>` : ''}<button class="btn" data-copy>${icon('copy', 'sm')}Metin Olarak Kopyala</button><button class="btn btn-primary" data-print>${icon('printer', 'sm')}İş Özeti Yazdır</button></div></div>
       <article class="ozet-page">
-        <header class="ozet-head"><div><h2>Yönetici Özeti</h2><small>İşleyiş Portal · ${now.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })} ${now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} · Hazırlayan: ${esc(ME.ad)}</small></div></header>
+        <header class="ozet-head"><div><h2>İş Özeti</h2><small>İşleyiş Portal · ${now.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })} ${now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} · Hazırlayan: ${esc(ME.ad)}</small></div></header>
         <section class="ozet-kpis">${[['Aktif Şube', DB.subeler.filter((s) => s.aktif && s.tip === 'ŞUBE').length], ['Aktif Proje', DB.projeler.filter((p) => ACTIVE_P.includes(p.statu)).length], ['Açık Talep', DB.talepler.filter((t) => t.durum === 'Açık').length], ['Geciken Görev', lateG.length], ['Bütçe Aşımı', overB.length], ['Eksik Veri (Kayıt)', eksik.length]].map(([l, v]) => `<div><b class="num">${fmtInt(v)}</b><span>${l}</span></div>`).join('')}</section>
         <section><h3>Kritik Uyarılar</h3>${crit.length ? `<ul class="ozet-crit">${crit.map(([, t, h, sub]) => `<li class="${t}"><b>${esc(h)}</b>${sub.length ? `<ul>${sub.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}</li>`).join('')}</ul>` : '<p class="muted">Kritik uyarı yok.</p>'}</section>
-        <section><h3>Seçili Kayıtlar ${sel.length ? `<small class="muted">(${sel.length})</small>` : ''}</h3>${sel.length ? groups.map((ds) => { const cs = cols4(ds); const rs = sel.filter((x) => x.ds === ds); return `<h4>${esc(DS_LABEL[ds] || ds)}</h4><table class="ozet-table"><thead><tr><th>Kayıt</th>${cs.map((c) => `<th>${esc(c.label)}</th>`).join('')}<th class="no-print"></th></tr></thead><tbody>${rs.map((x) => `<tr><td><b>${esc((OZET_TITLE[ds] || ((r) => r[DB.KEYS[ds]]))(x.r))}</b></td>${cs.map((c) => `<td>${esc(UI.cellText(c, x.r))}</td>`).join('')}<td class="no-print"><button class="icon-btn sm" data-rm="${esc(ds)}|${esc(x.id)}" title="Özetten çıkar">${icon('x', 'sm')}</button></td></tr>`).join('')}</tbody></table>`; }).join('') : '<p class="muted">Henüz kayıt seçilmedi. Liste ekranlarında satırları işaretleyip seçim çubuğundaki <b>Yönetici Özetine Ekle</b> düğmesini kullanın.</p>'}</section>
+        <section><h3>Seçili Kayıtlar ${sel.length ? `<small class="muted">(${sel.length})</small>` : ''}</h3>${sel.length ? groups.map((ds) => { const cs = cols4(ds); const rs = sel.filter((x) => x.ds === ds); return `<h4>${esc(DS_LABEL[ds] || ds)}</h4><table class="ozet-table"><thead><tr><th>Kayıt</th>${cs.map((c) => `<th>${esc(c.label)}</th>`).join('')}<th class="no-print"></th></tr></thead><tbody>${rs.map((x) => `<tr><td><b>${esc((OZET_TITLE[ds] || ((r) => r[DB.KEYS[ds]]))(x.r))}</b></td>${cs.map((c) => `<td>${esc(UI.cellText(c, x.r))}</td>`).join('')}<td class="no-print"><button class="icon-btn sm" data-rm="${esc(ds)}|${esc(x.id)}" title="Özetten çıkar">${icon('x', 'sm')}</button></td></tr>`).join('')}</tbody></table>`; }).join('') : '<p class="muted">Henüz kayıt seçilmedi. Liste ekranlarında satırları işaretleyip seçim çubuğundaki <b>İş Özetine Ekle</b> düğmesini kullanın.</p>'}</section>
         <footer class="ozet-foot">İşleyiş Portal · Bu özet tarayıcıdaki verilerden ${now.toLocaleString('tr-TR')} tarihinde oluşturuldu.</footer>
       </article>`;
     root.querySelector('[data-print]').onclick = () => window.print();
     const clr = root.querySelector('[data-clear]'); if (clr) clr.onclick = () => { DB.LS.del('ozetSecim'); APP.rerender(); };
-    root.querySelector('[data-copy]').onclick = () => UI.copyText([`Yönetici Özeti · ${now.toLocaleDateString('tr-TR')}`, '', 'Kritik Uyarılar:', ...crit.flatMap(([, , h, sub]) => [`• ${h}`, ...sub.map((s) => `   - ${s}`)]), '', sel.length ? 'Seçili Kayıtlar:' : '', ...sel.map((x) => `• ${(OZET_TITLE[x.ds] || ((r) => r[DB.KEYS[x.ds]]))(x.r)}`), '', 'İşleyiş Portal'].join('\n'), 'Özet metni panoya kopyalandı');
+    root.querySelector('[data-copy]').onclick = () => UI.copyText([`İş Özeti · ${now.toLocaleDateString('tr-TR')}`, '', 'Kritik Uyarılar:', ...crit.flatMap(([, , h, sub]) => [`• ${h}`, ...sub.map((s) => `   - ${s}`)]), '', sel.length ? 'Seçili Kayıtlar:' : '', ...sel.map((x) => `• ${(OZET_TITLE[x.ds] || ((r) => r[DB.KEYS[x.ds]]))(x.r)}`), '', 'İşleyiş Portal'].join('\n'), 'Özet metni panoya kopyalandı');
     root.addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (!b) return; const [ds, id] = b.dataset.rm.split('|'); DB.LS.set('ozetSecim', DB.LS.get('ozetSecim', []).filter((x) => !(x.ds === ds && String(x.id) === id))); APP.rerender(); });
+  }
+  // Şube kullanıcısının iş özeti: kapsamındaki taleplerin durumu (A4 yazdırılabilir)
+  function renderOzetSube(root) {
+    const ts = APP.subeTalepler(); const now = new Date(); const s = ME.subeKod ? DB.get('subeler', ME.subeKod) : null;
+    const acik = ts.filter((t) => t.durum === 'Açık'); const eski = acik.filter((t) => daysBetween(t.tarih, TODAY) > 30); const acil = acik.filter((t) => ['Acil', 'Yüksek'].includes(t.oncelik));
+    const crit = [[eski.length, 'danger', `${fmtInt(eski.length)} talep 30 günden uzun süredir açık`, eski.slice(0, 6).map((t) => `${t.talepNo} · ${t.konu} · ${fmtDate(t.tarih)}`)], [acil.length, 'warning', `${fmtInt(acil.length)} yüksek / acil öncelikli açık talep`, acil.slice(0, 6).map((t) => `${t.talepNo} · ${t.konu} · ${t.oncelik}`)]].filter((x) => x[0]);
+    root.innerHTML = `${crumbs([{ label: 'Ana Sayfa', href: '#/' }, { label: 'İş Özeti' }])}
+      <div class="page-head no-print"><div><h1>İş Özeti</h1><div class="sub">Taleplerinizin özeti; kapsam seçimine göre (Benim / Ekibim / Tümü) hazırlanır.</div></div><div class="actions">${APP.scopeSel()}<button class="btn btn-primary" data-print>${icon('printer', 'sm')}İş Özeti Yazdır</button></div></div>
+      <article class="ozet-page"><header class="ozet-head"><div><h2>İş Özeti</h2><small>${esc(s ? s.ad : ME.birim)} · ${now.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' })} · Hazırlayan: ${esc(ME.ad)} (${esc(ME.unvan)})</small></div></header>
+        <section class="ozet-kpis">${[['Açık Talep', acik.length], ['30+ Gün Açık', eski.length], ['Acil / Yüksek', acil.length], ['Son 30 Gün', ts.filter((t) => t.tarih >= DB.ago(30)).length], ['Sonuçlanan', ts.length - acik.length], ['Toplam', ts.length]].map(([l, v]) => `<div><b class="num">${fmtInt(v)}</b><span>${l}</span></div>`).join('')}</section>
+        <section><h3>Dikkat Gerekenler</h3>${crit.length ? `<ul class="ozet-crit">${crit.map(([, t, h, sub]) => `<li class="${t}"><b>${esc(h)}</b><ul>${sub.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></li>`).join('')}</ul>` : '<p class="muted">Dikkat gerektiren talep yok.</p>'}</section>
+        <section><h3>Açık Talepler</h3>${acik.length ? `<table class="ozet-table"><thead><tr><th>Talep No</th><th>Tarih</th><th>Konu</th><th>Talep Eden</th><th>Öncelik</th></tr></thead><tbody>${acik.slice(0, 40).map((t) => `<tr><td>${esc(t.talepNo)}</td><td>${fmtDate(t.tarih)}</td><td>${esc(t.konu)}</td><td>${esc(t.talepEden)}</td><td>${esc(t.oncelik)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">Açık talep yok.</p>'}</section>
+        <footer class="ozet-foot">İşleyiş Portal · ${now.toLocaleString('tr-TR')}</footer></article>`;
+    root.querySelector('[data-print]').onclick = () => window.print();
   }
   const routeOf = (ds, r) => (ROUTE[ds] ? ROUTE[ds](r) : null);
 
-  window.PAGES = { presetsFor, presetTest, LATE, COMPARE, commitOf, routeOf, renderTakvim, renderOzet, OZET_TITLE, DS_LABEL, checklistDialog, vadeRows, firmLoad, firmTiers, assignDialog, autoAssign, hakedisDialog, firmaDialog, canAssign, atamaBekliyor, MODULES, LEAVES, COLS, KEY_LABEL, importDialog, findLeaf, renderList, renderGM, renderBina, renderSube, renderProje, renderGorev, renderSA, renderWizard, openRecord, recordDrawer, accScore, sla, kpi, card, miniTable, crumbs, notFound, el, groupCount, last12, sumBy, starBtn };
+  window.PAGES = { matchInvoice, matchInvoices, presetsFor, presetTest, LATE, COMPARE, commitOf, routeOf, renderTakvim, renderOzet, OZET_TITLE, DS_LABEL, checklistDialog, vadeRows, firmLoad, firmTiers, assignDialog, autoAssign, hakedisDialog, firmaDialog, canAssign, atamaBekliyor, MODULES, LEAVES, COLS, KEY_LABEL, importDialog, findLeaf, renderList, renderGM, renderBina, renderSube, renderProje, renderGorev, renderSA, renderWizard, openRecord, recordDrawer, accScore, sla, kpi, card, miniTable, crumbs, notFound, el, groupCount, last12, sumBy, starBtn };
 })();

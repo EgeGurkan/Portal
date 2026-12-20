@@ -118,6 +118,9 @@
     setTimeout(() => { el.style.transition = 'opacity .3s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, opts.ms || 3600);
   }
 
+  // Tamamı büyük harfli kod değerlerini okunur yapar: "ŞUBE" → "Şube", "GM BİRİMİ" → "GM Birimi" (değerin kendisi değişmez)
+  const ACRO = new Set(['GM', 'ATM', 'DASK', 'SLA', 'KDV', 'UPS', 'İGYB']);
+  const capsLabel = (v) => { const s = String(v == null ? '' : v); return s.length > 2 && /^[A-ZÇĞİÖŞÜ0-9\s./&-]+$/.test(s) && /[A-ZÇĞİÖŞÜ]{3}/.test(s) ? s.split(' ').map((w) => (ACRO.has(w) ? w : w.charAt(0) + w.slice(1).toLocaleLowerCase('tr-TR'))).join(' ') : s; };
   /* ---------- panoya kopyalama ---------- */
   async function copyText(text, msg = 'Panoya kopyalandı') {
     try { await navigator.clipboard.writeText(text); }
@@ -364,9 +367,13 @@
         if (p.popup) mk.bindPopup(p.popup);
         bounds.push([p.lat, p.lng]);
       });
+      // Ülke geneline yayılan listeler (banka malı, kiralık, şube, bölge, GM birimi…) aynı Türkiye görünümüyle açılır;
+      // yalnızca dar bir bölgeye süzülmüş listelerde (ör. tek il) noktalara yakınlaşılır.
+      const TR = [[35.9, 25.9], [42.1, 44.8]];
+      const span = bounds.length ? Math.max(Math.max(...bounds.map((b) => b[0])) - Math.min(...bounds.map((b) => b[0])), Math.max(...bounds.map((b) => b[1])) - Math.min(...bounds.map((b) => b[1]))) : 0;
       if (center) m.setView(center, zoom || 14);
-      else if (bounds.length) m.fitBounds(bounds, { padding: [30, 30], maxZoom: 13 });
-      else m.setView([39, 35], 6);
+      else if (!bounds.length || span > 3) m.fitBounds(TR, { padding: [10, 10] });
+      else m.fitBounds(bounds, { padding: [30, 30], maxZoom: 13 });
       setTimeout(() => m.invalidateSize(), 50);
       el._map = m;
     }).catch(() => {
@@ -629,7 +636,7 @@
     }
     function renderChips() {
       const el = root.querySelector('[data-chips]'); if (!el) return; if (!o.chips) { el.remove(); return; }
-      const all = o.rows(); const opts = o.chips.options || [...new Set(all.map((r) => r[o.chips.key]))].filter(Boolean).map((v) => ({ value: v, label: v }));
+      const all = o.rows(); const opts = o.chips.options || [...new Set(all.map((r) => r[o.chips.key]))].filter(Boolean).map((v) => ({ value: v, label: capsLabel(v) }));
       const count = (v) => (o.chips.test ? all.filter((r) => o.chips.test(r, v)).length : all.filter((r) => String(r[o.chips.key]) === v).length);
       el.innerHTML = `<button class="chip ${st.chip === 'all' ? 'on' : ''}" data-chip="all">Tümü <span class="count">${fmtInt(all.length)}</span></button>` + opts.map((x) => `<button class="chip ${st.chip === x.value ? 'on' : ''}" data-chip="${esc(x.value)}">${esc(x.label)} <span class="count">${fmtInt(count(x.value))}</span></button>`).join('');
       el.onclick = (e) => { const b = e.target.closest('[data-chip]'); if (!b) return; st.chip = b.dataset.chip; st.page = 1; el.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c === b)); refresh(); };
@@ -768,7 +775,7 @@
     return { refresh: () => { renderChips(); renderViews(); if (st.mode === 'table') { buildHead(); } refresh(); }, focusSearch: () => search.focus(), state: st, snapshot, apply: applyState, rows: filtered, summaryText, count: () => filtered().length };
   }
 
-  /* ---------- Tur (Hızlı Gezinti) ---------- */
+  /* ---------- Tur (Hızlı Gezinti Turu) ---------- */
   function tour(steps, onDone) {
     let i = 0; const spot = document.createElement('div'); spot.className = 'tour-spot'; const card = document.createElement('div'); card.className = 'tour-card';
     document.body.append(spot, card);
@@ -811,5 +818,5 @@
   const startTc = () => { titleCaseIn(document.body); tcObs.observe(document.body, { childList: true, subtree: true, characterData: true }); };
   if (document.body) startTc(); else document.addEventListener('DOMContentLoaded', startTc);
 
-  window.UI = { icon, esc, copyText, countdown, fmtDate, fmtNum, fmtInt, fmtMoney, fmtCompact, relDate, daysBetween, norm, initials, tone, badge, toast, modal, drawer, confirmBox, dropdown, closeDropdown, vbar, hbar, donut, line, renderMap, exportCSV, exportXLSX: exportCSV, readXlsxRows, fieldId, toCSV, download, parseCSV, readFile, cellText, Grid, filterRows, combo, tour, SER, layers: stack };
+  window.UI = { icon, esc, copyText, countdown, capsLabel, fmtDate, fmtNum, fmtInt, fmtMoney, fmtCompact, relDate, daysBetween, norm, initials, tone, badge, toast, modal, drawer, confirmBox, dropdown, closeDropdown, vbar, hbar, donut, line, renderMap, exportCSV, exportXLSX: exportCSV, readXlsxRows, fieldId, toCSV, download, parseCSV, readFile, cellText, Grid, filterRows, combo, tour, SER, layers: stack };
 })();
