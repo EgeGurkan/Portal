@@ -119,7 +119,7 @@
   }
 
   // Tamamı büyük harfli kod değerlerini okunur yapar: "ŞUBE" → "Şube", "GM BİRİMİ" → "GM Birimi" (değerin kendisi değişmez)
-  const ACRO = new Set(['GM', 'ATM', 'DASK', 'SLA', 'KDV', 'UPS', 'İGYB']);
+  const ACRO = new Set(['GM', 'ATM', 'DASK', 'KDV', 'UPS', 'İGYB']);
   const capsLabel = (v) => { const s = String(v == null ? '' : v); return s.length > 2 && /^[A-ZÇĞİÖŞÜ0-9\s./&-]+$/.test(s) && /[A-ZÇĞİÖŞÜ]{3}/.test(s) ? s.split(' ').map((w) => (ACRO.has(w) ? w : w.charAt(0) + w.slice(1).toLocaleLowerCase('tr-TR'))).join(' ') : s; };
   /* ---------- panoya kopyalama ---------- */
   async function copyText(text, msg = 'Panoya kopyalandı') {
@@ -849,19 +849,21 @@
     if (dpOpen && dpOpen.src === src) { closeDp(); return; }
     closeDp(); if (src.disabled || src.readOnly) return;
     const cur = VAL.get.call(src); const base = isoOk(cur) ? new Date(`${cur}T12:00`) : new Date(DB && DB.TODAY ? DB.TODAY : Date.now());
-    let y = base.getFullYear(), mo = base.getMonth();
+    // Seçilebilir yıllar: mevcut yılın 25 yıl öncesinden 5 yıl sonrasına (her yıl kendiliğinden kayar)
+    const Y0 = (DB && DB.TODAY ? new Date(DB.TODAY) : new Date()).getFullYear(); const yMin = Y0 - 25, yMax = Y0 + 5;
+    let y = Math.min(yMax, Math.max(yMin, base.getFullYear())), mo = base.getMonth();
     const el = document.createElement('div'); el.className = 'trdp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Tarih seç');
     const min = src.min || '', max = src.max || ''; const today = DB && DB.iso ? DB.iso(DB.TODAY) : isoOf(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
     const draw = () => {
       const first = new Date(y, mo, 1); const off = (first.getDay() + 6) % 7; const days = new Date(y, mo + 1, 0).getDate(); const sel = VAL.get.call(src);
       let cells = ''; for (let i = 0; i < off; i++) cells += '<span></span>';
       for (let d = 1; d <= days; d++) { const iso = isoOf(y, mo, d); const dis = (min && iso < min) || (max && iso > max); const wk = (off + d - 1) % 7 >= 5; cells += `<button type="button" data-d="${iso}" class="${iso === sel ? 'on' : ''} ${iso === today ? 'today' : ''} ${wk ? 'wk' : ''}" ${dis ? 'disabled' : ''}>${d}</button>`; }
-      el.innerHTML = `<div class="trdp-h"><button type="button" class="icon-btn sm" data-n="-1" aria-label="Önceki ay">${icon('chevRight', 'sm')}</button><select data-m aria-label="Ay">${AYLAR.map((a, i) => `<option value="${i}" ${i === mo ? 'selected' : ''}>${a}</option>`).join('')}</select><select data-y aria-label="Yıl">${Array.from({ length: 21 }, (_, i) => y - 10 + i).map((v) => `<option ${v === y ? 'selected' : ''}>${v}</option>`).join('')}</select><button type="button" class="icon-btn sm" data-n="1" aria-label="Sonraki ay">${icon('chevRight', 'sm')}</button></div><div class="trdp-g">${GUNK.map((g, i) => `<b class="${i >= 5 ? 'wk' : ''}">${g}</b>`).join('')}${cells}</div><div class="trdp-f"><button type="button" class="btn btn-sm btn-ghost" data-today>Bugün</button><button type="button" class="btn btn-sm btn-ghost" data-clear>Temizle</button></div>`;
+      el.innerHTML = `<div class="trdp-h"><button type="button" class="icon-btn sm" data-n="-1" aria-label="Önceki ay">${icon('chevRight', 'sm')}</button><select data-m aria-label="Ay">${AYLAR.map((a, i) => `<option value="${i}" ${i === mo ? 'selected' : ''}>${a}</option>`).join('')}</select><select data-y aria-label="Yıl">${Array.from({ length: yMax - yMin + 1 }, (_, i) => yMax - i).map((v) => `<option ${v === y ? 'selected' : ''}>${v}</option>`).join('')}</select><button type="button" class="icon-btn sm" data-n="1" aria-label="Sonraki ay">${icon('chevRight', 'sm')}</button></div><div class="trdp-g">${GUNK.map((g, i) => `<b class="${i >= 5 ? 'wk' : ''}">${g}</b>`).join('')}${cells}</div><div class="trdp-f"><button type="button" class="btn btn-sm btn-ghost" data-today>Bugün</button><button type="button" class="btn btn-sm btn-ghost" data-clear>Temizle</button></div>`;
     };
     draw();
     el.addEventListener('mousedown', (e) => { if (!e.target.closest('select')) e.preventDefault(); });
     el.addEventListener('click', (e) => {
-      const n = e.target.closest('[data-n]'); if (n) { mo += +n.dataset.n; if (mo < 0) { mo = 11; y--; } if (mo > 11) { mo = 0; y++; } draw(); return; }
+      const n = e.target.closest('[data-n]'); if (n) { mo += +n.dataset.n; if (mo < 0) { mo = 11; y--; } if (mo > 11) { mo = 0; y++; } if (y < yMin) { y = yMin; mo = 0; } if (y > yMax) { y = yMax; mo = 11; } draw(); return; }
       const b = e.target.closest('[data-d]'); if (b && !b.disabled) { setV(src, txt, b.dataset.d); closeDp(); txt.focus(); return; }
       if (e.target.closest('[data-today]')) { setV(src, txt, today); closeDp(); return; }
       if (e.target.closest('[data-clear]')) { setV(src, txt, ''); closeDp(); }

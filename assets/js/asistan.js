@@ -55,7 +55,7 @@
     binalar: { katSayisi: { l: 'Kat Sayısı', f: (r) => (r.katlar || []).length, fmt: (v) => `${fmtInt(v)} kat` } },
     projeler: { taahhut: { l: 'Taahhüt (Onaylı Satın Alma)', f: (r) => PAGES.commitOf(r.kod), fmt: (v) => fmtMoney(v) } },
     firmalar: { yuk: { l: 'Hakedişi Girilmemiş İş', f: (r) => PAGES.firmLoad(r.ad), fmt: (v) => `${fmtInt(v)} iş` } },
-    gorevler: { sla: { l: 'SLA Durumu', f: (r) => { const s = PAGES.sla(r); return s ? s.label : ''; } } },
+    gorevler: { sla: { l: 'Hedef Süre Durumu', f: (r) => { const s = PAGES.sla(r); return s ? s.label : ''; } } },
   };
   const UNIT = { m2: 'm²', alan: 'm²', toplamAlan: 'm²', depremIvme: 'g' };
   const STOP = new Set(['var', 'mi', 'mu', 'mı', 'mü', 'kac', 'kaç', 'nedir', 'kim', 'kimdir', 'ne', 'kadar', 'nasil', 'hangi', 'hangisi', 'peki', 'bu', 'su', 'o', 'icin', 'ile', 've', 'ya', 'da', 'de', 'bana', 'goster', 'soyle', 'acaba', 'bilgisi', 'nin', 'nun', 'in', 'un', 'yok', 'bir', 'olan', 'en', 'tum', 'hepsi', 'lutfen', 'merhaba', 'bunun', 'onun', 'ayni', 'kaydin', 'kayit', 'neler', 'nerede', 'zaman', 'veri', 'verileri', 'verilerim', 'eksik', 'eksikleri', 'eksikler', 'uyari', 'uyarilar']);
@@ -414,7 +414,7 @@
     el = document.createElement('div'); el.className = 'asistan';
     el.innerHTML = `<button class="as-fab" aria-label="Portal Asistanı" aria-expanded="false" title="Portal Asistanı (üzerinde 2 sn bekleyince açılır)">${icon('compass')}<span>Asistan</span></button>
       <section class="as-panel" role="dialog" aria-label="Portal Asistanı">
-        <header class="as-head"><span class="as-logo">${icon('compass', 'sm')}</span><div><b>Portal Asistanı</b><small>Kayıt ve alan kimliğiyle eşleştirir · çevrimdışı çalışır</small></div><span class="grow"></span><button class="icon-btn sm as-trash" data-as="clear" title="Sohbeti temizle" aria-label="Sohbeti temizle">${icon('trash', 'sm')}</button><button class="icon-btn sm" data-as="close" title="Kapat (Esc)" aria-label="Kapat">${icon('x', 'sm')}</button></header>
+        <header class="as-head"><span class="as-logo">${icon('compass', 'sm')}</span><div><b>Portal Asistanı</b><small>Kayıt ve alan kimliğiyle eşleştirir</small></div><span class="grow"></span><button class="icon-btn sm as-trash" data-as="clear" title="Sohbeti temizle" aria-label="Sohbeti temizle">${icon('trash', 'sm')}</button><button class="icon-btn sm" data-as="close" title="Kapat (Esc)" aria-label="Kapat">${icon('x', 'sm')}</button></header>
         <div class="as-msgs" aria-live="polite"></div>
         <form class="as-form"><input class="input as-in" placeholder="Bir soru yazın…" aria-label="Soru" maxlength="300" autocomplete="off"><button class="btn btn-primary" type="submit" aria-label="Gönder">${icon('send', 'sm')}</button></form>
       </section>`;

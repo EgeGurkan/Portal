@@ -1305,3 +1305,29 @@ button.nav-item { width: 100%; border: 0; background: transparent; font: inherit
 .fa-st.cur .n { background: var(--primary); color: #fff; }
 .fa-now { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; margin: -4px 0 14px; }
 @media (max-width: 720px) { .fa-flow { grid-template-columns: 1fr 1fr; } }
+
+/* Fatura gönderim paneli */
+.fa-send { border: 1px solid var(--border); border-radius: 14px; padding: 12px 14px 4px; margin-bottom: 16px; background: var(--surface-2); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; }
+.fa-send .field:last-child { grid-column: 1 / -1; }
+.fa-send .fa-kisi.hide { display: none; }
+.drawer .modal-foot { flex-wrap: wrap; }
+/* Ekler ve Notlar */
+.ek-card { margin-top: 16px; }
+.ek-add .textarea { min-height: 60px; }
+.ek-add-b { margin-top: 8px; gap: 8px; }
+.ek-drop { margin-top: 10px; padding: 10px; border: 1.5px dashed var(--border-strong); border-radius: 12px; text-align: center; font-size: 12.5px; color: var(--text-3); display: flex; align-items: center; justify-content: center; gap: 6px; }
+.ek-drop.over { border-color: var(--primary); background: var(--primary-50); color: var(--primary); }
+.ek-list { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.ek-list li { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.ek-file { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; font-size: 10.5px; font-weight: 800; background: var(--primary-50); color: var(--primary); flex: none; }
+.ek-ic { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--warning-bg); color: var(--warning); flex: none; }
+.ek-t { flex: 1; min-width: 0; }
+.ek-t p { margin: 0 0 4px; white-space: pre-wrap; word-break: break-word; }
+.ek-t b { word-break: break-all; }
+.ek-empty { margin: 12px 0 0; }
+/* Asistan düğmesi alttaki düzenle / kaydet düğmelerinin üstüne binmesin */
+body:has(.overlay) .asistan:not(.open) .as-fab { opacity: 0; pointer-events: none; }
+.editbar, .wizard-foot { padding-right: 150px; }
+@media (max-width: 900px) { .editbar, .wizard-foot { padding-right: 64px; } }
+.as-head small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.as-head > div { min-width: 0; }

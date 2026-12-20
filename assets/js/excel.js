@@ -45,7 +45,7 @@
     ] },
   ];
   // Modüllerden önce gelen genel sekmeler (özet sekmesi yok)
-  const TOP = [{ sheet: 'Kullanıcılar', ds: 'kullanicilar', label: 'Kullanıcılar, roller ve yetkiler' }, { sheet: 'Yetki_Talepleri', ds: 'yetkiTalepleri', label: 'Yetki talepleri ve kararları' }, { sheet: 'Notlar', ds: 'notlar', label: 'Yönetici notları ve son tarihler' }, { sheet: 'Atölyeler', ds: 'atolyeler', label: 'Atölye çalışmaları (kayıtlı ve paylaşılan)' }, { sheet: 'Değişiklikler', ds: 'degisiklikler', label: 'Değişiklik geçmişi (kim, ne zaman, eski → yeni)' }];
+  const TOP = [{ sheet: 'Kullanıcılar', ds: 'kullanicilar', label: 'Kullanıcılar, roller ve yetkiler' }, { sheet: 'Yetki_Talepleri', ds: 'yetkiTalepleri', label: 'Yetki talepleri ve kararları' }, { sheet: 'Ekler_Notlar', ds: 'ekler', label: 'Kayıtlara eklenen notlar ve doküman listesi (dosya içerikleri hariç)' }, { sheet: 'Notlar', ds: 'notlar', label: 'Yönetici notları ve son tarihler' }, { sheet: 'Atölyeler', ds: 'atolyeler', label: 'Atölye çalışmaları (kayıtlı ve paylaşılan)' }, { sheet: 'Değişiklikler', ds: 'degisiklikler', label: 'Değişiklik geçmişi (kim, ne zaman, eski → yeni)' }];
   const TABLES = TOP.concat(MODULES.flatMap((m) => m.tables.map((t) => ({ ...t, mod: m }))));
   EX.TOP = TOP;
   const DERIVED = ['reklam', 'lokasyon']; // şubelerden yeniden üretilir
@@ -59,7 +59,7 @@
   function fieldsOf(rows, skip = []) { const seen = new Set(); const out = []; rows.forEach((r) => Object.keys(r || {}).forEach((k) => { if (!seen.has(k) && !skip.includes(k) && !(Array.isArray(r[k]) && (r[k].length === 0 || typeof r[k][0] === 'object'))) { seen.add(k); out.push(k); } })); return out; }
   const keyOfParent = (t) => DB.KEYS[t.parent];
   // Deneme verisinde örneği olmayan tablolar için sabit sütunlar (boş şablonda da başlık gelsin)
-  const FIXED = { degisiklikler: ['id', 'zaman', 'ds', 'kayit', 'alan', 'eski', 'yeni', 'kim', 'sicil', 'kaynak'], yetkiTalepleri: ['id', 'sicil', 'ad', 'alan', 'gerekce', 'tarih', 'durum', 'karar', 'kararVeren', 'kararTarihi'] };
+  const FIXED = { degisiklikler: ['id', 'zaman', 'ds', 'kayit', 'alan', 'eski', 'yeni', 'kim', 'sicil', 'kaynak'], yetkiTalepleri: ['id', 'sicil', 'ad', 'alan', 'gerekce', 'tarih', 'durum', 'karar', 'kararVeren', 'kararTarihi'], ekler: ['id', 'ds', 'kayit', 'tur', 'metin', 'ad', 'boyut', 'mime', 'ekleyen', 'sicil', 'zaman'] };
   function tableFields(t, src) {
     if (t.ds) return fieldsOf([...(FIXED[t.ds] ? [Object.fromEntries(FIXED[t.ds].map((k) => [k, '']))] : []), ...DB.DEMO[t.ds].slice(0, 200), ...src[t.ds].slice(0, 200)], ARR[t.ds] || []);
     const kids = (s) => s[t.parent].slice(0, 300).flatMap((p) => p[t.field] || []);

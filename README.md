@@ -48,7 +48,7 @@ flowchart LR
 
 | Modül | İçerik |
 | --- | --- |
-| **İnşaat Yönetimi** | Projeler, faturalar, raporlar, proje değerlendirme |
+| **İnşaat Yönetimi** | Projeler, faturalar, raporlar |
 | **Emlak Yönetimi** | Bina ve şube kartları, gayrimenkuller, vergi ödemeleri, şube reklamları, DASK, erişilebilirlik |
 | **Talep Yönetimi** | Talepler, iş emirleri, görevler, firmalar ve iş yükü, hakediş |
 | **Kibele (Satın Alma)** | Form oluşturma sihirbazı, onay akışı, tedarikçiler, kalemler, raporlar |
@@ -121,7 +121,8 @@ flowchart LR
 - **Kibele Kalem Listesi:** Satın alma sihirbazında ve form kartında kalemler Excel'e aktarılır, Excel'den yüklenir (satır bazlı uyarılar ve önizlemeyle; mevcut kalemlerin yerine veya sonuna).
 - **Rapor Karşılaştırma:** Aynı zamanlamadan üretilen raporlar otomatik tanınır; yeni raporun yanında öncekine göre eklenen, çıkan ve değişen kayıt sayısı görünür, *Öncekiyle Karşılaştır* hücre bazında farkları açar ve Excel'e aktarır.
 - **Yeni Fatura Girişi:** Fatura açıklamasında Kibele numarası varsa kayıt anında forma, projeye, borç birimine ve sorumluya eşleşir.
-- **Fatura Onay Akışı:** Sorumlu mimar / mühendis ilk verileri girer, kontrol eder ve muhasebeye gönderir → muhasebe son kontrolleri yapıp sorumlunun müdür yardımcısına iletir → müdür yardımcısı kontrol edip onaylar ve fatura ödemeler servisine gider. Muhasebe ve müdür yardımcısı nedenini yazarak faturayı bir önceki adıma geri gönderebilir. Her adımın listesi (*Aksiyon Bekleyen Faturalarım*, *Muhasebe Kontrolündeki Faturalar*, *Onayımı Bekleyen Faturalar*, *Onay Akışındaki Faturalar*), toplu işlem, bildirim ve fatura kartında adım çubuğu vardır.
+- **Fatura Onay Akışı:** Sorumlu mimar / mühendis ilk verileri girer, kontrol eder ve gönderir (varsayılan: Muhasebe Birimi) → muhasebe son kontrolleri yapıp müdür yardımcısına gönderir → müdür yardımcısı onaylar ve fatura ödemeler servisine gider. Her adımda gönderilecek yer seçilebilir, istenirse herhangi bir kişiye notla gönderilir. Bekleyen faturalar herkesin *Aksiyon Bekleyen Faturalarım* listesinde; müdür yardımcıları ayrıca *Onayımı Bekleyen Faturalar* listesini görür.
+- **Ekler ve Notlar:** Proje, şube, bina, gayrimenkul, görev, satın alma formu, fatura, talep ve diğer tüm kayıtlara not ve ek doküman eklenir (dosya başına 15 MB; dosyalar tarayıcıda saklanır, Excel yedeğine yalnızca liste girer).
 
 ### Asistan Komutları
 

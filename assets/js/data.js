@@ -606,8 +606,9 @@
     if (!ds || !id) return; const g = yoneticiU[(i + 1) % yoneticiU.length];
     notlar.push({ id: `NOT-${notlar.length + 1}`, gonderenSicil: g.sicil, gonderen: g.ad, gonderenRol: g.rol, aliciSicil: ME.sicil, alici: ME.ad, metin, olusturma: ago(once), sonTarih: ahead(gun), oncelik: 'Normal', durum, kayitDs: ds, kayitId: String(id), ...(durum === 'Tamamlandı' ? { tamamlanma: ago(Math.max(0, once - 3)) } : {}) });
   });
-  const DS = { kullanicilar, yetkiTalepleri, notlar, atolyeler, degisiklikler, binalar, subeler, gayrimenkuller, bolumler, projeler, faturalar, talepler, isEmirleri, gorevler, firmalar, satinAlma, dask, vergi, tedarikciler, tasinmaz, cagri, reklam, lokasyon };
-  const KEYS = { kullanicilar: 'sicil', yetkiTalepleri: 'id', notlar: 'id', atolyeler: 'id', degisiklikler: 'id', binalar: 'id', subeler: 'kod', gayrimenkuller: 'no', bolumler: 'id', projeler: 'kod', faturalar: 'no', talepler: 'talepNo', isEmirleri: 'isEmriNo', gorevler: 'gorevNo', firmalar: 'id', satinAlma: 'talNo', dask: 'policeNo', vergi: 'id', tedarikciler: 'id', tasinmaz: 'id', cagri: 'id', reklam: 'id', lokasyon: 'kod' };
+  const ekler = []; // kayıtlara eklenen notlar ve ek dokümanlar (dosya içerikleri IndexedDB'de)
+  const DS = { kullanicilar, ekler, yetkiTalepleri, notlar, atolyeler, degisiklikler, binalar, subeler, gayrimenkuller, bolumler, projeler, faturalar, talepler, isEmirleri, gorevler, firmalar, satinAlma, dask, vergi, tedarikciler, tasinmaz, cagri, reklam, lokasyon };
+  const KEYS = { kullanicilar: 'sicil', yetkiTalepleri: 'id', ekler: 'id', notlar: 'id', atolyeler: 'id', degisiklikler: 'id', binalar: 'id', subeler: 'kod', gayrimenkuller: 'no', bolumler: 'id', projeler: 'kod', faturalar: 'no', talepler: 'talepNo', isEmirleri: 'isEmriNo', gorevler: 'gorevNo', firmalar: 'id', satinAlma: 'talNo', dask: 'policeNo', vergi: 'id', tedarikciler: 'id', tasinmaz: 'id', cagri: 'id', reklam: 'id', lokasyon: 'kod' };
 
   // Eksik alanlı (içe aktarılmış) kayıtların ekranları bozmaması için zorunlu alanları tamamla
   const ARR_FIELDS = { subeler: ['reklamlar'], binalar: ['katlar'], gayrimenkuller: ['malikler'], satinAlma: ['kalemler', 'tarihce'], gorevler: ['yorumlar'], projeler: ['zaman'] };
