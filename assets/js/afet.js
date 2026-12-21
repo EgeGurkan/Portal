@@ -240,7 +240,9 @@
   AFET.renderCard = (host, { tab } = {}) => {
     let cur = tab || LS.get('afet.tab', 'uyari'); let q = '';
     let eqSrc = 'Tümü';
-    let big = LS.get('afet.big', false); const page = {};
+    let big = LS.get('afet.big', false); const page = {}; const fit = {}; let lastAuto = false; let lastErrs;
+    // Kart elle boyutlandırıldıysa satır sayısı kartın yüksekliğine göre belirlenir (küçük ekranda yükseklik serbesttir)
+    const isAuto = () => !!host.closest('.hw.sized') && !matchMedia('(max-width: 1000px)').matches;
     host.innerHTML = `<div class="card afet-card" id="afet"><div class="card-head"><h3>${icon('shield')} Şube Risk Takibi · Afet ve Hava Durumu</h3><div class="actions"><span class="muted afet-ts" data-ts></span><button class="btn btn-sm" data-ref title="Verileri yenile">${icon('refresh', 'sm')}Yenile</button></div></div>
       <div class="card-body"><div class="afet-top" data-kpi></div>
       <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:10px;margin:14px 0 12px"><div class="seg" data-tabs>${[['uyari', 'Uyarılar'], ['deprem', 'Afetler'], ['hava', 'Hava Durumu'], ['harita', 'Harita']].map(([v, l]) => `<label><input type="radio" name="afetTab" value="${v}" ${cur === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div><div class="input-icon afet-q" data-qwrap>${icon('search', 'sm')}<input class="input" data-q placeholder="İl veya ilçe ara…" aria-label="İl veya ilçe ara"></div></div>
@@ -252,6 +254,7 @@
     const srcFoot = host.querySelector('[data-srcfoot]');
     const draw = (errs) => {
       if (!host.isConnected) return;
+      lastErrs = errs; const auto = isAuto(); lastAuto = auto; const cb = host.querySelector('.card-body');
       const qa = quakeAlerts(); const ra = rainAlerts();
       const yagisSube = ra.reduce((s, a) => s + a.subeSayisi, 0); const depSube = new Set(qa.flatMap((a) => a.subeler.map((x) => x.s.kod))).size;
       const wm = wxModelMeta(wxModelId());
@@ -282,14 +285,29 @@
         if (cur === 'hava' && !WX) { body.innerHTML = errHtml + '<p class="muted" style="margin:0">Hava durumu verisi yok.</p>'; return; }
         const all = cur === 'uyari' ? uyariItems(qa, ra) : cur === 'deprem' ? depremRows(q, eqSrc) : havaRows(q);
         if (cur === 'uyari' && !all.length) { body.innerHTML = errHtml + uyariEmpty(); return; }
-        const size = big ? 10 : 5; const pages = Math.max(1, Math.ceil(all.length / size)); page[cur] = Math.min(Math.max(1, page[cur] || 1), pages);
-        const slice = all.slice((page[cur] - 1) * size, page[cur] * size);
-        const content = cur === 'uyari' ? `<ul class="list-plain afet-list">${slice.join('')}</ul>` : cur === 'deprem' ? depremTable(slice) : havaTable(slice);
+        const contentOf = (rows) => (cur === 'uyari' ? `<ul class="list-plain afet-list">${rows.join('')}</ul>` : cur === 'deprem' ? depremTable(rows) : havaTable(rows));
         const unit = { uyari: 'uyarı', deprem: 'afet', hava: 'il' }[cur];
-        body.innerHTML = errHtml + content + pagerHtml(page[cur], pages, all.length, size, unit);
+        let size = big ? 10 : 5;
+        if (auto) {
+          // İlk satırlar ölçülür: kart gövdesinde kalan boşluğa kaç satır sığıyorsa o kadar gösterilir (en az 2)
+          const probe = all.slice(0, 60); body.innerHTML = errHtml + contentOf(probe) + pagerHtml(1, 9, all.length, 5, unit, true);
+          const hs = [...body.querySelectorAll({ uyari: '.afet-list > li', deprem: '.mini tbody tr', hava: 'tr.wx-il' }[cur])].slice(0, probe.length).map((r) => r.getBoundingClientRect().height);
+          const last = cb.lastElementChild.getBoundingClientRect().bottom - cb.getBoundingClientRect().top + cb.scrollTop + parseFloat(getComputedStyle(cb).paddingBottom);
+          const room = cb.clientHeight - (last - hs.reduce((a, x) => a + x, 0));
+          let n = 0, sum = 0; while (n < hs.length && sum + hs[n] <= room) sum += hs[n++];
+          size = Math.max(2, n);
+          if (fit[cur] && fit[cur] !== size) page[cur] = Math.floor((((page[cur] || 1) - 1) * fit[cur]) / size) + 1;
+          fit[cur] = size;
+        } else if (fit[cur]) { fit[cur] = 0; page[cur] = 1; }
+        const pages = Math.max(1, Math.ceil(all.length / size)); page[cur] = Math.min(Math.max(1, page[cur] || 1), pages);
+        const slice = all.slice((page[cur] - 1) * size, page[cur] * size);
+        body.innerHTML = errHtml + contentOf(slice) + pagerHtml(page[cur], pages, all.length, size, unit, auto);
         return;
       }
-      { body.innerHTML = errHtml + '<div class="map-wrap afet-map" data-map></div><div class="legend" style="margin-top:8px"><span><i style="background:#1baf7a"></i>Normal</span><span><i style="background:#eda100"></i>Kuvvetli yağış</span><span><i style="background:#e34948"></i>Çok kuvvetli yağış</span><span><i style="background:#6250d6"></i>Deprem (son 7 gün, M3,5+)</span></div>'; drawMap(body.querySelector('[data-map]')); }
+      { body.innerHTML = errHtml + '<div class="map-wrap afet-map" data-map></div><div class="legend" style="margin-top:8px"><span><i style="background:#1baf7a"></i>Normal</span><span><i style="background:#eda100"></i>Kuvvetli yağış</span><span><i style="background:#e34948"></i>Çok kuvvetli yağış</span><span><i style="background:#6250d6"></i>Deprem (son 7 gün, M3,5+)</span></div>'; 
+        const mp = body.querySelector('[data-map]');
+        if (auto) { const last = cb.lastElementChild.getBoundingClientRect().bottom - cb.getBoundingClientRect().top + cb.scrollTop + parseFloat(getComputedStyle(cb).paddingBottom); mp.style.height = `${Math.max(180, Math.floor(mp.offsetHeight + cb.clientHeight - last))}px`; }
+        drawMap(mp); }
     };
     host.querySelector('[data-tabs]').addEventListener('change', (e) => { cur = e.target.value; LS.set('afet.tab', cur); draw(); });
     host.querySelector('[data-q]').addEventListener('input', (e) => { q = e.target.value; page.deprem = 1; page.hava = 1; draw(); });
@@ -314,17 +332,29 @@
     });
     const off = AFET.onChange((err) => { if (!host.isConnected) { off(); return; } draw(err); });
     if (WX || EQ) draw();
+    // Kart büyütülüp küçültülünce satır sayısı (haritada yükseklik) yeniden hesaplanır
+    if (window.ResizeObserver) {
+      let t = 0, dim = '';
+      const ro = new ResizeObserver(() => {
+        if (!host.isConnected) { if (dim) ro.disconnect(); return; }
+        const auto = isAuto(); const d = `${host.clientWidth}x${host.clientHeight}`;
+        if (auto === lastAuto && (!auto || d === dim)) { dim = d; return; }
+        dim = d; if (cur === 'harita') { clearTimeout(t); t = 0; }
+        if (!t) t = setTimeout(() => { t = 0; if (WX || EQ) draw(lastErrs); }, cur === 'harita' ? 220 : 40);
+      });
+      ro.observe(host); host.addEventListener('hw:auto', () => { if (WX || EQ) draw(lastErrs); });
+    }
     AFET.refresh();
   };
 
   // Alt bilgi: sol tarafta kayıt aralığı ve 5/10 satır geçişi, sağ altta 1-2-3-4-5… sayfaları
-  function pagerHtml(p, pages, total, size, unit) {
+  function pagerHtml(p, pages, total, size, unit, auto) {
     const s = total ? (p - 1) * size + 1 : 0; const e = Math.min(p * size, total);
     let a = Math.max(1, p - 2); let b = Math.min(pages, a + 4); a = Math.max(1, b - 4);
     const nums = []; if (a > 1) { nums.push(1); if (a > 2) nums.push('…'); }
     for (let i = a; i <= b; i++) nums.push(i);
     if (b < pages) { if (b < pages - 1) nums.push('…'); nums.push(pages); }
-    return `<div class="afet-foot"><span class="num">${fmtInt(s)}–${fmtInt(e)} / ${fmtInt(total)} ${unit}</span><button class="btn btn-sm btn-ghost" data-big>${icon(size === 5 ? 'chevDown' : 'chevUp', 'sm')}${size === 5 ? 'Genişlet (10 Satır)' : 'Daralt (5 Satır)'}</button>${pages > 1 ? `<div class="pager"><button data-pg="${p - 1}" ${p === 1 ? 'disabled' : ''} aria-label="Önceki">${icon('chevLeft', 'sm')}</button>${nums.map((n) => (n === '…' ? '<span class="gap">…</span>' : `<button data-pg="${n}" class="${n === p ? 'on' : ''}">${n}</button>`)).join('')}<button data-pg="${p + 1}" ${p === pages ? 'disabled' : ''} aria-label="Sonraki">${icon('chevRight', 'sm')}</button></div>` : ''}</div>`;
+    return `<div class="afet-foot"><span class="num">${fmtInt(s)}–${fmtInt(e)} / ${fmtInt(total)} ${unit}</span>${auto ? '' : `<button class="btn btn-sm btn-ghost" data-big>${icon(size === 5 ? 'chevDown' : 'chevUp', 'sm')}${size === 5 ? 'Genişlet (10 Satır)' : 'Daralt (5 Satır)'}</button>`}${pages > 1 ? `<div class="pager"><button data-pg="${p - 1}" ${p === 1 ? 'disabled' : ''} aria-label="Önceki">${icon('chevLeft', 'sm')}</button>${nums.map((n) => (n === '…' ? '<span class="gap">…</span>' : `<button data-pg="${n}" class="${n === p ? 'on' : ''}">${n}</button>`)).join('')}<button data-pg="${p + 1}" ${p === pages ? 'disabled' : ''} aria-label="Sonraki">${icon('chevRight', 'sm')}</button></div>` : ''}</div>`;
   }
   function subeLinks(list, max = 6) {
     const s = list.slice(0, max).map((x) => `<a href="#/r/sube/${esc(x.s ? x.s.kod : x.kod)}">${esc(x.s ? x.s.ad : x.ad)}</a>${x.d != null ? ` <span class="muted">(${Math.round(x.d)} km)</span>` : ''}`).join(', ');

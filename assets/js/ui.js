@@ -799,27 +799,35 @@
     if (activeTour) return;
     let i = 0; const spot = document.createElement('div'); spot.className = 'tour-spot'; const card = document.createElement('div'); card.className = 'tour-card';
     document.body.append(spot, card);
-    const end = (silent) => { spot.remove(); card.remove(); document.removeEventListener('keydown', key); window.removeEventListener('resize', onResize); if (activeTour === end) activeTour = null; if (silent !== true) onDone && onDone(); };
-    const onResize = () => show();
-    window.addEventListener('resize', onResize);
+    const end = (silent) => { spot.remove(); card.remove(); document.removeEventListener('keydown', key); window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); clearInterval(timer); if (activeTour === end) activeTour = null; if (silent !== true) onDone && onDone(); };
+    window.addEventListener('resize', place); window.addEventListener('scroll', place, true);
+    const timer = setInterval(place, 300); // kartlar sonradan yüklenip kayarsa vurgu yerinde kalır
     activeTour = end;
     const key = (e) => { if (e.key === 'Escape') end(); if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); };
     document.addEventListener('keydown', key);
     function go(d) { i += d; if (i < 0) i = 0; if (i >= steps.length) { end(); return; } show(); }
     function show() {
-      const s = steps[i]; let el = document.querySelector(s.el);
-      if (!el || !el.offsetParent) el = null;
-      const r = el ? el.getBoundingClientRect() : { left: window.innerWidth / 2 - 1, top: window.innerHeight / 2 - 1, width: 2, height: 2, right: window.innerWidth / 2, bottom: window.innerHeight / 2 };
-      Object.assign(spot.style, { left: r.left - 6 + 'px', top: r.top - 6 + 'px', width: r.width + 12 + 'px', height: r.height + 12 + 'px' });
+      const s = steps[i];
       card.innerHTML = `<div class="muted" style="font-size:12px;margin-bottom:4px">Adım ${i + 1} / ${steps.length}</div><h4>${esc(s.title)}</h4><p>${s.text}</p><div class="row"><button class="btn btn-ghost btn-sm" data-t="skip">Turu atla</button><div class="row">${i ? '<button class="btn btn-sm" data-t="prev">Geri</button>' : ''}<button class="btn btn-primary btn-sm" data-t="next">${i === steps.length - 1 ? 'Bitir' : 'İleri'}</button></div></div>`;
-      const cw = 320; let left = r.right + 16; let top = r.top;
-      if (left + cw > window.innerWidth - 12) { left = Math.max(12, Math.min(r.left, window.innerWidth - cw - 12)); top = r.bottom + 16; }
-      if (top + 190 > window.innerHeight) top = Math.max(12, r.top - 200);
-      Object.assign(card.style, { left: left + 'px', top: top + 'px' });
       card.querySelector('[data-t=next]').onclick = () => go(1);
       card.querySelector('[data-t=skip]').onclick = end;
       const pv = card.querySelector('[data-t=prev]'); if (pv) pv.onclick = () => go(-1);
-      card.querySelector('[data-t=next]').focus();
+      // Anlatılan öğe menüde veya sayfada kaydırma dışında kaldıysa önce görünür yere getirilir
+      const el = document.querySelector(s.el);
+      if (el && el.id !== 'sidebar' && !el.closest('.topbar') && getComputedStyle(el).position !== 'fixed') el.scrollIntoView({ block: el.closest('#nav') ? 'nearest' : 'center', behavior: 'instant' });
+      place();
+      card.querySelector('[data-t=next]').focus({ preventScroll: true });
+    }
+    function place() {
+      const s = steps[i]; if (!s) return; let el = document.querySelector(s.el);
+      if (el) { const b = el.getBoundingClientRect(); if (!b.width || !b.height || b.right <= 0 || b.left >= window.innerWidth || b.bottom <= 0 || b.top >= window.innerHeight) el = null; }
+      const r = el ? el.getBoundingClientRect() : { left: window.innerWidth / 2 - 1, top: window.innerHeight / 2 - 1, width: 2, height: 2, right: window.innerWidth / 2, bottom: window.innerHeight / 2 };
+      Object.assign(spot.style, { left: r.left - 6 + 'px', top: r.top - 6 + 'px', width: r.width + 12 + 'px', height: r.height + 12 + 'px' });
+      const cw = 320; let left = r.right + 16; let top = r.top;
+      if (left + cw > window.innerWidth - 12) { left = Math.max(12, Math.min(r.left, window.innerWidth - cw - 12)); top = r.bottom + 16; }
+      const ch = card.offsetHeight || 190;
+      if (top + ch > window.innerHeight - 12) top = Math.max(12, Math.min(r.top - ch - 16, window.innerHeight - ch - 12));
+      Object.assign(card.style, { left: left + 'px', top: top + 'px' });
     }
     show();
   }
@@ -837,7 +845,24 @@
     els.forEach((el) => { if (el.closest('[data-notc], input, textarea, [contenteditable]')) return; const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { if (n.parentElement && n.parentElement.closest('kbd, .kbd, code, a[href^="mailto"]')) continue; const v = n.nodeValue; if (!/[a-zçğıöşü]/.test(v)) continue; const t = tcWord(v); if (t !== v) n.nodeValue = t; } });
   }
   let tcQ = new Set(); let tcT = 0;
-  const tcObs = new MutationObserver((ms) => { ms.forEach((m) => { if (m.type === 'characterData') tcQ.add(m.target.parentElement); else m.addedNodes.forEach((x) => tcQ.add(x.nodeType === 1 ? x : x.parentElement)); }); if (!tcT) tcT = requestAnimationFrame(() => { tcT = 0; const q = [...tcQ]; tcQ = new Set(); q.forEach((el) => { if (!el || !el.isConnected) return; const host = el.closest ? el.closest(TC_SEL) : null; titleCaseIn(host || el); }); }); });
+  const tcObs = new MutationObserver((ms) => { ms.forEach((m) => { if (m.type === 'characterData') tcQ.add(m.target.parentElement); else m.addedNodes.forEach((x) => tcQ.add(x.nodeType === 1 ? x : x.parentElement)); }); if (!tcT) tcT = requestAnimationFrame(() => { tcT = 0; const q = [...tcQ]; tcQ = new Set(); q.forEach((el) => { if (!el || !el.isConnected) return; const host = el.closest ? el.closest(TC_SEL) : null; titleCaseIn(host || el); }); if (q.some((el) => el && el.isConnected && (el.closest('.page-head') || el.querySelector('.page-head')))) fitHeads(); }); });
+  // Sayfa başlığı: son kelime + sayı birbirine bağlanır; tek satıra sığmıyorsa yazı 15 piksele kadar küçülür, yine sığmazsa kelimeden bölünür
+  function fitHeads() {
+    document.querySelectorAll('.page-head h1').forEach((h) => {
+      const pill = h.querySelector(':scope > .count-pill, :scope > .badge');
+      if (pill && !h.querySelector('.h1-tail')) {
+        const t = pill.previousSibling; const m = t && t.nodeType === 3 && t.nodeValue.match(/^([\s\S]*?)(\S+\s*)$/);
+        if (m) { const tail = document.createElement('span'); tail.className = 'h1-tail'; t.nodeValue = m[1]; h.insertBefore(tail, t.nextSibling); tail.append(m[2]); while (tail.nextSibling) tail.append(tail.nextSibling); }
+      }
+      const box = h.parentElement; const over = () => h.scrollWidth > h.clientWidth;
+      const shrink = () => { h.style.fontSize = ''; let fs = parseFloat(getComputedStyle(h).fontSize); while (over() && fs > 15) { fs = Math.max(15, fs - 0.5); h.style.fontSize = `${fs}px`; } };
+      box.style.flexBasis = ''; h.style.whiteSpace = 'nowrap'; shrink();
+      if (over()) { box.style.flexBasis = '100%'; shrink(); } // düğmeler alt satıra iner, başlık tüm genişliği alır
+      if (over()) { h.style.fontSize = ''; h.style.whiteSpace = ''; }
+    });
+  }
+  window.addEventListener('resize', () => requestAnimationFrame(fitHeads));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitHeads);
   const startTc = () => { titleCaseIn(document.body); tcObs.observe(document.body, { childList: true, subtree: true, characterData: true }); };
   if (document.body) startTc(); else document.addEventListener('DOMContentLoaded', startTc);
 

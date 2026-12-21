@@ -251,7 +251,7 @@
       };
       document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
     });
-    grid.addEventListener('dblclick', (e) => { const rs = e.target.closest('.hw-rs'); if (!rs) return; const w = rs.closest('.hw'); w.style.height = ''; w.classList.remove('sized'); requestAnimationFrame(() => pack(w)); const id = w.dataset.w; save((l) => { delete l.h[id]; }); });
+    grid.addEventListener('dblclick', (e) => { const rs = e.target.closest('.hw-rs'); if (!rs) return; const w = rs.closest('.hw'); w.style.height = ''; w.classList.remove('sized'); w.firstElementChild.dispatchEvent(new Event('hw:auto')); requestAnimationFrame(() => pack(w)); const id = w.dataset.w; save((l) => { delete l.h[id]; }); });
   }
 
   /* ---------------- Sayaçlar & bildirimler ---------------- */
@@ -1056,7 +1056,10 @@
   function startTour() {
     if (UI.tourActive && UI.tourActive()) return;
     clearTimeout(tourTimer);
+    // Tur hep aynı düzende başlar: menü ağacı küçülür, ana sayfa en üstten açılır
+    closeBottomPop(); APP.collapseTree();
     if (location.hash !== '#/' && location.hash !== '') location.hash = '#/';
+    window.scrollTo(0, 0);
     tourTimer = setTimeout(() => UI.tour([
       // Sıra ekrandaki konuma göre: sol menü → üst çubuk (soldan sağa) → ana sayfa (yukarıdan aşağıya)
       { el: '#sidebar', title: 'Tek Menüde İki Sistem', text: 'İşleyiş (İnşaat, Emlak, Talep Yönetimi) ve Kibele (Satın Alma) artık aynı menüde. Üstteki kutuyla menüde anında arama yapabilirsiniz.' },
