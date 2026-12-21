@@ -267,7 +267,11 @@
   });
 
   /* ---------------- Projeler & Faturalar ---------------- */
-  const PROJE_TUR = ['Yeni Yer Değerlendirme', 'Satın Alma', 'Arge', 'İnceleme/Değerlendirme', 'Tadilat', 'Bakım-Onarım'];
+  // Proje türleri (iş yükü katsayıları Performans ekranında: Kapsamlı 2, Kısmi 1, Revizyon 0,5, Bakım-Onarım 0,25, Arge 1, Satın Alma 0,15, Yeni Yer 1)
+  const PROJE_TUR = ['Kapsamlı Tadilat', 'Kısmi Tadilat', 'Revizyon', 'Bakım-Onarım', 'Arge', 'Satın Alma', 'Yeni Yer İnceleme / Değerlendirme'];
+  // Eski tür adları yeni adlara çevrilir (eski veri dosyaları ve Excel içe aktarma)
+  const PROJE_TUR_ESKI = { Tadilat: 'Kapsamlı Tadilat', 'Yeni Yer Değerlendirme': 'Yeni Yer İnceleme / Değerlendirme', 'İnceleme/Değerlendirme': 'Yeni Yer İnceleme / Değerlendirme', 'İnceleme / Değerlendirme': 'Yeni Yer İnceleme / Değerlendirme', 'Yeni Yer İnceleme/Değerlendirme': 'Yeni Yer İnceleme / Değerlendirme' };
+  const isTadilat = (t) => /tadilat/i.test(String(t || ''));
   const PROJE_STATU = [['Proje Tamamlandı', 48], ['Devam Ediyor', 24], ['Proje Tanımlandı', 10], ['Beklemede', 8], ['Proje İptal', 10]];
   const projeler = [];
   const usedP = new Set();
@@ -275,15 +279,16 @@
     const yr = wpick([[Y, 35], [Y - 1, 30], [Y - 2, 20], [Y - 3, 15]]);
     let kod; do { kod = `${yr}-${pad(ri(1, 2400)).padStart(4, '0')}`; } while (usedP.has(kod)); usedP.add(kod);
     const b = pick(binalar); const s = subeler.find((x) => x.binaId === b.id);
-    const tur = wpick([['Yeni Yer Değerlendirme', 20], ['Satın Alma', 30], ['Arge', 8], ['İnceleme/Değerlendirme', 10], ['Tadilat', 17], ['Bakım-Onarım', 15]]);
+    const tur = wpick([['Yeni Yer İnceleme / Değerlendirme', 22], ['Satın Alma', 28], ['Arge', 7], ['Kapsamlı Tadilat', 10], ['Kısmi Tadilat', 10], ['Revizyon', 8], ['Bakım-Onarım', 15]]);
     const sn = s ? s.ad : b.ad;
     const ad = {
-      'Yeni Yer Değerlendirme': `${sn} Yeni Yer Değerlendirme`,
+      'Yeni Yer İnceleme / Değerlendirme': chance(0.65) ? `${sn} Yeni Yer Değerlendirme` : `${b.ad} yapısal performans incelemesi`,
       'Satın Alma': `${b.ad} ${pick(['mobilya alımı', 'perde değişimi', 'halı yenileme', 'aydınlatma revizyonu', 'ofis bölümü düzenlemesi', 'bekleme holü yenileme'])}`,
       Arge: `${sn} İşyeri Açma Arge`,
-      'İnceleme/Değerlendirme': `${b.ad} yapısal performans incelemesi`,
-      Tadilat: `${sn} Tadilat Projesi`,
-      'Bakım-Onarım': `${b.ad} ${pick(['cephe cam değişimi', 'çatı izolasyonu', 'elektrik tesisatı periyodik kontrolü', 'yangın algılama revizyonu', 'asansör modernizasyonu', 'atık su bertarafı'])}`,
+      'Kapsamlı Tadilat': `${sn} Kapsamlı Tadilat Projesi`,
+      'Kısmi Tadilat': `${b.ad} ${pick(['bekleme holü yenileme', 'ofis bölümü düzenlemesi', 'ıslak hacim yenileme', 'banko alanı düzenlemesi'])}`,
+      Revizyon: `${b.ad} ${pick(['aydınlatma revizyonu', 'yangın algılama revizyonu', 'mimari proje revizyonu', 'elektrik tesisatı revizyonu'])}`,
+      'Bakım-Onarım': `${b.ad} ${pick(['cephe cam değişimi', 'çatı izolasyonu', 'elektrik tesisatı periyodik kontrolü', 'asansör bakımı', 'atık su bertarafı'])}`,
     }[tur];
     const statu = wpick(PROJE_STATU);
     let bas = new Date(yr, ri(0, yr === Y ? TODAY.getMonth() : 11), ri(1, 28)); if (bas > TODAY) bas = addDays(TODAY, -ri(1, 20));
@@ -296,7 +301,7 @@
       kod, ad, binaId: b.id, binaAdi: b.ad, kullaniciKodu: s ? s.kod : '', kullanici: s ? s.ad : '', tur, etapTarihi: chance(0.3) ? iso(addDays(bas, ri(10, 90))) : '',
       hizmeteBaslama: statu === 'Proje Tamamlandı' && chance(0.5) ? iso(bitis) : '', mimar, statu, baslangic: iso(bas), sonStatu: iso(bitis > TODAY ? TODAY : bitis), hedefBitis: iso(bitis),
       insaatMuh: chance(0.4) ? pick(MUHENDISLER) : '', makinaMuh: chance(0.35) ? pick(MUHENDISLER) : '', elektrikMuh: chance(0.45) ? pick(MUHENDISLER) : '',
-      m2: tur === 'Yeni Yer Değerlendirme' || tur === 'Tadilat' ? rf(80, 900) : 0, butce, gerceklesen, ilerleme, gecici: statu === 'Proje Tamamlandı' && chance(0.6) ? iso(addDays(bitis, ri(5, 30))) : '',
+      m2: isTadilat(tur) || tur === 'Yeni Yer İnceleme / Değerlendirme' ? rf(80, 900) : 0, butce, gerceklesen, ilerleme, gecici: statu === 'Proje Tamamlandı' && chance(0.6) ? iso(addDays(bitis, ri(5, 30))) : '',
       oncelik: wpick([['Normal', 70], ['Yüksek', 22], ['Acil', 8]]),
     });
   }
@@ -543,7 +548,7 @@
   const insFirma = tedarikciler.filter((t) => t.kategori === 'İnşaat');
   projeler.forEach((p) => {
     Object.assign(p, { tekniker: '', insaatFirmasi: '', insaatFirmaYetkili: '', insaatFirmaTel: '', insaatFirmaEposta: '', tadilatMail: '', zaman: [] });
-    if (['Tadilat', 'Yeni Yer Değerlendirme', 'Bakım-Onarım'].includes(p.tur) && p.statu !== 'Proje İptal' && chance(0.7)) { const f = pick(insFirma.length ? insFirma : tedarikciler); Object.assign(p, { tekniker: pick(teknikerler), insaatFirmasi: f.ad, insaatFirmaYetkili: f.yetkili, insaatFirmaTel: f.telefon, insaatFirmaEposta: f.eposta }); }
+    if ((isTadilat(p.tur) || ['Revizyon', 'Bakım-Onarım', 'Yeni Yer İnceleme / Değerlendirme'].includes(p.tur)) && p.statu !== 'Proje İptal' && chance(0.7)) { const f = pick(insFirma.length ? insFirma : tedarikciler); Object.assign(p, { tekniker: pick(teknikerler), insaatFirmasi: f.ad, insaatFirmaYetkili: f.yetkili, insaatFirmaTel: f.telefon, insaatFirmaEposta: f.eposta }); }
   });
   const nextMon = (n) => { const d = addDays(TODAY, n); while (d.getDay() !== 1) d.setDate(d.getDate() + 1); return d; };
   const tadCand = projeler.filter((p) => p.kullanici && p.kullaniciKodu && p.statu !== 'Proje İptal').sort((a, b) => (b.mimar === ME.ad) - (a.mimar === ME.ad)).slice(0, 2);
@@ -553,7 +558,7 @@
   tadCand.forEach((p, k) => {
     const hb = nextMon(k === 0 ? 1 : 8); const fri = iso(addDays(hb, -3)), sat = iso(addDays(hb, -2)), sun = iso(addDays(hb, -1));
     const f = insFirma[k % Math.max(1, insFirma.length)] || tedarikciler[0];
-    Object.assign(p, { tur: 'Tadilat', ad: `${p.kullanici} Tadilat Projesi`, statu: 'Devam Ediyor', mimar: ME.ad, hizmeteBaslama: iso(hb), hedefBitis: sun, sonStatu: iso(TODAY), baslangic: iso(addDays(hb, -40)), ilerleme: k === 0 ? 75 : 40, insaatMuh: p.insaatMuh || MUHENDISLER[0], makinaMuh: p.makinaMuh || MUHENDISLER[1], elektrikMuh: p.elektrikMuh || MUHENDISLER[2], tekniker: teknikerler[k] || teknikerler[0], insaatFirmasi: f.ad, insaatFirmaYetkili: f.yetkili, insaatFirmaTel: f.telefon, insaatFirmaEposta: f.eposta, butce: Math.max(p.butce, 2500000), gerceklesen: Math.round(Math.max(p.butce, 2500000) * 0.42) });
+    Object.assign(p, { tur: 'Kapsamlı Tadilat', ad: `${p.kullanici} Tadilat Projesi`, statu: 'Devam Ediyor', mimar: ME.ad, hizmeteBaslama: iso(hb), hedefBitis: sun, sonStatu: iso(TODAY), baslangic: iso(addDays(hb, -40)), ilerleme: k === 0 ? 75 : 40, insaatMuh: p.insaatMuh || MUHENDISLER[0], makinaMuh: p.makinaMuh || MUHENDISLER[1], elektrikMuh: p.elektrikMuh || MUHENDISLER[2], tekniker: teknikerler[k] || teknikerler[0], insaatFirmasi: f.ad, insaatFirmaYetkili: f.yetkili, insaatFirmaTel: f.telefon, insaatFirmaEposta: f.eposta, butce: Math.max(p.butce, 2500000), gerceklesen: Math.round(Math.max(p.butce, 2500000) * 0.42) });
     const z = (tur, baslik, tarih, extra = {}) => p.zaman.push({ id: `Z${zId++}`, tur, baslik, tarih, saat: '', firma: '', eposta: '', talNo: '', not: '', durum: tarih < iso(TODAY) ? 'Tamamlandı' : 'Planlandı', ...extra });
     z('İnşaat', 'Söküm ve kırım işleri başladı', iso(addDays(hb, -30)), { firma: f.ad, eposta: f.eposta });
     z('İnşaat', 'Şap atılacak', iso(addDays(hb, k === 0 ? -12 : -9)), { firma: f.ad, eposta: f.eposta });
@@ -575,7 +580,7 @@
   const tadSet = new Set(tadCand.map((p) => p.kod));
   projeler.filter((p) => ['Devam Ediyor', 'Proje Tanımlandı', 'Beklemede'].includes(p.statu) && !tadSet.has(p.kod)).forEach((p) => {
     const b0 = new Date(`${p.baslangic}T12:00`); const top = Math.max(14, Math.round((new Date(`${p.hedefBitis}T12:00`) - b0) / 864e5));
-    const fazlar = FAZ.filter((f, i) => i === 0 || i === FAZ.length - 1 || chance(p.tur === 'Tadilat' || p.tur === 'Yeni Yer Değerlendirme' ? 0.95 : 0.55));
+    const fazlar = FAZ.filter((f, i) => i === 0 || i === FAZ.length - 1 || chance(isTadilat(p.tur) || p.tur === 'Yeni Yer İnceleme / Değerlendirme' ? 0.95 : 0.55));
     fazlar.forEach(([tur, baslik, a, z]) => {
       const t1 = iso(addDays(b0, Math.round(top * a))); const t2 = iso(addDays(b0, Math.max(Math.round(top * a) + 1, Math.round(top * z))));
       const f = tur === 'Diğer' ? null : pick(insFirma.length && tur === 'İnşaat' ? insFirma : tedarikciler);
@@ -646,7 +651,7 @@
     };
   }).map((r) => (chance(0.22) ? { ...r, cikisSayisi: 2, kacisMesafe: ri(10, 25), cikmazKoridor: ri(3, 9), merdivenGen: ri(120, 140), koridorGen: ri(120, 160), koridorYuk: ri(230, 300), kapiGen: ri(90, 120), kapiYuk: ri(210, 230), rampaEgim: 0, guvenlikHolu: 'Var', yanginKapilari: 'Var', kapiDisari: 'Evet', panikBar: 'Evet', tahliyeProjesi: 'Var', katTahliyePlani: 'Var', geriGirisKapisi: 'Var', tupYerlesim: 'Evet', tupAski: 'Askıda <=90 cm', sprinkler: 'Var', yanginDolabi: 'Var', itfaiyeSuAlma: 'Var', itfaiyeSuVerme: 'Var', basinclandirma: 'Var', dumanTahliye: 'Var', siginakDuman: 'Var', kazanDogalgaz: r.kazanAlan ? 'Uygun' : 'Kazan / Doğalgaz Yok', algilama: 'Var', ihbarButon: 'Var', acilAnons: 'Var', acilAydinlatma: 'Var', acilYonlendirme: 'Var', acilAsansor: 'Var', santral112: 'Var', panelBagli: 'Evet', elkOdasiGazli: 'Mevcut', panoSondurme: 'Var', evSarj: 'Şarj İstasyonu Yok', ges: 'GES Yok', ekipTatbikat: 'Var' } : r));
   // Paylaşılan örnek çalışma: yangın kontrolü (algılama, söndürme ve tahliye donanımı eksik şubeler)
-  atl('ATL-5', 'Yangın Kontrolü: Eksik Donanım', 'Yangın algılama sistemi olmayan şubeler; sprinkler, acil aydınlatma, yangın kapısı, panik bar, söndürücü ve tatbikat durumu. Bakım ekipleri ve mimarlar için aylık kontrol listesi.', uBy('Müdür Yardımcısı'), 'Paylaşıldı', 'yangin', [['subeKod', 'Şube Kodu'], ['subeAdi', 'Şube Adı'], ['algilama', 'Yangın Algılama'], ['sprinkler', 'Sprinkler'], ['acilAydinlatma', 'Acil Aydınlatma'], ['yanginKapilari', 'Yangın Kapıları'], ['panikBar', 'Panik Bar'], ['sondurucuSayisi', 'Söndürücü Sayısı'], ['ekipTatbikat', 'Ekip / Tatbikat']], { algilama: 'yok' }, { colColor: { c3: 'kirmizi' } });
+  atl('ATL-5', 'Yangın Kontrolü: Eksik Donanım', 'Yangın algılama sistemi olmayan şubeler; sprinkler, acil aydınlatma, yangın kapısı, panik bar, söndürücü ve tatbikat durumu. Bakım ekipleri ve mimarlar için aylık kontrol listesi.', uBy('Müdür Yardımcısı'), 'Paylaşıldı', 'yangin', [['subeKod', 'Şube Kodu'], ['subeAdi', 'Şube Adı'], ['durum2007', '2007 Sonucu'], ['durum2026', '2026 Sonucu'], ['algilama', 'Yangın Algılama'], ['sprinkler', 'Sprinkler'], ['acilAydinlatma', 'Acil Aydınlatma'], ['yanginKapilari', 'Yangın Kapıları'], ['panikBar', 'Panik Bar'], ['sondurucuSayisi', 'Söndürücü Sayısı'], ['ekipTatbikat', 'Ekip / Tatbikat']], { algilama: 'yok' }, { colColor: { c4: 'kirmizi', c5: 'kirmizi' } });
   // Depo menkulleri (TUTOM, ATOM, Kule depoları)
   const MK = [['Gişe Bankosu', 'Mobilya'], ["3'lü Bekleme Koltuğu", 'Mobilya'], ['Çalışma Masası', 'Mobilya'], ['Dosya Dolabı', 'Mobilya'], ['Masaüstü Bilgisayar', 'Bilgi İşlem'], ['Monitör 24"', 'Bilgi İşlem'], ['Yazıcı', 'Bilgi İşlem'], ['Sıra Matik Cihazı', 'Bilgi İşlem'], ['Para Sayma Makinesi', 'Bankacılık Ekipmanı'], ['Bankamatik Kabini', 'Bankacılık Ekipmanı'], ['Güvenlik Kamerası', 'Güvenlik'], ['Alarm Paneli', 'Güvenlik'], ['UPS 3 kVA', 'Elektrik'], ['LED Panel Armatür', 'Elektrik'], ['Split Klima İç Ünite', 'Mekanik'], ['Cephe Tabelası', 'Reklam / Tabela'], ['Totem', 'Reklam / Tabela']];
   const menkuller = []; let mkNo = 2026000100; const mkSube = subeler.filter((x) => x.tip === 'ŞUBE');
@@ -657,7 +662,12 @@
 
   // Eksik alanlı (içe aktarılmış) kayıtların ekranları bozmaması için zorunlu alanları tamamla
   const ARR_FIELDS = { subeler: ['reklamlar'], binalar: ['katlar'], gayrimenkuller: ['malikler'], satinAlma: ['kalemler', 'tarihce'], gorevler: ['yorumlar'], projeler: ['zaman'] };
+  // Hesaplanan alanlar (ör. yangın 2007 / 2026 sonucu): modüller kendi hesaplayıcısını ekler; yükleme, ekleme ve güncellemede çalışır
+  const COMPUTED = {};
+  const compute = (ds, r) => { if (COMPUTED[ds] && r) { try { COMPUTED[ds](r); } catch (e) { /* hesap hatası kaydı bozmaz */ } } return r; };
   function normalize(ds, r) {
+    if (ds === 'projeler' && PROJE_TUR_ESKI[r.tur]) r.tur = PROJE_TUR_ESKI[r.tur];
+    compute(ds, r);
     (ARR_FIELDS[ds] || []).forEach((f) => { if (!Array.isArray(r[f])) r[f] = []; });
     if (ds === 'satinAlma') { r.phase = SA_PHASE[r.durum] || r.phase || 'Onay'; if (r.toplam === '' || r.toplam == null) r.toplam = r.kalemler.reduce((s, k) => s + (Number(k.tutar) || 0), 0); }
     if (ds === 'subeler') { if (r.aktif == null || r.aktif === '') r.aktif = !r.kapanis; r.tip = r.tip || 'ŞUBE'; }
@@ -765,18 +775,18 @@
     const r = get(ds, id); if (!r) return null; if (!replaying && window.KILIT && KILIT.engel(ds, id)) return null; // başkasının düzenlediği kayıt
     const prev = {}; let changed = false;
     Object.keys(patch).forEach((k) => { if (sv(r[k]) !== sv(patch[k])) { prev[k] = r[k] === undefined ? null : JSON.parse(JSON.stringify(r[k])); audit(ds, id, k, r[k], patch[k]); changed = true; } });
-    Object.assign(r, patch); markDirty(ds);
+    Object.assign(r, patch); compute(ds, r); markDirty(ds);
     if (changed) rec({ t: 'u', ds, id: String(id), prev });
     return r;
   }
-  function add(ds, rec0) { DS[ds].unshift(rec0); markDirty(ds); const id = rec0[KEYS[ds]]; audit(ds, id, '(kayıt)', '', 'Eklendi'); rec({ t: 'a', ds, id: String(id) }); return rec0; }
+  function add(ds, rec0) { compute(ds, rec0); DS[ds].unshift(rec0); markDirty(ds); const id = rec0[KEYS[ds]]; audit(ds, id, '(kayıt)', '', 'Eklendi'); rec({ t: 'a', ds, id: String(id) }); return rec0; }
   function remove(ds, id) { if (!replaying && window.KILIT && KILIT.engel(ds, id)) return false; const i = DS[ds].findIndex((r) => String(r[KEYS[ds]]) === String(id)); if (i < 0) return false; const [old] = DS[ds].splice(i, 1); markDirty(ds); audit(ds, id, '(kayıt)', 'Mevcut', 'Silindi', old); rec({ t: 'r', ds, id: String(id), rec: old, i }); return true; }
   function undo() {
     const g = undoStack.pop(); if (!g) return null;
     replaying = true;
     try {
       g.ops.slice().reverse().forEach((op) => {
-        if (op.t === 'u') { const r = get(op.ds, op.id); if (r) { Object.keys(op.prev).forEach((k) => audit(op.ds, op.id, k, r[k], op.prev[k])); Object.keys(op.prev).forEach((k) => { if (op.prev[k] === null) delete r[k]; else r[k] = op.prev[k]; }); markDirty(op.ds); } }
+        if (op.t === 'u') { const r = get(op.ds, op.id); if (r) { Object.keys(op.prev).forEach((k) => audit(op.ds, op.id, k, r[k], op.prev[k])); Object.keys(op.prev).forEach((k) => { if (op.prev[k] === null) delete r[k]; else r[k] = op.prev[k]; }); compute(op.ds, r); markDirty(op.ds); } }
         if (op.t === 'a') { const i = DS[op.ds].findIndex((r) => String(r[KEYS[op.ds]]) === op.id); if (i >= 0) { DS[op.ds].splice(i, 1); audit(op.ds, op.id, '(kayıt)', 'Eklendi', 'Geri alındı'); markDirty(op.ds); } }
         if (op.t === 'r') { DS[op.ds].splice(Math.min(op.i, DS[op.ds].length), 0, op.rec); audit(op.ds, op.id, '(kayıt)', 'Silindi', 'Geri getirildi'); markDirty(op.ds); }
       });
@@ -809,5 +819,5 @@
   function nextGorevNo() { return `BO-${Y}-G${maxNo(DS.gorevler, 'gorevNo', '-G') + 1}`; }
   function nextFirmaId() { return `FRM-${maxNo(DS.firmalar, 'id', '-') + 1}`; }
 
-  window.DB = { ...DS, DS, KEYS, ME, ROLLER, YONETICI_ROLLER, DISIPLINLER, ADRES, PEOPLE, YONETICILER, UZMANLAR, MIMARLAR, BIRIMLER, FIRMS, KATEGORI, KATEGORI_SA, BIRIM_OLCU, SA_PHASES, SA_PHASE, PROJE_TUR, LOC, TODAY, Y, iso, ago, ahead, addDays, trTitle, trUpper, LS, get, update, add, remove, upsert, normalize, snapshotInfo, resetAll, DEMO, load, hasData, replaceData, clearData, metaInfo, flush, undo, canUndo, lastUndoAge, withSource, history, saveInfo, KV, nextSaNo, nextTalepNo, nextIsEmriNo, nextGorevNo, nextFirmaId, buildHistory };
+  window.DB = { computed: COMPUTED, ...DS, DS, KEYS, ME, ROLLER, YONETICI_ROLLER, DISIPLINLER, ADRES, PEOPLE, YONETICILER, UZMANLAR, MIMARLAR, BIRIMLER, FIRMS, KATEGORI, KATEGORI_SA, BIRIM_OLCU, SA_PHASES, SA_PHASE, PROJE_TUR, PROJE_TUR_ESKI, isTadilat, LOC, TODAY, Y, iso, ago, ahead, addDays, trTitle, trUpper, LS, get, update, add, remove, upsert, normalize, snapshotInfo, resetAll, DEMO, load, hasData, replaceData, clearData, metaInfo, flush, undo, canUndo, lastUndoAge, withSource, history, saveInfo, KV, nextSaNo, nextTalepNo, nextIsEmriNo, nextGorevNo, nextFirmaId, buildHistory };
 })();

@@ -15,7 +15,7 @@
   K.KISA = KISA;
   const MISS = (v) => v == null || v === '' || v === 'Veri Yok';
   const ACTIVE = ['Devam Ediyor', 'Proje Tanımlandı', 'Beklemede'];
-  const TEKNIK = ['Tadilat', 'Bakım-Onarım', 'Yeni Yer Değerlendirme'];
+  const TEKNIK = ['Kapsamlı Tadilat', 'Kısmi Tadilat', 'Revizyon', 'Bakım-Onarım', 'Yeni Yer İnceleme / Değerlendirme'];
   const RULES = {
     subeler: [
       { f: 'reklamlar', l: 'Reklam alanı verisi eksik', d: DIS.mimar, t: (r) => r.tip === 'ŞUBE' && !(r.reklamlar || []).length },
@@ -36,8 +36,8 @@
     ],
     projeler: [
       { f: 'hizmeteBaslama', l: 'Hizmete başlangıç tarihi girilmemiş', d: DIS.mimar, t: (r) => r.statu === 'Proje Tamamlandı' && MISS(r.hizmeteBaslama) },
-      { f: 'etapTarihi', l: 'Etaplı tadilat etap tarihi girilmemiş', d: DIS.mimar, t: (r) => r.tur === 'Tadilat' && ACTIVE.includes(r.statu) && MISS(r.etapTarihi) },
-      { f: 'm2', l: 'Metrekare bilgisi girilmemiş', d: DIS.mimar, t: (r) => ['Tadilat', 'Yeni Yer Değerlendirme'].includes(r.tur) && r.statu !== 'Proje İptal' && !Number(r.m2) },
+      { f: 'etapTarihi', l: 'Etaplı tadilat etap tarihi girilmemiş', d: DIS.mimar, t: (r) => DB.isTadilat(r.tur) && ACTIVE.includes(r.statu) && MISS(r.etapTarihi) },
+      { f: 'm2', l: 'Metrekare bilgisi girilmemiş', d: DIS.mimar, t: (r) => (DB.isTadilat(r.tur) || r.tur === 'Yeni Yer İnceleme / Değerlendirme') && r.statu !== 'Proje İptal' && !Number(r.m2) },
       { f: 'gecici', l: 'Geçici kabul tarihi girilmemiş', d: DIS.insaat, t: (r) => r.statu === 'Proje Tamamlandı' && MISS(r.gecici) },
     ],
   };

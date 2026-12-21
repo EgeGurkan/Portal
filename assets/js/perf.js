@@ -8,11 +8,11 @@
   'use strict';
   const { icon, esc, fmtInt, fmtNum, fmtDate, badge, toast, modal, drawer } = UI;
   const LS = DB.LS;
-  const TUR_DEF = { Tadilat: 1, 'Yeni Yer Değerlendirme': 1.2, 'Bakım-Onarım': 0.6, 'Satın Alma': 0.3, Arge: 0.4, 'İnceleme/Değerlendirme': 0.5 };
+  const TUR_DEF = { 'Kapsamlı Tadilat': 2, 'Kısmi Tadilat': 1, Revizyon: 0.5, 'Bakım-Onarım': 0.25, Arge: 1, 'Satın Alma': 0.15, 'Yeni Yer İnceleme / Değerlendirme': 1 };
   const ROL = [['mimar', 'Mimar', 1], ['insaatMuh', 'İnşaat Müh.', 0.6], ['elektrikMuh', 'Elektrik Müh.', 0.6], ['makinaMuh', 'Makine Müh.', 0.6], ['tekniker', 'Saha Teknikeri', 0.8]];
   const AKTIF = ['Devam Ediyor', 'Proje Tanımlandı', 'Beklemede'];
   const TUR_RENK = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)', 'var(--s7)', 'var(--s8)'];
-  const cfg = () => { const c = LS.get('perf.ayar', {}) || {}; return { tur: { ...TUR_DEF, ...(c.tur || {}) }, rol: { ...Object.fromEntries(ROL.map(([k, , v]) => [k, v])), ...(c.rol || {}) }, birim: Number(c.birim) || 200, kapasite: Number(c.kapasite) || 12 }; };
+  const cfg = () => { const c = LS.get('perf.ayar', {}) || {}; const ct = Object.fromEntries(Object.entries(c.tur || {}).filter(([k]) => !(DB.PROJE_TUR_ESKI || {})[k])); return { tur: { ...TUR_DEF, ...ct }, rol: { ...Object.fromEntries(ROL.map(([k, , v]) => [k, v])), ...(c.rol || {}) }, birim: Number(c.birim) || 200, kapasite: Number(c.kapasite) || 12 }; };
   const today = () => DB.iso(DB.TODAY);
   const turlar = () => [...new Set(DB.projeler.map((p) => p.tur).filter(Boolean))].sort((a, b) => (cfg().tur[b] || 0) - (cfg().tur[a] || 0));
 
@@ -31,7 +31,7 @@
         if (rol && rol !== k) return; const ad = p[k]; if (!ad) return;
         const r = kisi.get(ad) || { ad, roller: new Set(), proje: 0, aktif: 0, tadilat: 0, m2: 0, yuk: 0, gec: 0, tamam: 0, turYuk: {}, projeler: [] };
         const y = pp * (c.rol[k] == null ? 1 : c.rol[k]);
-        r.roller.add(l); r.proje++; if (AKTIF.includes(p.statu)) r.aktif++; if (p.tur === 'Tadilat') r.tadilat++;
+        r.roller.add(l); r.proje++; if (AKTIF.includes(p.statu)) r.aktif++; if (DB.isTadilat(p.tur)) r.tadilat++;
         r.m2 += Number(p.m2) || 0; r.yuk += y; r.turYuk[p.tur] = (r.turYuk[p.tur] || 0) + y;
         if (p.statu === 'Proje Tamamlandı') r.tamam++;
         if (AKTIF.includes(p.statu) && p.hedefBitis && p.hedefBitis < t) r.gec++;
@@ -102,8 +102,8 @@
       const ort = rows.length ? all.reduce((s, r) => s + r.yuk, 0) / all.length : 0;
       const asiri = all.filter((r) => r.doluluk > 100).length;
       const onceki = gecmis.length > 1 ? gecmis[gecmis.length - 2] : null;
-      const tadM2 = P.filter((p) => p.tur === 'Tadilat').reduce((s, p) => s + (Number(p.m2) || 0), 0);
-      body.innerHTML = `<div class="grid g-4" style="margin-bottom:16px">${PAGES.kpi('Projeler', fmtInt(P.length), { ic: 'crane', foot: `${P.filter((p) => p.tur === 'Tadilat').length} tadilat` })}${PAGES.kpi('Tadilat m²', fmtInt(Math.round(tadM2)), { ic: 'layers', foot: `Toplam ${fmtInt(Math.round(P.reduce((s, p) => s + (Number(p.m2) || 0), 0)))} m²` })}${PAGES.kpi('Kişi Başı Ortalama Yük', fmtNum(ort, 1), { ic: 'users', foot: `${all.length} çalışan · kapasite ${c.kapasite} puan` })}${PAGES.kpi('Kapasite Üstü', fmtInt(asiri), { ic: 'alert', tone: asiri ? 'danger' : 'success', foot: asiri ? 'Yükü %100\'ü aşan çalışan' : 'Herkes kapasite içinde' })}</div>
+      const tadM2 = P.filter((p) => DB.isTadilat(p.tur)).reduce((s, p) => s + (Number(p.m2) || 0), 0);
+      body.innerHTML = `<div class="grid g-4" style="margin-bottom:16px">${PAGES.kpi('Projeler', fmtInt(P.length), { ic: 'crane', foot: `${P.filter((p) => DB.isTadilat(p.tur)).length} tadilat` })}${PAGES.kpi('Tadilat m²', fmtInt(Math.round(tadM2)), { ic: 'layers', foot: `Toplam ${fmtInt(Math.round(P.reduce((s, p) => s + (Number(p.m2) || 0), 0)))} m²` })}${PAGES.kpi('Kişi Başı Ortalama Yük', fmtNum(ort, 1), { ic: 'users', foot: `${all.length} çalışan · kapasite ${c.kapasite} puan` })}${PAGES.kpi('Kapasite Üstü', fmtInt(asiri), { ic: 'alert', tone: asiri ? 'danger' : 'success', foot: asiri ? 'Yükü %100\'ü aşan çalışan' : 'Herkes kapasite içinde' })}</div>
         <div class="card" style="margin-bottom:16px"><div class="card-head"><h3>${icon('chart')} Çalışan Bazında Yük</h3><div class="legend pf-legend">${T.map((t, i) => `<span><i style="background:${TUR_RENK[i % 8]}"></i>${esc(t)}</span>`).join('')}</div></div>
         <div class="mini-wrap"><table class="mini pf-table"><thead><tr><th>Çalışan</th><th>Rol</th><th class="right">Aktif / Toplam</th><th class="right">Tadilat</th><th class="right">m²</th><th style="min-width:200px">Türe Göre Yük</th><th class="right">Puan</th><th class="right">Doluluk</th><th class="right">Hafta Farkı</th><th class="right">Geciken</th></tr></thead><tbody>
         ${rows.map((r) => { const fark = onceki && onceki.yuk[r.ad] != null && st.kapsam === 'aktif' && !st.rol && !st.tur ? Math.round((r.yuk - onceki.yuk[r.ad]) * 10) / 10 : null; const dl = r.doluluk > 100 ? 'danger' : r.doluluk > 80 ? 'warning' : 'success';

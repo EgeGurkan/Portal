@@ -13,12 +13,13 @@
     ['.btn-group', 'button.on', 'glass', true],
     ['.seg', 'label:has(> input:checked)', 'glass', true],
     ['.tabs', 'button.on', 'glass', true],
-    ['.view-tabs', '.vtab.on', 'tint', true],
-    ['.chips', '.chip.on', 'solid', true],
+    // Görünüm sekmeleri ve durum çiplerinde kenarlıklı öğeler var: mercek yerine yumuşak geçiş (liquid.css)
     ['.gt-who', '.gt-pp.on', 'ink', true],
     ['.scope-seg', 'label:has(> input:checked)', 'glass', true],
   ];
   const ALL = G.map((g) => g[0]).join(',');
+  const FADE = [['.view-tabs', '.vtab.on'], ['.chips', '.chip.on']];
+  const F = new Map();
   const S = new Map(); // anahtar → { lens, cur, vel, tgt, raf, host }
   const K = 430, D = 2 * Math.sqrt(K) * 0.66; // yay: sertlik ve sönüm (hafif taşma)
   const path = () => (location.hash || '#/').split('?')[0];
@@ -104,13 +105,27 @@
         try { syncGroup(host, on, tone, key); } catch (_) { /* tek grup hatası diğerlerini durdurmaz */ }
       });
     });
+    // Kenarlıklı seçimler (görünüm sekmeleri, durum çipleri): eski seçim yerinde söner, yenisi belirir
+    FADE.forEach(([sel, on]) => {
+      document.querySelectorAll(sel).forEach((host, i) => {
+        const key = `${path()}|${sel}|${i}`; const act = host.querySelector(on); const prev = F.get(key);
+        const id = act ? `${Object.entries(act.dataset).join(';')}|${act.textContent.replace(/\d+/g, '').trim()}` : '';
+        const r = act ? rectIn(host, act) : null;
+        if (prev && prev.id !== id && !RM.matches) {
+          if (act) { act.classList.remove('lg-fadein'); void act.offsetWidth; act.classList.add('lg-fadein'); setTimeout(() => act.classList.remove('lg-fadein'), 420); }
+          if (prev.r) { const g = document.createElement('span'); g.className = `lg-ghost ${sel === '.chips' ? 'solid' : ''}`; g.setAttribute('aria-hidden', 'true'); Object.assign(g.style, { left: `${prev.r.x}px`, top: `${prev.r.y}px`, width: `${prev.r.w}px`, height: `${prev.r.h}px` }); if (getComputedStyle(host).position === 'static') host.style.position = 'relative'; host.appendChild(g); setTimeout(() => g.remove(), 420); }
+        }
+        F.set(key, { id, r });
+      });
+    });
     // sayfadan kalkan grupların kaydı silinir (menü dışındakiler)
+
     S.forEach((s, k) => { if (!seen.has(k) && !s.host?.isConnected && k.startsWith('#')) S.delete(k); });
   }
   const queue = () => { if (!queued) { queued = true; requestAnimationFrame(sync); } };
   function start() {
     svg(); sync();
-    new MutationObserver((ms) => { if (ms.some((m) => !(m.target.classList && (m.target.classList.contains('lg-lens'))))) queue(); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-selected'] });
+    new MutationObserver((ms) => { if (ms.some((m) => !(m.target.classList && (m.target.classList.contains('lg-lens') || m.target.classList.contains('lg-ghost') || m.target.classList.contains('lg-fadein'))))) queue(); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'aria-selected'] });
     document.addEventListener('change', queue, true);
     document.addEventListener('click', () => setTimeout(queue, 0), true);
     window.addEventListener('resize', queue);

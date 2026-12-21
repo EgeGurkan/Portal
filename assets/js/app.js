@@ -446,7 +446,7 @@
   function shellHtml() {
     return `<div class="app ${LS.get('collapsed', false) ? 'collapsed' : ''}" id="app">
       <aside class="sidebar" id="sidebar" aria-label="Ana menü">
-        <button type="button" class="brand" id="brandBtn" title="Menü ağacını küçült"><div class="brand-mark" aria-hidden="true">${BRAND_ICON}</div><div class="brand-text"><b>İşleyiş Portal</b><small>İnşaat & Gayrimenkul · Satın Alma</small></div></button>
+        <button type="button" class="brand" id="brandBtn" title="Ana sayfaya git ve menü ağacını küçült"><div class="brand-mark" aria-hidden="true">${BRAND_ICON}</div><div class="brand-text"><b>İşleyiş Portal</b><small>İnşaat & Gayrimenkul · Satın Alma</small></div></button>
         <div class="side-search"><div class="input-icon">${icon('search', 'sm')}<input class="input" id="navFilter" placeholder="Menüde ara…" aria-label="Menüde ara"></div></div>
         <nav class="nav" id="nav"></nav>
         <div class="nav-foot" id="navFoot"></div>
@@ -500,7 +500,8 @@
     sb.addEventListener('touchend', () => { if (sx == null) return; sb.style.transition = ''; sb.style.transform = ''; if (horiz && sdx < -60) closeNav(); sx = null; });
     $('#navFilter').addEventListener('input', (e) => { navQuery = e.target.value; renderNav(); });
     $('#navFilter').addEventListener('keydown', (e) => { if (e.key === 'Enter') { const a = $('#nav .nav-leaf'); a && a.click(); } if (e.key === 'Escape') { e.target.value = ''; navQuery = ''; renderNav(); } });
-    $('#brandBtn').onclick = () => { if (app.classList.contains('collapsed')) return; APP.collapseTree(); };
+    // Menü başlığı: ağacı küçültür ve ana sayfaya gider
+    $('#brandBtn').onclick = () => { if (!app.classList.contains('collapsed')) APP.collapseTree(); if ((location.hash || '#/') !== '#/') location.hash = '#/'; closeNav(); };
     $('#collapseBtn').onclick = () => { app.classList.toggle('collapsed'); LS.set('collapsed', app.classList.contains('collapsed')); };
     $('#menuBtn').onclick = openNav;
     $('#searchBtn').onclick = openPalette;

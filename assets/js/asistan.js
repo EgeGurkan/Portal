@@ -310,6 +310,69 @@
     return `<div class="as-q-title">Otomasyon Tablosu Kuruldu · <span class="muted">Atölye</span></div><div class="as-val"><b>${fmtInt(r.cols.length)} sütun · ${fmtInt(r.n)} satır</b></div><ul class="as-list">${r.cols.map((c, i) => `<li><span class="badge ${c.alan ? 'success' : 'warning'} plain">${i + 1}. sütun</span><span>${esc(c.kavram)} → ${c.alan ? `<b>${esc(c.alan)}</b> <small class="muted">· <code>${esc(c.id)}</code> · ${esc(c.tablo)}</small>` : '<b>serbest metin</b> <small class="muted">· eşleşen alan bulunamadı</small>'}</span></li>`).join('')}</ul>${miss.length ? `<p class="as-note">${icon('alert', 'sm')} Eşleşmeyen sütunu başlık menüsünden silip “Sütun Ekle” ile doğru alanı seçebilirsiniz.</p>` : ''}<p class="as-note">${icon('info', 'sm')} Tabloyu <b>Kaydet</b> ile saklayıp <b>Otomatik Rapora Ekle</b> diyerek günlük, haftalık veya aylık Excel raporuna çevirebilirsiniz.</p><a class="btn btn-sm as-link" href="#/atolye">Atölye’yi Aç ${icon('arrowRight', 'sm')}</a>`;
   }
 
+  /* ---------------- Toplu sorular (sayma ve listeleme) ----------------
+     "Kaç kapsamlı tadilat projesi var?", "2026'ya göre uygun olmayan şubeler hangileri?", "İstanbul'daki açık talepler kaç?"
+     1) Kayıt türü soru kelimelerinden bulunur  2) Sorudaki ifadeler türün kategorik alan değerleriyle eşleştirilir (uzun ifade önce)
+     3) Koşulların hepsini sağlayan kayıtlar sayılır; dağılım ve ilk kayıtlar bağlantılarıyla gösterilir.
+     Tek kayıtlı sorular (ör. "Kadıköy şubesinin m2'si kaç") bu katmana girmez. */
+  const AGG = {
+    yangin: { w: ['yangin', 'yonetmelik', 'yonetmeligi', 'yonetmeligine'], l: 'şube (yangın değerlendirmesi)', title: (r) => `${r.subeKod} · ${r.subeAdi}`, route: (r) => `#/r/sube/${r.subeKod}?tab=yangin`, list: '#/m/emlak/yangin-yonetmeligi', cats: ['durum2026', 'durum2007', 'il', 'sprinkler', 'algilama', 'panikBar', 'yanginKapilari', 'acilAydinlatma', 'ekipTatbikat', 'mulkiyet', 'tur'], der: { il: (r) => (DB.get('subeler', r.subeKod) || {}).il || '' } },
+    projeler: { w: ['proje', 'projeler', 'projesi', 'projeleri', 'tadilat', 'tadilatlar'], l: 'proje', title: (r) => `${r.kod} · ${r.ad}`, route: (r) => `#/r/proje/${r.kod}`, list: '#/m/insaat/tum-projeler', cats: ['tur', 'statu', 'mimar', 'oncelik', 'il'], der: { il: (r) => ((DB.get('binalar', r.binaId) || {}).il) || '' }, late: (r, t) => ['Devam Ediyor', 'Proje Tanımlandı', 'Beklemede'].includes(r.statu) && r.hedefBitis && r.hedefBitis < t },
+    gorevler: { w: ['gorev', 'gorevler', 'gorevi', 'gorevleri'], l: 'görev', title: (r) => `${r.gorevNo} · ${r.konu}`, route: (r) => `#/r/gorev/${r.gorevNo}`, list: '#/m/talep/acik-gorevler', cats: ['statu', 'firma', 'kategori', 'oncelik', 'tur', 'isEmriSahibi'], late: (r) => { const x = PAGES.sla(r); return !!(x && x.open && x.late); } },
+    talepler: { w: ['talep', 'talepler', 'talebi', 'talepleri'], l: 'talep', title: (r) => `${r.talepNo} · ${r.konu}`, route: () => '#/m/talep/tum-acik-talepler', list: '#/m/talep/tum-hizmet-binasi-talepleri', cats: ['durum', 'kategori', 'oncelik', 'il', 'sube', 'tur'] },
+    subeler: { w: ['sube', 'subeler', 'subesi', 'subeleri', 'birim', 'birimler'], l: 'şube', title: (r) => `${r.kod} · ${r.ad}`, route: (r) => `#/r/sube/${r.kod}`, list: '#/m/emlak/sube-kartlari', cats: ['il', 'tip', 'konsept', 'calismaRuhsati', 'girisKapisi', 'sorumluMimar', 'mulkiyet'] },
+    binalar: { w: ['bina', 'binalar', 'binasi', 'binalari'], l: 'bina', title: (r) => r.ad, route: (r) => `#/r/bina/${r.id}`, list: '#/m/emlak/bina-kartlari', cats: ['il', 'mulkiyet', 'iskanBelgesi', 'yanginMerdiveni', 'tescilDurumu'] },
+    faturalar: { w: ['fatura', 'faturalar', 'faturasi', 'faturalari'], l: 'fatura', title: (r) => `${r.no} · ${r.firma}`, route: () => '#/m/insaat/tum-faturalar', list: '#/m/insaat/tum-faturalar', cats: ['durum', 'firma', 'kalem', 'sorumlu'], sum: 'toplam' },
+    satinAlma: { w: ['form', 'formlar', 'formu', 'formlari', 'satinalma'], l: 'satın alma formu', title: (r) => `${r.talNo} · ${r.konu}`, route: (r) => `#/r/sa/${r.talNo}`, list: '#/m/satinalma/tum-talepler', cats: ['phase', 'durum', 'talepEden', 'uzman'], sum: 'toplam' },
+  };
+  const AGG_INTENT = /\b(kac|kac tane|sayisi|listele|liste|listesi|hangileri|toplam|say)\b/;
+  const valMap = new Map(); let valSig = '';
+  function aggValues(ds) {
+    const sg = `${sig()}|${(DB[ds] || []).length}`; if (valSig !== sg) { valMap.clear(); valSig = sg; }
+    if (valMap.has(ds)) return valMap.get(ds);
+    const d = AGG[ds]; const out = [];
+    d.cats.forEach((k) => {
+      const get = (d.der && d.der[k]) || ((r) => r[k]); const set = new Map();
+      (DB[ds] || []).forEach((r) => { const v = get(r); if (v == null || v === '' || typeof v === 'object' || typeof v === 'boolean') return; const t = String(v).trim(); if (t.length < 2 || set.size > 400) return; set.set(t, (set.get(t) || 0) + 1); });
+      if (set.size > 400) return;
+      set.forEach((n, v) => { const pn = norm(v).replace(/[^a-z0-9/²\s-]/g, ' ').replace(/\s+/g, ' ').trim(); if (pn.length >= 3) out.push({ k, v, pn, get }); });
+    });
+    out.sort((a, b) => b.pn.length - a.pn.length); valMap.set(ds, out); return out;
+  }
+  function aggregate(q, qn) {
+    if (!AGG_INTENT.test(qn) && !/\b(hangi|hangileri)\b.*\b(subeler|projeler|gorevler|talepler|binalar|faturalar|formlar)\b/.test(qn)) return null;
+    // "uygun olmayan / uymayan" → "uygun değil"; "geciken / gecikmiş" ayrıca işaretlenir
+    let qq = qn.replace(/ uygun olmayan | uymayan | uygunsuz /g, ' uygun degil ').replace(/ olmayan /g, ' yok ').replace(/ devam eden /g, ' devam ediyor ').replace(/ tamamlanan /g, ' proje tamamlandi ').replace(/ iptal edilen /g, ' proje iptal ').replace(/ bekleyen projeler/g, ' beklemede projeler').replace(/ acik olan /g, ' acik ').replace(/ kapanan | kapatilan /g, ' kapali ');
+    const t = toks(q).map((x) => stem(x));
+    const pick = Object.keys(AGG).find((ds) => AGG[ds].w.some((w) => t.includes(w) || qq.includes(` ${w} `) || qq.includes(` ${w}`)));
+    if (!pick) return null;
+    const d = AGG[pick]; const filters = []; let rest = ` ${qq.trim()} `;
+    const yil = /\b2007\b/.test(qq) ? '2007' : '2026';
+    aggValues(pick).forEach((x) => {
+      if (filters.some((f) => f.k === x.k)) return;
+      if (pick === 'yangin' && /^durum20/.test(x.k) && !x.k.endsWith(yil)) return;
+      // "uygun" tek başına "uygun değil" ifadesinin parçası olarak sayılmaz: eşleşen ifade sorudan çıkarılır
+      const pat = ` ${x.pn} `; if (!rest.includes(pat)) return;
+      filters.push(x); rest = rest.replace(pat, ' ');
+    });
+    const late = d.late && /\b(geciken|gecikmis|gecikmeli|geciken|gecikmede|suresi gecmis)\b/.test(qq);
+    const bare = new RegExp(`\\b(kac|kac tane|toplam)\\s+(${d.w.join('|')})`).test(qq);
+    if (!filters.length && !late && !bare) return null;
+    const T = DB.iso(DB.TODAY);
+    let rows = (DB[pick] || []).filter((r) => filters.every((f) => String(f.get(r) ?? '').trim() === f.v) && (!late || d.late(r, T)));
+    const n = rows.length;
+    const conds = filters.map((f) => `<span class="tag">${esc(labelOfK(pick, f.k))}: ${esc(f.v)}</span>`).concat(late ? ['<span class="tag">Geciken</span>'] : []).join(' ');
+    // Dağılım: koşul olmayan ilk kategorik alana göre
+    const dk = d.cats.find((k) => !filters.some((f) => f.k === k) && k !== 'il');
+    const getD = dk && ((d.der && d.der[dk]) || ((r) => r[dk]));
+    const dist = dk ? [...rows.reduce((m, r) => { const v = String(getD(r) || '—'); m.set(v, (m.get(v) || 0) + 1); return m; }, new Map()).entries()].sort((a, b) => b[1] - a[1]).slice(0, 5) : [];
+    const sum = d.sum ? rows.reduce((s0, r) => s0 + (Number(r[d.sum]) || 0), 0) : null;
+    const top = rows.slice(0, 8);
+    return `<div class="as-q-title">${esc(d.l.charAt(0).toLocaleUpperCase('tr-TR') + d.l.slice(1))} sayısı</div><div class="as-val"><b>${fmtInt(n)}</b> kayıt${sum != null ? ` · toplam ${fmtMoney(sum)}` : ''}</div>${conds ? `<div class="as-ids" data-notc>${conds}</div>` : '<p class="as-note">Koşul bulunamadı; türdeki tüm kayıtlar sayıldı.</p>'}${dist.length && n ? `<ul class="as-list">${dist.map(([v, c]) => `<li><span>${esc(labelOfK(pick, dk))}: <b>${esc(v)}</b></span><span class="muted">${fmtInt(c)}</span></li>`).join('')}</ul>` : ''}${top.length ? `<ul class="as-list">${top.map((r) => `<li><a href="${d.route(r)}">${esc(d.title(r))}</a></li>`).join('')}${n > top.length ? `<li class="muted">+${fmtInt(n - top.length)} kayıt daha</li>` : ''}</ul>` : ''}<a class="btn btn-sm as-link" href="${d.list}">Listeyi Aç ${icon('arrowRight', 'sm')}</a>`;
+  }
+  const labelOfK = (ds, k) => { if (k === 'durum2007') return '2007 Sonucu'; if (k === 'durum2026') return '2026 Sonucu'; if (k === 'il') return 'İl'; if (k === 'phase') return 'Aşama'; const c = (PAGES.COLS[ds] || []).find((x) => x.key === k); return c ? c.label : k; };
+  AS.aggregate = (q) => aggregate(q, qnorm(q));
+
   function respond(q) {
     if (!DB.hasData()) return 'Portalda henüz veri yok. Ayarlar › Veri Dosyası bölümünden veri yükleyin; ardından kayıtlar hakkında soru sorabilirsiniz.';
     const qn = qnorm(q);
@@ -319,8 +382,13 @@
     const followUp = /\b(peki|bunun|onun|ayni|aynisi|kaydin|o kaydin)\b/.test(qn);
     const mineQ = /\b(verilerim|eksiklerim|benim eksik|eksik verim|sorumlulugumdaki)/.test(qn);
     if (/\b(en bos|bos firma|firma yuku|is yuku|firma yogun|hangi firma.*(bos|musait|uygun))/.test(qn)) return answerFirms();
+    // Genel talep sayma / listeleme (kişisel olmayan): toplu soru katmanı
+    if (AGG_INTENT.test(qn) && !/\b(taleplerim|talebim)/.test(qn) && /\btalep/.test(qn)) { const ag = aggregate(q, qn); if (ag) return ag; }
     if (/\b(taleplerim|talebim|son talebim|acik talepler|subenin talepleri|sube talepleri|tum talepler)/.test(qn)) return answerTalepler(qn);
     const ent = findEntities(q, qn);
+    // Toplu soru: kesin kimlik (kod / numara) yoksa ve soru bir kaydın alanını sormuyorsa sayma / listeleme
+    const t0 = ent.list[0];
+    if (!(t0 && t0.s >= 100) && !(t0 && t0.s >= 6 && matchField(t0.ds, qn)) && !followUp) { const ag = aggregate(q, qn); if (ag) return ag; }
     const prev = recOf(ctx);
     let list = ent.list; const top = list[0];
     // Takip sorusu: zayıf eşleşme veya açık bağlam ifadesi varsa önceki kayıt kullanılır

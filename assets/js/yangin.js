@@ -179,6 +179,12 @@
     return out;
   }
   Y.evaluate = evaluate;
+  /* Sonuç etiketleri: her kayıtta durum2007 / durum2026 = Uygun · Uygun Değil · Veri Bekleniyor.
+     Kayıt eklenince, güncellenince ve yüklenince yeniden hesaplanır; Atölye, filtreler, Excel ve asistan bu alanları kullanır. */
+  const lab = (v) => (/^UYGUN DEĞİL/.test(v) ? 'Uygun Değil' : /^UYGUN/.test(v) ? 'Uygun' : 'Veri Bekleniyor');
+  const tag = (r) => { const e = evaluate(r); r.durum2007 = lab(e.g07); r.durum2026 = lab(e.i26); };
+  if (DB.computed) { DB.computed.yangin = tag; (DB.yangin || []).forEach(tag); ((DB.DEMO && DB.DEMO.yangin) || []).forEach(tag); }
+  Y.tag = tag;
   const tone = (v) => (/^UYGUN DEĞİL/.test(v) ? 'danger' : /^UYGUN/.test(v) ? 'success' : 'warning');
   Y.tone = tone;
 
@@ -193,6 +199,7 @@
     { key: 'eksik26', label: '2026 Eksik', type: 'int', value: (r) => ev(r).j26 },
     { key: 'muaf', label: '2026 Hukuki Muafiyet (Md.141)', value: (r) => ev(r).muaf, render: (r) => badge(ev(r).muaf, tone(ev(r).muaf)) },
     { key: 'gecis', label: '2007 → 2026 Geçiş Özeti', value: (r) => ev(r).gecis, w: 240 },
+    { key: 'durum2007', label: '2007 Sonucu', type: 'badge', hidden: true }, { key: 'durum2026', label: '2026 Sonucu', type: 'badge', hidden: true },
   ].concat(F.map(([k, l, t]) => ({ key: k, label: l, type: t === 'int' ? 'int' : t === 'num' ? 'num' : undefined, hidden: true })));
 
   /* ---------------- Şube kartı: Yangın Yönetmeliği sekmesi ---------------- */

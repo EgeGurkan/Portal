@@ -51,7 +51,11 @@ html.lg-refract .lg-lens.lg-moving { backdrop-filter: url(#lg-refract) blur(.6px
 @media (prefers-reduced-motion: reduce) { .lg-lens { transition: none; } }
 
 /* ---------- Yaylı etkileşimler ---------- */
-.btn, .icon-btn, .chip, .vtab, .gt-pp { transition: transform .35s var(--lg-spring), background .2s, box-shadow .2s, color .2s, border-color .2s; }
+.btn, .icon-btn, .gt-pp { transition: transform .35s var(--lg-spring), background .2s, box-shadow .2s, color .2s, border-color .2s; }
+/* Görünüm sekmeleri ve durum çipleri: seçim eski öğeden söner, yenisinde belirir (kenarlar silinmez) */
+.chip, .vtab { transition: transform .35s var(--lg-spring), background-color .32s var(--lg-ease), box-shadow .32s var(--lg-ease), color .32s var(--lg-ease), border-color .32s var(--lg-ease); }
+.vtab.on { border-style: dashed; border-color: transparent; box-shadow: inset 0 0 0 1.5px var(--primary), 0 4px 14px color-mix(in srgb, var(--primary) 14%, transparent); }
+.chip.on { box-shadow: 0 4px 14px color-mix(in srgb, var(--primary) 28%, transparent); }
 .btn:hover:not(:disabled), .icon-btn:hover:not(:disabled) { transform: translateY(-1px) scale(1.02); }
 .btn:active:not(:disabled), .icon-btn:active:not(:disabled), .chip:active, .vtab:active, .gt-pp:active { transform: scale(.96); transition-duration: .12s; }
 .btn-primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 4px 14px color-mix(in srgb, var(--primary) 28%, transparent); }
@@ -136,3 +140,12 @@ html.lg-refract .lg-lens.lg-moving { backdrop-filter: url(#lg-refract) blur(.6px
 .gt-bar.cutr { border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
 .gt.compact .gt-rows { background-image: repeating-linear-gradient(90deg, color-mix(in srgb, var(--text) 6%, transparent) 0 1px, transparent 1px calc(var(--dw) * 28)); background-size: var(--W) 100%; }
 .gt.compact .gt-ibar .gt-av { display: none; }
+/* Görünüm sekmesi / çip seçimi: yeni seçim belirir, eski seçimin halkası yerinde söner */
+.lg-fadein { animation: lgFadeIn .34s var(--lg-ease) both; }
+@keyframes lgFadeIn { from { box-shadow: inset 0 0 0 1.5px transparent; background-color: transparent; color: inherit; } }
+.chip.lg-fadein { animation-name: lgFadeInSolid; }
+@keyframes lgFadeInSolid { from { background-color: color-mix(in srgb, var(--primary) 0%, transparent); box-shadow: none; } }
+.lg-ghost { position: absolute; z-index: 2; pointer-events: none; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--primary); background: color-mix(in srgb, var(--primary) 8%, transparent); animation: lgGhost .36s var(--lg-ease) forwards; }
+.lg-ghost.solid { background: color-mix(in srgb, var(--primary) 55%, transparent); box-shadow: none; z-index: 0; }
+@keyframes lgGhost { to { opacity: 0; transform: scale(.96); } }
+@media (prefers-reduced-motion: reduce) { .lg-fadein, .lg-ghost { animation: none; } }

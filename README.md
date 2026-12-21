@@ -125,7 +125,9 @@ flowchart LR
 
 ### Performans ve İş Yükü (yöneticiler)
 
-- Çalışan başına aktif / toplam proje, tadilat sayısı, m², türe göre yük dağılımı, yük puanı ve kapasite doluluğu. Yük puanı = Tür katsayısı × m² çarpanı × Rol katsayısı; katsayılar ayarlanabilir.
+- Çalışan başına aktif / toplam proje, tadilat sayısı, m², türe göre yük dağılımı, yük puanı ve kapasite doluluğu. Yük puanı = Tür katsayısı × m² çarpanı × Rol katsayısı; katsayılar ayarlanabilir. Varsayılan tür katsayıları: Kapsamlı Tadilat 2, Kısmi Tadilat 1, Revizyon 0,5, Bakım-Onarım 0,25, Arge 1, Satın Alma 0,15, Yeni Yer İnceleme / Değerlendirme 1. Eski “Tadilat” kayıtları Kapsamlı Tadilat; “Yeni Yer Değerlendirme” ve “İnceleme/Değerlendirme” kayıtları Yeni Yer İnceleme / Değerlendirme olarak açılır.
+- **Yangın sonuç etiketleri:** Her yangın kaydında 2007 Sonucu ve 2026 Sonucu (Uygun / Uygun Değil / Veri Bekleniyor) alanları tutulur; kayıt değişince yeniden hesaplanır. Atölye, Excel, filtreler ve asistan bu alanları kullanır.
+- **Asistan toplu sorular:** “Kaç kapsamlı tadilat projesi var?”, “2026 yönetmeliğine uygun olmayan şubeler kaç?”, “İstanbul'daki açık talepler kaç tane?”, “geciken görevler kaç” gibi sorular sayılır; koşullar, dağılım ve ilk kayıtlar bağlantılarıyla gösterilir.
 - Yükler her hafta kaydedilir; önceki haftaya göre artış / azalış ve son 12 haftanın grafiği gösterilir. Kişiye tıklayınca projeleri açılır; Excel'e aktarılabilir.
 
 ### Depo Menkulleri
