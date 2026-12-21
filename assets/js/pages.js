@@ -40,6 +40,7 @@
   /* ---------------- Sütun tanımları ---------------- */
   const COLS = {
     yangin: window.YANGIN ? YANGIN.COLS : [],
+    menkuller: [C('menkulNo', 'Menkul No', 'strong'), C('ad', 'Menkul', null, { w: 220 }), C('kategori', 'Kategori'), C('depo', 'Depo'), C('konum', 'Konum'), C('adet', 'Adet', 'int', { sum: true }), C('durum', 'Durum', 'badge'), C('subeKod', 'Şube Kodu'), C('subeAdi', 'Şube'), C('eklenme', 'Eklenme', 'date'), C('ekleyen', 'Ekleyen', null, { hidden: true }), C('not', 'Not', null, { hidden: true })],
     sabitKiymet: [C('id', 'Kayıt No', null, { hidden: true }), C('demirbasNo', 'Demirbaş No', 'strong'), C('subeKod', 'Şube Kodu'), C('subeAdi', 'Şube Adı', null, { w: 180 }), C('ad', 'Kıymet Adı', null, { w: 200 }), C('kategori', 'Kategori'), C('adet', 'Adet', 'int', { sum: true }), C('edinimTarihi', 'Edinim Tarihi', 'date'), C('maliyet', 'Edinim Maliyeti', 'money', { sum: true }), C('birikmisAmortisman', 'Birikmiş Amortisman', 'money', { sum: true, hidden: true }), C('netDeger', 'Net Defter Değeri', 'money', { sum: true }), C('konum', 'Konum'), C('durum', 'Durum', 'badge')],
     gayrimenkuller: [C('no', 'Gayrimenkul No', 'link'), C('binaAdi', 'Bina Adı', 'strong', { w: 200 }), C('sorumluSube', 'Sorumlu Şube'), C('kullanim', 'Kullanım Durumu', 'badge'), C('il', 'İl'), C('ilce', 'İlçe'), C('adres', 'Adres', null, { w: 220 }), C('mahalle', 'Mahalle / Köy'), C('tapuNo', 'Tapu Taşınmaz No'), C('pafta', 'Pafta'), C('ada', 'Ada'), C('parsel', 'Parsel'), C('mulkiyet', 'Mülkiyet', 'badge'), C('tur', 'Bina Türü'), C('kategori', 'Kategori', null, { hidden: true }), C('alan', 'Alan (m²)', 'num', { sum: true }), C('kiraBedeli', 'Aylık Kira', 'money', { hidden: true, sum: true }), C('gmStatu', 'GM Statü', 'badge', { hidden: true }), C('mevki', 'Mevkii', null, { hidden: true }), C('cadde', 'Cadde', null, { hidden: true })],
     binalar: [C('ad', 'Bina Adı', 'strong', { w: 200 }), C('il', 'İl'), C('balistikCephe', 'Balistik Cephe'), C('tescil', 'Tescil Durumu'), C('ustKatAyriGiris', 'Üst Kat Ayrı Giriş'), C('yanginMerdiveni', 'Yangın Merdiveni'), C('iskanBelgesi', 'İskan Belgesi', 'badge'), C('mulkiyet', 'Mülkiyet Durumu', 'badge'), C('katBilgi', 'Kat Bilgileri', null, { value: (r) => r.katlar.map((k) => k.kat).join(', '), w: 180 }), C('katAlan', 'Kat Kullanım Alanları (m²)', null, { value: (r) => r.katlar.map((k) => fmtNum(k.kullanim)).join('; '), hidden: true }), C('toplamAlan', 'Toplam Bina (m²)', 'num', { sum: true }), C('aktifPasif', 'Taşınmaz Aktif/Pasif', 'badge'), C('iskanTarihi', 'İskan Tarihi', 'date'), C('onayliProjeyeAykiri', 'Onaylı Projeye Aykırı'), C('insaatKim', 'İnşaat Kim Tarafından'), C('yapimYili', 'Yapım Yılı', 'int', { hidden: true })],
@@ -659,7 +660,7 @@
     const cb = root.querySelector('[data-create]'); if (cb) cb.onclick = () => (cb.dataset.create === 'firma' ? (can('talep') ? firmaDialog(null, () => { g.refresh(); }) : YETKI.deny('talep')) : cb.dataset.create === 'fatura' ? faturaDialog(null, () => { g.refresh(); APP.refreshNav(); }) : APP.newTalep({ tip: cb.dataset.create === 'bankamatik' ? 'Bankamatik' : 'Hizmet Binası' }));
   }
   /* ---------------- CSV içe aktarma ---------------- */
-  const KEY_LABEL = { binalar: 'Bina No', subeler: 'Şube/Birim Kodu', gayrimenkuller: 'Gayrimenkul No', bolumler: 'Bölüm No', projeler: 'Proje Kodu', faturalar: 'Fatura No', talepler: 'Talep No', isEmirleri: 'İş Emri No', gorevler: 'Görev Numarası', satinAlma: 'Tal.No', dask: 'Poliçe No', vergi: 'Kayıt No', tedarikciler: 'Tedarikçi No', tasinmaz: 'Kayıt No', reklam: 'Kayıt No', yangin: 'Şube Kodu', sabitKiymet: 'Kayıt No', lokasyon: 'Şube/Birim Kodu' };
+  const KEY_LABEL = { binalar: 'Bina No', subeler: 'Şube/Birim Kodu', gayrimenkuller: 'Gayrimenkul No', bolumler: 'Bölüm No', projeler: 'Proje Kodu', faturalar: 'Fatura No', talepler: 'Talep No', isEmirleri: 'İş Emri No', gorevler: 'Görev Numarası', satinAlma: 'Tal.No', dask: 'Poliçe No', vergi: 'Kayıt No', tedarikciler: 'Tedarikçi No', tasinmaz: 'Kayıt No', reklam: 'Kayıt No', yangin: 'Şube Kodu', sabitKiymet: 'Kayıt No', menkuller: 'Menkul No', lokasyon: 'Şube/Birim Kodu' };
   function parseCell(c, v) {
     v = String(v == null ? '' : v).trim();
     if (!v) return '';
@@ -812,7 +813,7 @@
     detailPage(root, {
       route: `#/r/gm/${no}`, ic: 'building', title: g.binaAdi, favTitle: `${g.binaAdi} (${no})`,
       crumbs: [{ label: 'Ana Sayfa', href: '#/' }, { label: 'Emlak Yönetimi', href: '#/m/emlak/tum-gayrimenkuller' }, { label: 'Gayrimenkuller', href: '#/m/emlak/tum-gayrimenkuller' }, { label: no }],
-      meta: `<span class="tag">${icon('hash', 'sm')}${esc(no)}</span>${badge(g.kullanim)}${badge(g.mulkiyet)}<span class="tag">${esc(g.tur)}</span>${g.ihtiyacFazlasi ? badge('İhtiyaç Fazlası', 'warning') : ''}${g.arsiv ? badge('Arşiv', 'danger') : ''}<span>${icon('pin', 'sm')} ${esc(g.ilce)}/${esc(g.il)}</span>`,
+      meta: `<span class="tag">${icon('hash', 'sm')}${esc(no)}</span><span class="tag">${esc(g.tur)}</span>${badge(g.kullanim)}${badge(g.mulkiyet)}${g.ihtiyacFazlasi ? badge('İhtiyaç Fazlası', 'warning') : ''}${g.arsiv ? badge('Arşiv', 'danger') : ''}<span>${icon('pin', 'sm')} ${esc(g.ilce)}/${esc(g.il)}</span>`,
       actions: b ? `<a class="btn" href="#/r/bina/${b.id}">${icon('building', 'sm')}Bina kartı</a>` : '',
       kpis: kpi('Alan', `${fmtNum(g.alan)} m²`, { ic: 'layers' }) + kpi('Yapım yılı', `${g.yapimYili}`, { ic: 'calendar', foot: `Bina yaşı: ${DB.Y - g.yapimYili}` }) + kpi('Deprem ivme değeri', `${fmtNum(g.depremIvme, 3)} g`, { ic: 'alert', tone: g.depremIvme > 0.4 ? 'danger' : g.depremIvme > 0.25 ? 'warning' : 'success', foot: g.depremIvme > 0.4 ? 'Yüksek risk bölgesi' : 'Orta / düşük risk' }) + kpi(g.mulkiyet === 'Kiralık' ? 'Aylık kira' : 'Vergi (bu yıl)', g.mulkiyet === 'Kiralık' ? fmtMoney(g.kiraBedeli) : fmtMoney(sumBy(vergi.filter((v) => v.yil === DB.Y), (v) => v.tutar)), { ic: 'wallet' }),
       tabs: [
@@ -838,7 +839,7 @@
     detailPage(root, {
       route: `#/r/bina/${id}`, ic: 'building', title: b.ad, favTitle: b.ad,
       crumbs: [{ label: 'Ana Sayfa', href: '#/' }, { label: 'Emlak Yönetimi', href: '#/m/emlak/bina-kartlari' }, { label: 'Bina Kartları', href: '#/m/emlak/bina-kartlari' }, { label: `${id}` }],
-      meta: `<span class="tag">${icon('hash', 'sm')}${esc(id)}</span>${badge(b.mulkiyet)}${badge(b.aktifPasif)}${badge('İskan: ' + b.iskanBelgesi, b.iskanBelgesi === 'Evet' ? 'success' : b.iskanBelgesi === 'Hayır' ? 'danger' : '')}<span>${icon('pin', 'sm')} ${esc(b.ilce)}/${esc(b.il)}</span>`,
+      meta: `<span class="tag">${icon('hash', 'sm')}${esc(id)}</span><span class="tag">BİNA</span>${badge(b.aktifPasif)}${badge(b.mulkiyet)}${badge('İskan: ' + b.iskanBelgesi, b.iskanBelgesi === 'Evet' ? 'success' : b.iskanBelgesi === 'Hayır' ? 'danger' : '')}<span>${icon('pin', 'sm')} ${esc(b.ilce)}/${esc(b.il)}</span>`,
       kpis: kpi('Bina toplam alanı', `${fmtNum(b.toplamAlan)} m²`, { ic: 'layers' }) + kpi('Kullanım alanı', `${fmtNum(kul)} m²`, { ic: 'grid', foot: `Ortak alan ${fmtNum(b.ortakAlan)} m²` }) + kpi('Kat sayısı', b.katlar.length, { ic: 'building' }) + kpi('Şube / birim', units.length, { ic: 'store', foot: `${gms.length} bağlı gayrimenkul` }),
       tabs: [
         { label: 'Ana Bilgiler', render: (h) => { const w = el('<div class="grid g-main"><div data-ed></div><div class="stack" data-side></div></div>'); h.appendChild(w); editable(w.querySelector('[data-ed]'), { ds: 'binalar', id, rec: b, sections: [
@@ -878,7 +879,7 @@
     detailPage(root, {
       route: `#/r/sube/${kod}`, ic: 'store', initial: { sabit: 4, plan: 5, yangin: 6 }[params.tab] || 0, title: `${kod} · ${s.ad}`, favTitle: s.ad,
       crumbs: [{ label: 'Ana Sayfa', href: '#/' }, { label: 'Emlak Yönetimi', href: '#/m/emlak/sube-kartlari' }, { label: 'Şube Kartları', href: '#/m/emlak/sube-kartlari' }, { label: kod }],
-      meta: `<span class="tag">${esc(s.tip)}</span>${badge(s.aktif ? 'Aktif' : 'Kapalı', s.aktif ? 'success' : 'danger')}${s.konsept ? `<span class="tag">Konsept ${esc(s.konsept)}</span>` : ''}${badge(s.mulkiyet)}<span>${icon('pin', 'sm')} ${esc(s.ilce)}/${esc(s.il)}</span>`,
+      meta: `<span class="tag">${esc(s.tip)}</span>${badge(s.aktif ? 'Aktif' : 'Kapalı', s.aktif ? 'success' : 'danger')}${badge(s.mulkiyet)}${s.konsept ? `<span class="tag">Konsept ${esc(s.konsept)}</span>` : ''}<span>${icon('pin', 'sm')} ${esc(s.ilce)}/${esc(s.il)}</span>`,
       actions: `${b ? `<a class="btn" href="#/r/bina/${b.id}">${icon('building', 'sm')}Bina kartı</a>` : ''}<button class="btn btn-primary" data-newtalep>${icon('plus', 'sm')}Talep oluştur</button>`,
       kpis: kpi('Erişilebilirlik skoru', score == null ? '—' : `%${score}`, { ic: 'access', tone: scoreTone(score), foot: 'Engelli erişim kriterlerine göre' }) + kpi('Kullanım alanı', `${fmtNum(sumBy(bol, (x) => x.kullanim))} m²`, { ic: 'layers', foot: `${bol.length} bölüm` }) + kpi('Açık talepler', tal.filter((t) => t.durum === 'Açık').length, { ic: 'wrench', tone: 'warning', foot: `Toplam ${tal.length} talep` }) + kpi('Reklam alanı', `${fmtNum(isikli + isiksiz)} m²`, { ic: 'flag', foot: `${s.reklamlar.length} reklam unsuru` }),
       tabs: [
@@ -977,7 +978,7 @@
     }
     const foot = document.createElement('div'); foot.style.display = 'contents';
     foot.innerHTML = `<button class="btn btn-ghost" data-reset style="margin-right:auto">${icon('refresh', 'sm')}Varsayılana Dön</button><button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>${icon('zap', 'sm')}Programı Oluştur</button>`;
-    const m = modal({ title: 'Tadilat Programı Oluştur', icon: 'zap', wide: true, body: `<p class="muted" style="margin-top:0">Varsayılan: hizmete başlamadan önceki son hafta sonu (<b>Cuma</b> mobilya, reklam, folyo, perde · <b>Cumartesi</b> elektrik, mekanik, kiralık kasa · <b>Pazar</b> BT, inşaat, akşam temizlik). Gün adlarını değiştirebilir, etaplı işler için <b>özel tarihli gün</b> ekleyebilir, işleri başka güne taşıyabilir veya kaldırabilirsiniz.</p>
+    const m = modal({ title: 'Tadilat Programı Oluştur', icon: 'zap', wide: true, body: `<p class="muted" style="margin-top:0">Varsayılan: hizmete başlamadan önceki son hafta sonu (<b>Cuma</b> mobilya, reklam, folyo, perde · <b>Cumartesi</b> elektrik, mekanik, kiralık kasa · <b>Pazar</b> BT, inşaat, akşam temizlik). Gün adlarını değiştirebilir, etaplı işler için <b>özel tarihli gün</b> ekleyebilir, işleri <b>sürükleyip bırakarak</b> veya gün seçim kutusundan başka güne taşıyabilir ya da kaldırabilirsiniz.</p>
       <div class="pb-top"><div class="field"><label for="pg_hb">Hizmete Başlama <span class="req">*</span></label><input class="input" type="date" id="pg_hb" value="${esc(hb)}"><small class="muted" data-g="hb">${esc(gunAdi(hb))}</small></div><button class="btn" type="button" data-addday>${icon('plus', 'sm')}Gün Ekle</button></div>
       <div class="pb-board" data-board></div>`, foot });
     const q = (x) => m.el.querySelector(x); const board = q('[data-board]');
@@ -986,7 +987,7 @@
       board.innerHTML = days.map((g) => { const xs = items.filter((x) => x.day === g.id); return `<div class="pb-col" data-day="${g.id}">
         <div class="pb-head"><input class="input pb-name" data-dname="${g.id}" value="${esc(g.ad)}" placeholder="Gün adı (ör. 2. Etap)" aria-label="Gün adı">${days.length > 1 ? `<button class="icon-btn sm" type="button" data-delday="${g.id}" title="Günü kaldır (işleri ilk güne taşınır)">${icon('x', 'sm')}</button>` : ''}</div>
         <div class="field" style="margin:0"><input class="input" type="date" data-ddate="${g.id}" value="${esc(g.tarih)}"><small class="muted">${esc(gunAdi(g.tarih)) || 'Tarih seçin'}</small></div>
-        <div class="pb-items">${xs.map((x) => `<div class="pb-item ${x.on ? '' : 'off'}" draggable="true" data-item="${x.id}"><label class="check"><input type="checkbox" data-on="${x.id}" ${x.on ? 'checked' : ''}> <span>${esc(x.tur)}${x.saat ? ` <small class="muted">(${esc(x.saat.toLowerCase())})</small>` : ''}${has(x.tur) ? ' <span class="badge info plain">güncellenir</span>' : ''}</span></label><select class="select select-sm" data-move="${x.id}" title="Başka güne taşı" aria-label="Gün">${dayOpts(g.id)}</select><button class="icon-btn sm" type="button" data-rm="${x.id}" title="Programdan kaldır">${icon('trash', 'sm')}</button></div>`).join('') || '<p class="muted pb-empty">İş yok. Başka günden taşıyın veya ekleyin.</p>'}</div>
+        <div class="pb-items">${xs.map((x) => `<div class="pb-item ${x.on ? '' : 'off'}" data-item="${x.id}"><span class="pb-grip" title="Sürükleyerek başka güne taşıyın">${icon('grip', 'sm')}</span><label class="check"><input type="checkbox" data-on="${x.id}" ${x.on ? 'checked' : ''}> <span>${esc(x.tur)}${x.saat ? ` <small class="muted">(${esc(x.saat.toLowerCase())})</small>` : ''}${has(x.tur) ? ' <span class="badge info plain">güncellenir</span>' : ''}</span></label><select class="select select-sm" data-move="${x.id}" title="Başka güne taşı" aria-label="Gün">${dayOpts(g.id)}</select><button class="icon-btn sm" type="button" data-rm="${x.id}" title="Programdan kaldır">${icon('trash', 'sm')}</button></div>`).join('') || '<p class="muted pb-empty">İş yok. Başka günden taşıyın veya ekleyin.</p>'}</div>
         <div class="pb-add"><select class="select select-sm" data-addsel="${g.id}"><option value="">+ İş ekle…</option>${ZTUR.filter((t) => t !== 'Kibele Sipariş').map((t) => `<option>${esc(t)}</option>`).join('')}</select></div></div>`; }).join('');
     }
     const persist = () => DB.LS.set(`program.${p.kod}`, { hb, days, items });
@@ -1003,12 +1004,25 @@
       const rm = e.target.closest('[data-rm]'); if (rm) { items = items.filter((x) => x.id !== rm.dataset.rm); draw(); return; }
       const dd = e.target.closest('[data-delday]'); if (dd) { const id = dd.dataset.delday; days = days.filter((x) => x.id !== id); items.forEach((x) => { if (x.day === id) x.day = days[0].id; }); draw(); }
     });
-    // Sürükle-bırak (masaüstü); dokunmatik ekranda gün seçim kutusu kullanılır
-    let dragId = null;
-    board.addEventListener('dragstart', (e) => { const it = e.target.closest('[data-item]'); if (it) { dragId = it.dataset.item; e.dataTransfer.effectAllowed = 'move'; } });
-    board.addEventListener('dragover', (e) => { const c = e.target.closest('[data-day]'); if (c && dragId) { e.preventDefault(); c.classList.add('over'); } });
-    board.addEventListener('dragleave', (e) => { const c = e.target.closest('[data-day]'); if (c && !c.contains(e.relatedTarget)) c.classList.remove('over'); });
-    board.addEventListener('drop', (e) => { const c = e.target.closest('[data-day]'); if (!c || !dragId) return; e.preventDefault(); items.find((x) => x.id === dragId).day = c.dataset.day; dragId = null; draw(); });
+    // Sürükle-bırak (fare ve dokunmatik): işi tutup başka günün sütununa bırakın. Farede işin herhangi bir yerinden,
+    // dokunmatik ekranda soldaki tutamaçtan sürüklenir; bırakılan sütun vurgulanır.
+    let pd = null;
+    board.addEventListener('pointerdown', (e) => {
+      const it = e.target.closest('[data-item]'); if (!it || e.button !== 0 || e.target.closest('input, select, button')) return;
+      const grip = e.target.closest('.pb-grip'); if (e.pointerType !== 'mouse' && !grip) return;
+      pd = { id: it.dataset.item, el: it, x: e.clientX, y: e.clientY, on: false }; if (grip) e.preventDefault();
+    });
+    const pmove = (e) => {
+      if (!board.isConnected) { off(); return; } if (!pd) return;
+      if (!pd.on) { if (Math.hypot(e.clientX - pd.x, e.clientY - pd.y) < 5) return; pd.on = true; pd.gh = pd.el.cloneNode(true); pd.gh.classList.add('pb-ghost'); pd.gh.style.width = `${pd.el.offsetWidth}px`; document.body.appendChild(pd.gh); pd.el.classList.add('pb-src'); }
+      e.preventDefault(); pd.gh.style.transform = `translate(${e.clientX - 24}px, ${e.clientY - 18}px)`;
+      const t = document.elementFromPoint(e.clientX, e.clientY); const c = t && t.closest('.pb-col');
+      board.querySelectorAll('.pb-col.over').forEach((x) => { if (x !== c) x.classList.remove('over'); });
+      pd.col = c && board.contains(c) ? c.dataset.day : null; if (pd.col) c.classList.add('over');
+    };
+    const pup = () => { if (!pd) return; const p = pd; pd = null; if (!p.on) return; p.gh.remove(); p.el.classList.remove('pb-src'); board.querySelectorAll('.pb-col.over').forEach((x) => x.classList.remove('over')); if (p.col) { const it = items.find((x) => x.id === p.id); if (it.day !== p.col) { it.day = p.col; draw(); } } };
+    const off = () => { window.removeEventListener('pointermove', pmove); window.removeEventListener('pointerup', pup); window.removeEventListener('pointercancel', pup); };
+    window.addEventListener('pointermove', pmove, { passive: false }); window.addEventListener('pointerup', pup); window.addEventListener('pointercancel', pup);
     q('[data-addday]').onclick = () => { const last = days.map((g) => g.tarih).filter(Boolean).sort().pop(); const t = last ? addD(last, 7) : ''; days.push({ id: uid(), ad: `${days.filter((g) => !g.std).length + 2}. Etap`, tarih: t, auto: false }); draw(); board.lastElementChild.scrollIntoView({ block: 'nearest', inline: 'end', behavior: 'smooth' }); };
     q('#pg_hb').onchange = () => { hb = q('#pg_hb').value; q('[data-g="hb"]').textContent = gunAdi(hb); const nd = programDays(hb); if (nd) days.forEach((g) => { if (g.std) { g.tarih = nd[g.std]; relabel(g); } }); draw(); };
     foot.querySelector('[data-reset]').onclick = () => { DB.LS.del(`program.${p.kod}`); const nd = programDays(hb) || d0; days = Object.entries(PGUN).map(([k, l]) => ({ id: k, ad: l, tarih: nd[k], std: k, auto: true })); items = PROGRAM.map(([tur, gun, baslik]) => ({ id: uid(), tur, baslik, day: gun, on: true, saat: tur === 'Temizlik' ? 'Akşam' : '' })); draw(); };

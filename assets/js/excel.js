@@ -30,6 +30,7 @@
       { sheet: 'Emlak_Taşınmaz', ds: 'tasinmaz', label: 'Taşınmaz işlemleri' },
       { sheet: 'Emlak_SabitKıymetler', ds: 'sabitKiymet', label: 'Sabit kıymetler (demirbaşlar)' },
       { sheet: 'Emlak_YangınEnvanteri', ds: 'yangin', label: 'Yangın yönetmeliği envanteri' },
+      { sheet: 'Depo_Menkuller', ds: 'menkuller', label: 'Depo menkulleri (TUTOM, ATOM, Kule)' },
     ] },
     { sheet: 'TalepYönetimi', label: 'Talep Yönetimi', tables: [
       { sheet: 'Talep_Talepler', ds: 'talepler', label: 'Talepler' },

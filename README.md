@@ -112,7 +112,7 @@ flowchart LR
 ### Proje Zaman Çizelgesi ve Tadilat Programı
 
 - **Zaman Çizelgesi:** Proje kartında “şap atılacak” gibi kayıtlar tarihleriyle girilir. Proje numarasıyla eşleşen Kibele talepleri listelenir; tarihi girildiğinde çizelgede yerini alır.
-- **Tadilat Programı Oluştur:** Hizmete başlamadan önceki son hafta sonu otomatik planlanır: Cuma mobilya, reklam, folyo, perde · Cumartesi elektrik, mekanik, kiralık kasa · Pazar BT ve inşaat ekibi · Pazar akşamı temizlik. Gün adları ve tarihleri değiştirilir, etaplı işler için özel tarihli gün eklenir, işler başka güne taşınır (seçim kutusu veya sürükle-bırak) ya da kaldırılır; düzen proje için hatırlanır.
+- **Tadilat Programı Oluştur:** Hizmete başlamadan önceki son hafta sonu otomatik planlanır: Cuma mobilya, reklam, folyo, perde · Cumartesi elektrik, mekanik, kiralık kasa · Pazar BT ve inşaat ekibi · Pazar akşamı temizlik. Gün adları ve tarihleri değiştirilir, etaplı işler için özel tarihli gün eklenir, işler başka güne taşınır (fare veya dokunmatikle sürükle-bırak ya da seçim kutusu) ya da kaldırılır; düzen proje için hatırlanır.
 - **Tadilat Maili:** BT, yöneticiler, mekanik, elektrik ve inşaat grupları, sipariş verilen firmalar ve inşaat firması alıcı olarak eklenir. Metin kurumsal altlığa göre hazırlanır: hizmete başlangıç tarihi, iş türü ve kapsamı; Şube, Elektrik, Mekanik, BT, Bankamatik, DHB, Reklam, Mobilya, Folyo, Perde, Kasa ve Yüklenici maddeleri tarihleriyle; İGYB Saha / Mimari / Elektrik / Mekanik / İnşaat ve yüklenici iletişim bilgileri; proje dosyası eki notu. Kopyalanabilir, e-posta uygulamasında açılabilir veya tanımlı e-posta servisiyle gönderilebilir.
 - **Haftalık Tadilat Programı:** Her Pazartesi 12:30'da (gün, saat ve saklanacak hafta sayısı ayarlanabilir) proje listesinin görüntüsü alınır ve bir önceki haftayla karşılaştırılır. Etap veya hizmete başlama tarihi yeni girilenler sarı, değişenler turuncu işaretlenir; sınır tarihinden sonra hizmete başlayacaklar da listelenir. Renkli tablolu mail otomatik hazırlanır, yetkisi olanlar gönderir. Eski görüntüler otomatik silinir.
 - **Hatırlatma:** Hizmete başlamaya 2 hafta ve 1 hafta kala “Tadilat programı mailini ilettiniz mi?” bildirimi gelir. *İlettim* hatırlatmayı bitirir; *Hayır* derseniz 1 hafta kala yeniden sorulur.
@@ -121,6 +121,15 @@ flowchart LR
 
 - Çalışan başına aktif / toplam proje, tadilat sayısı, m², türe göre yük dağılımı, yük puanı ve kapasite doluluğu. Yük puanı = Tür katsayısı × m² çarpanı × Rol katsayısı; katsayılar ayarlanabilir.
 - Yükler her hafta kaydedilir; önceki haftaya göre artış / azalış ve son 12 haftanın grafiği gösterilir. Kişiye tıklayınca projeleri açılır; Excel'e aktarılabilir.
+
+### Depo Menkulleri
+
+- Diğer › Otomatik Raporlama altında. TUTOM, ATOM ve Kule depolarındaki menkuller numaralarıyla listelenir; eklenir, düzenlenir, kaldırılır, Excel'e aktarılır.
+- Seçilenler e-posta listesine toplanır; kaydedilecek şube seçilince destek hizmetlerine menkullerin şube demirbaş kayıtlarına aktarılmasını rica eden resmi mail hazırlanır (kopyala, e-posta uygulaması, servisle gönder).
+
+### Menüden Ana Sayfaya Sabitleme
+
+- Menüdeki bir sayfa ana sayfanın üzerine veya “Ana Sayfa” bağlantısına sürüklenir. Hızlı bırakılırsa en alta eklenir; 3 saniyeden uzun sürüklenirse ekleneceği yer önizleme olarak gösterilir. Dokunmatikte yarım saniye basılı tutup sürüklenir.
 
 ### Oturum
 
@@ -181,6 +190,7 @@ flowchart LR
 | `assets/js/afet.js` | Deprem ve hava durumu takibi |
 | `assets/js/rapor.js` | Zamanlanmış Excel raporları |
 | `assets/js/tadilat.js` | Haftalık tadilat programı (görüntü, karşılaştırma, mail) |
+| `assets/js/menkul.js` | Depo menkulleri ve destek hizmetleri maili |
 | `assets/js/perf.js` | Performans ve iş yükü (yöneticiler) |
 | `assets/js/yangin.js` | Yangın yönetmeliği değerlendirme motoru ve şube paneli |
 | `assets/js/excel.js`, `excel-worker.js` | Çok sekmeli Excel içe ve dışa aktarma |

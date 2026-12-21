@@ -56,11 +56,13 @@
   APP.setGrid = (g) => { currentGrid = g; };
   /* ---------------- Ana sayfaya eklenen tablolar ---------------- */
   APP.isPinned = (route) => LS.get('homeTables', []).some((x) => x.route === route);
-  APP.togglePin = (p) => { let l = LS.get('homeTables', []); const on = !l.some((x) => x.route === p.route); l = on ? l.concat([p]) : l.filter((x) => x.route !== p.route); LS.set('homeTables', l.slice(-8)); toast(on ? `<b>${esc(p.title)}</b> Ana Sayfaya Eklendi` : 'Ana Sayfadan Kaldırıldı'); return on; };
+  APP.togglePin = (p) => { let l = LS.get('homeTables', []); const on = !l.some((x) => x.route === p.route); l = on ? l.concat([p]) : l.filter((x) => x.route !== p.route); LS.set('homeTables', l.slice(-12)); toast(on ? `<b>${esc(p.title)}</b> Ana Sayfaya Eklendi` : 'Ana Sayfadan Kaldırıldı'); return on; };
   function pinnedCards(host) {
     const l = LS.get('homeTables', []); if (!l.length) return;
     l.forEach((p) => {
-      const hit = PAGES.findLeaf(p.mid, p.lid); if (!hit || !hit.leaf.ds) return;
+      const hit = p.mid ? PAGES.findLeaf(p.mid, p.lid) : null;
+      // Tablo olmayan sayfalar (rapor, Atölye, Depo Menkulleri…) kısayol kartı olarak sabitlenir
+      if (!hit || !hit.leaf.ds) { const kc = PAGES.card(`${icon(p.icon || 'file')} ${esc(p.title)}`, `<p class="muted" style="margin:0 0 12px">${esc((hit && hit.leaf.desc) || 'Menüden ana sayfaya sabitlenen sayfa.')}</p><a class="btn btn-sm btn-primary" href="${esc(p.route)}">Sayfayı Aç ${icon('arrowRight', 'sm')}</a>`, { actions: `<button class="icon-btn sm" data-unpin="${esc(p.route)}" title="Ana Sayfadan Kaldır">${icon('x', 'sm')}</button>` }); kc.dataset.wid = `pin:${p.route}`; kc.dataset.wname = p.title; host.appendChild(kc); return; }
       const { leaf } = hit; const ds = leaf.ds; const all = leaf.cols || PAGES.COLS[ds] || [];
       const keys = (p.filtre && p.filtre.cols && p.filtre.cols.length ? p.filtre.cols : all.filter((c) => !c.hidden).map((c) => c.key)).slice(0, 6);
       const cols = keys.map((k) => all.find((c) => c.key === k)).filter(Boolean);
@@ -73,6 +75,68 @@
       host.appendChild(card);
     });
   }
+
+  /* ---------------- Menüden ana sayfaya sürükle-bırak sabitleme ----------------
+     Menüdeki bir sayfa ana sayfanın üzerine veya “Ana Sayfa” bağlantısına bırakılır. Hızlı bırakılırsa en alta eklenir;
+     sürükleme 3 sn'yi geçerse ana sayfada ekleneceği yer önizleme olarak gösterilir. Dokunmatikte 0,4 sn basılı tutup sürüklenir. */
+  (function navPinDrag() {
+    const HOLD = 3000; let d = null; let suppressClick = false;
+    const isHome = () => ['', '#', '#/'].includes(location.hash.split('?')[0]);
+    const info = (a) => ({ route: a.getAttribute('href'), title: ((a.querySelector('.nl, .label') || a).textContent || '').trim(), icon: a.dataset.ic || 'file', mid: a.dataset.mid || '', lid: a.dataset.lid || '' });
+    function begin() {
+      d.on = true; d.t0 = Date.now(); clearTimeout(d.holdT);
+      d.gh = document.createElement('div'); d.gh.className = 'pin-ghost'; d.gh.innerHTML = `${icon(d.p.icon, 'sm')}<b>${esc(d.p.title)}</b><small data-ght>Ana sayfaya veya menüdeki Ana Sayfa’ya sürükleyin</small>`; document.body.appendChild(d.gh);
+      d.ph = document.createElement('div'); d.ph.className = 'hw hw-ph'; d.ph.style.gridColumn = 'span 6'; d.ph.innerHTML = `<div>${icon('pin', 'sm')} ${esc(d.p.title)} buraya eklenecek</div>`;
+      document.body.classList.add('nav-dragging'); d.tick = setInterval(() => d && d.lx != null && place(d.lx, d.ly), 250);
+    }
+    function place(x, y) {
+      d.lx = x; d.ly = y; d.gh.style.transform = `translate(${x + 14}px, ${y + 12}px)`;
+      const t = document.elementFromPoint(x, y); const g = $('[data-hgrid]');
+      const homeLink = t && t.closest('.sidebar a[href="#/"]');
+      const inHome = g && t && (g.contains(t) || (t.closest('#content') && !t.closest('.hero')));
+      if (homeLink && !isHome()) { if (!d.hoverT) d.hoverT = setTimeout(() => { location.hash = '#/'; }, 700); } else { clearTimeout(d.hoverT); d.hoverT = null; }
+      document.querySelectorAll('.pin-target').forEach((e) => e.classList.remove('pin-target'));
+      d.target = homeLink ? 'link' : inHome ? 'grid' : null;
+      if (homeLink) homeLink.classList.add('pin-target'); if (d.target === 'grid') g.classList.add('pin-target');
+      const long = Date.now() - d.t0 >= HOLD; const txt = d.gh.querySelector('[data-ght]');
+      if (d.target === 'grid' && long) {
+        const hw = t.closest('.hw'); if (hw && hw !== d.ph && hw.parentNode === g) { const r = hw.getBoundingClientRect(); const before = r.width > g.clientWidth * 0.7 ? y < r.top + r.height / 2 : (y < r.top + r.height / 2 || x < r.left + r.width / 3); g.insertBefore(d.ph, before ? hw : hw.nextSibling); } else if (!d.ph.parentNode) g.appendChild(d.ph);
+        d.ph.style.gridRowEnd = g.classList.contains('home-dense') ? 'span 16' : '';
+        txt.textContent = 'Önizleme: bıraktığınızda bu konuma eklenir';
+      } else {
+        if (d.ph.parentNode) d.ph.remove();
+        txt.textContent = d.target === 'grid' ? `Bırakın: en alta eklenir · konum önizlemesi için ${Math.max(1, Math.ceil((HOLD - (Date.now() - d.t0)) / 1000))} sn bekleyin` : d.target === 'link' ? (isHome() ? 'Bırakın: ana sayfanın en altına eklenir' : 'Bırakın: en alta eklenir · beklerseniz ana sayfa açılır') : 'Ana sayfaya veya menüdeki Ana Sayfa’ya sürükleyin';
+      }
+    }
+    function end(drop) {
+      const x = d; d = null; clearTimeout(x.holdT); clearTimeout(x.hoverT); clearInterval(x.tick); document.body.classList.remove('nav-dragging'); document.querySelectorAll('.pin-target').forEach((e) => e.classList.remove('pin-target'));
+      if (!x.on) return; suppressClick = true; setTimeout(() => { suppressClick = false; }, 50); if (x.gh) x.gh.remove();
+      if (!drop || !x.target) { if (x.ph) x.ph.remove(); return; }
+      let before = null; if (x.ph && x.ph.parentNode) { let n = x.ph.nextElementSibling; while (n && !n.dataset.w) n = n.nextElementSibling; before = n ? n.dataset.w : null; x.ph.remove(); }
+      const id = `pin:${x.p.route}`; const was = APP.isPinned(x.p.route);
+      if (!was) APP.togglePin(x.p); else toast(`<b>${esc(x.p.title)}</b> ana sayfadaki yeni yerine taşındı`);
+      LS.set('homePinPos', { id, before });
+      if (isHome()) rerender(); else toast(`<b>${esc(x.p.title)}</b> ana sayfaya sabitlendi`, { action: 'Ana Sayfaya Git', onAction: () => { location.hash = '#/'; } });
+    }
+    document.addEventListener('dragstart', (e) => { if (e.target.closest && e.target.closest('.sidebar a')) e.preventDefault(); });
+    document.addEventListener('pointerdown', (e) => {
+      const a = e.target.closest('.sidebar a.nav-leaf, .sidebar a.nav-item'); if (!a || e.button !== 0) return;
+      const h = a.getAttribute('href') || ''; if (!h.startsWith('#/') || h === '#/') return;
+      d = { a, p: info(a), x: e.clientX, y: e.clientY, on: false, touch: e.pointerType !== 'mouse' };
+      if (d.touch) d.holdT = setTimeout(() => { if (d && !d.on) { begin(); place(d.x, d.y); if (navigator.vibrate) navigator.vibrate(15); } }, 400);
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!d) return;
+      if (!d.on) { const dist = Math.hypot(e.clientX - d.x, e.clientY - d.y); if (d.touch) { if (dist > 8) { clearTimeout(d.holdT); d = null; } return; } if (dist < 6) return; begin(); }
+      e.preventDefault(); place(e.clientX, e.clientY);
+    }, { passive: false });
+    window.addEventListener('pointerup', () => { if (d) end(true); });
+    window.addEventListener('pointercancel', () => { if (d) end(false); });
+    window.addEventListener('keydown', (e) => { if (d && e.key === 'Escape') end(false); });
+    document.addEventListener('touchmove', (e) => { if (d && d.on) e.preventDefault(); }, { passive: false });
+    document.addEventListener('contextmenu', (e) => { if (d) e.preventDefault(); });
+    document.addEventListener('click', (e) => { if (suppressClick && e.target.closest('.sidebar')) { e.preventDefault(); e.stopPropagation(); } }, true);
+  })();
 
   /* ---------------- Ana sayfa bileşen düzeni (taşı / boyutlandır / kaldır) ---------------- */
   let homeEditing = false;
@@ -94,6 +158,9 @@
     const byId = new Map(items.map((x) => [x.id, x]));
     const order = lay.order.filter((id) => byId.has(id));
     items.forEach((x, i) => { if (order.includes(x.id)) return; let pos = 0; for (let j = i - 1; j >= 0; j--) { const k = order.indexOf(items[j].id); if (k >= 0) { pos = k + 1; break; } } order.splice(pos, 0, x.id); });
+    // Menüden sürükle-bırakla sabitlenen sayfanın yeri: önizlemedeki konum veya en alt
+    const pp = LS.get('homePinPos', null);
+    if (pp && byId.has(pp.id)) { const i = order.indexOf(pp.id); if (i >= 0) order.splice(i, 1); const j = pp.before ? order.indexOf(pp.before) : -1; if (j >= 0) order.splice(j, 0, pp.id); else order.push(pp.id); lay.hidden = lay.hidden.filter((x) => x !== pp.id); LS.del('homePinPos'); LS.set('homeLayout', { ...hwLoad(), order: order.slice(), hidden: lay.hidden }); lay.order = order.slice(); }
     const isCustom = lay.order.length > 0 || Object.keys(lay.span).length > 0 || Object.keys(lay.h).length > 0;
     const grid = document.createElement('div'); grid.className = 'home-grid' + (homeEditing ? ' home-edit' : '') + (isCustom ? ' home-dense' : ''); grid.dataset.hgrid = ''; grid.title = '';
     const anchor = q('[data-nodata]') || q('.hero'); anchor.after(grid);
@@ -310,7 +377,7 @@
     const LB = { 'talep/atama-bekleyen': [c.atama, 'warn'], 'satinalma/onayimda': [c.onay, 'danger'], 'satinalma/olusturdugum': [c.taslak, ''], 'talep/aksiyon-bekleyen-gorevlerim': [c.gorev, c.gorevLate ? 'danger' : 'warn'], 'insaat/aksiyon-bekleyen-faturalarim': [c.fatura, 'warn'], 'insaat/onayimdaki-faturalar': [c.faturaMy, 'danger'], 'insaat/aksiyon-bekleyen-projelerim': [c.proje, ''] };
     const lb = (m, l) => LB[`${m.id}/${l.id}`] || [0, ''];
     const matches = (m, g, l) => terms.every((t) => norm(`${m.label} ${g ? g.group : ''} ${l.label} ${l.kw || ''}`).includes(t));
-    const leafHtml = (m, l, top) => { const [n, tone] = lb(m, l); return `<a class="nav-leaf ${top ? 'top' : ''} ${rp === leafHref(m, l) ? 'active' : ''}" href="${leafHref(m, l)}" title="${esc(l.desc || l.label)}">${top ? icon(TOP_ICON[l.id] || 'file', 'sm') : ''}<span class="nl">${hl(l.label)}</span>${n ? `<span class="nb ${tone}">${n}</span>` : ''}</a>`; };
+    const leafHtml = (m, l, top) => { const [n, tone] = lb(m, l); return `<a class="nav-leaf ${top ? 'top' : ''} ${rp === leafHref(m, l) ? 'active' : ''}" href="${leafHref(m, l)}" data-mid="${m.id}" data-lid="${l.id}" data-ic="${esc(l.icon || m.icon || 'file')}" title="${esc(l.desc || l.label)}">${top ? icon(TOP_ICON[l.id] || 'file', 'sm') : ''}<span class="nl">${hl(l.label)}</span>${n ? `<span class="nb ${tone}">${n}</span>` : ''}</a>`; };
     const favs = LS.get('favs', []);
     let html = `<a class="nav-item ${rp === '#/' || rp === '#' ? 'active' : ''}" href="#/">${icon('home')}<span class="label">Ana Sayfa</span></a>`;
     renderNavFoot(rp);
@@ -347,7 +414,7 @@
       html += `<button class="nav-item ${open ? 'open' : ''} ${active && !open ? 'active' : ''}" data-mod="${m.id}" aria-expanded="${open}" title="${esc(m.label)} — ${esc(m.desc || '')}">${icon(m.icon)}<span class="label">${esc(m.label)}</span>${badgeN && !open ? `<span class="cnt">${badgeN}</span>` : ''}${icon('chevRight', 'sm chev')}</button>${open ? `<div class="nav-tree">${inner}</div>` : ''}`;
     });
     if (q && !found) html += `<div class="nav-empty">“${esc(navQuery.trim())}” menüde bulunamadı.<button class="btn btn-sm" data-palette>${icon('search', 'sm')}Kayıtlarda ara</button></div>`;
-    if (!q) html += `<div class="nav-section">Diğer</div><a class="nav-item ${rp === '#/atolye' ? 'active' : ''}" href="#/atolye">${icon('table')}<span class="label">Atölye</span></a><a class="nav-item ${rp === '#/raporlar' ? 'active' : ''}" href="#/raporlar">${icon('calendar')}<span class="label">Otomatik Raporlama</span></a><a class="nav-item ${rp === '#/takvim' ? 'active' : ''}" href="#/takvim">${icon('clock')}<span class="label">Vade Takvimi</span></a>`;
+    if (!q) html += `<div class="nav-section">Diğer</div><a class="nav-item ${rp === '#/atolye' ? 'active' : ''}" href="#/atolye">${icon('table')}<span class="label">Atölye</span></a><a class="nav-item ${rp === '#/raporlar' ? 'active' : ''}" href="#/raporlar" data-ic="calendar">${icon('calendar')}<span class="label">Otomatik Raporlama</span></a><a class="nav-item nav-sub ${rp === '#/menkuller' ? 'active' : ''}" href="#/menkuller" data-ic="box">${icon('box')}<span class="label">Depo Menkulleri</span></a><a class="nav-item ${rp === '#/takvim' ? 'active' : ''}" href="#/takvim">${icon('clock')}<span class="label">Vade Takvimi</span></a>`;
     nav.innerHTML = html;
     renderRadar(); renderSaveState();
     const al = nav.querySelector('.nav-leaf.active'); if (al && !navQuery) { const nr = nav.getBoundingClientRect(), ar = al.getBoundingClientRect(); if (ar.top < nr.top || ar.bottom > nr.bottom) al.scrollIntoView({ block: 'center' }); }
@@ -915,6 +982,8 @@
       ['Yetkim olmayan bir ekranı nasıl düzenlerim?', 'Kişiye göre yetkiler uygulanır: örneğin mimarlar gayrimenkul bilgilerini düzenleyemez, bunu gayrimenkul ekibi yapar. Kilitli bir kartta “Yetki İste” düğmesine basın; talebiniz yöneticilerin bildirimlerine İzin Ver / Reddet olarak düşer, onaylanınca ekran hemen düzenlenebilir olur. Yetkilerinizi Ayarlar › Profil kartında görürsünüz.'],
       ['Faturalar hangi adımlardan geçer?', 'Gelen fatura önce sorumlu mimar / mühendise düşer: ilk verileri girer, kontrol eder, gönderilecek yeri (varsayılan Muhasebe Birimi) seçip Gönder der. Muhasebe son kontrolleri yapar ve müdür yardımcısına gönderir; müdür yardımcısı onaylayınca fatura ödemeler servisine gider. Her adımda gönderilecek yer değiştirilebilir, istenirse herhangi bir kişi seçilip not eklenebilir. Bekleyen faturalar herkesin Aksiyon Bekleyen Faturalarım listesinde ve bildirimlerde görünür.'],
       ['Performans ve iş yükü nasıl hesaplanır?', 'Yalnızca yöneticilere açık İnşaat Yönetimi › İnşaat Raporları › Performans ve İş Yükü ekranında her çalışanın (mimar, mühendis, tekniker) projeleri; m², proje / tadilat türü ve rolüne göre yük puanına çevrilir: Tür katsayısı × m² çarpanı × Rol katsayısı. Doluluk, kişi başı kapasiteye göre yüzde olarak gösterilir. Katsayılar “Katsayılar” düğmesinden değiştirilir. Yükler her hafta kaydedilir; tablo önceki haftaya göre artışı / azalışı, grafik son 12 haftayı gösterir.'],
+      ['Menüdeki bir sayfayı ana sayfaya nasıl sabitlerim?', 'Soldaki menüden bir sayfayı tutup ana sayfanın üzerine veya menüdeki “Ana Sayfa” bağlantısına sürükleyin (dokunmatik ekranda yaklaşık yarım saniye basılı tutup sürükleyin). Hızlıca bırakırsanız en alta eklenir. 3 saniyeden uzun sürüklerseniz ana sayfada ekleneceği yer kesik çizgili önizleme olarak gösterilir ve bıraktığınız konuma yerleşir. “Ana Sayfa” bağlantısı üzerinde biraz beklerseniz ana sayfa açılır. Tablolar ilk satırlarıyla, diğer sayfalar kısayol kartı olarak eklenir.'],
+      ['Depo menkulleri nasıl şubeye kaydettirilir?', 'Diğer › Otomatik Raporlama altındaki Depo Menkulleri ekranında TUTOM, ATOM ve Kule depolarındaki menkuller numaralarıyla listelenir; menkul eklenir, düzenlenir veya kaldırılır. Seçtiklerinizi “Seçilileri E-postaya Ekle” ile sağdaki e-posta listesine toplayın, “Mail Oluştur” deyip kaydedilecek şubeyi seçin: destek hizmetlerine menkullerin şube demirbaş kayıtlarına aktarılmasını rica eden resmi metin hazırlanır. Kopyalanabilir, e-posta uygulamasında açılabilir veya tanımlı servisle gönderilebilir.'],
       ['Oturum ne zaman kapanır?', 'Varsayılan olarak 60 dakika işlem yapılmazsa oturum kapanır; kapanmadan 2 dakika önce uyarı gelir. Sekmeyi kapatıp bu süre içinde yeniden açarsanız otomatik giriş yapılır. Süre Ayarlar › Görünüm › Hareketsizlikte otomatik çıkış alanından değiştirilir veya kapatılır.'],
       ['Tadilat programında günleri nasıl değiştiririm?', 'Proje kartı › Zaman Çizelgesi › Tadilat Programı Oluştur penceresinde her gün sütununun adı ve tarihi değiştirilebilir; “Gün Ekle” ile etaplı işler için özel tarihli gün eklenir. Her işin yanındaki seçim kutusundan başka güne taşınır (masaüstünde sürükle-bırak da olur), çöp kutusu ile kaldırılır, “+ İş ekle” ile yeni iş eklenir. Düzen proje için hatırlanır.'],
       ['Haftalık tadilat programı nasıl hazırlanır?', 'İnşaat Yönetimi › Projeler › Haftalık Tadilat Programı ekranında her hafta (varsayılan Pazartesi 12:30) proje listesinin görüntüsü alınır ve bir önceki haftayla karşılaştırılır. Etap veya hizmete başlama tarihi yeni girilenler sarı, değişenler turuncu işaretlenir; sınır tarihinden sonra hizmete başlayacak projeler de listelenir. Mail otomatik hazırlanır, yetkisi olanlar gönderir. Gün, saat, saklanacak hafta sayısı ve alıcılar “Zamanlama ve Alıcılar” ile ayarlanır; eski görüntüler otomatik silinir.'],
@@ -1072,6 +1141,7 @@
       else if (parts[0] === 'tadilat-programi') { LS.set('tadilat.ozetGoruldu', (LS.get('tadilat.sonOzet', {}) || {}).tarih || ''); TADILAT.render(page); title = 'Haftalık Tadilat Programı'; }
       else if (parts[0] === 'eksik') { KURAL.renderPage(page, params); title = 'Eksik Veri Aksiyon Ekranı'; }
       else if (parts[0] === 'atolye') { ATOLYE.render(page); title = 'Atölye'; }
+      else if (parts[0] === 'menkuller') { MENKUL.render(page, params); title = 'Depo Menkulleri'; }
       else if (parts[0] === 'raporlar') { RAPOR.renderPage(page, params); title = 'Otomatik Raporlama'; }
       else if (parts[0] === 'login') { location.hash = '#/'; return; }
       else if (parts[0] === 'm') { PAGES.renderList(page, parts[1], parts[2], params); const l = PAGES.findLeaf(parts[1], parts[2]); title = l ? l.leaf.label : title; }
