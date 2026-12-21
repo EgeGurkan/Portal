@@ -107,6 +107,7 @@
     const payload = JSON.stringify({ token: c.token || '', to, subject, body: text, html: html || '', filename: dosya, b64, mime: XLSX_MIME });
     try {
       const r = await fetch(c.url, { method: 'POST', body: payload, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow' });
+      if (!r.ok) throw new Error(`E-posta servisi yanıt vermedi (HTTP ${r.status})`);
       const j = await r.json().catch(() => null);
       if (j && j.ok === false) throw new Error(j.error || 'Servis hatası');
       return j ? 'gönderildi' : 'gönderildi (yanıt okunamadı)';
@@ -294,7 +295,7 @@
     const fillGun = () => {
       const f = $m('[name=rp_f]:checked').value; const sel = $m('#rp_g'); const w = $m('[data-gun]');
       w.style.visibility = f === 'gunluk' ? 'hidden' : '';
-      const cur = +sel.value || +p.gun || 1;
+      const cur = sel.value !== '' ? +sel.value : p.gun !== '' && p.gun != null ? +p.gun : 1;
       sel.innerHTML = f === 'haftalik' ? [1, 2, 3, 4, 5, 6, 0].map((d) => `<option value="${d}" ${d === cur ? 'selected' : ''}>${GUNLER[d]}</option>`).join('') : Array.from({ length: 31 }, (_, i) => i + 1).map((d) => `<option value="${d}" ${d === Math.min(cur, 31) ? 'selected' : ''}>Ayın ${d}. günü${d > 28 ? ' (kısa aylarda son gün)' : ''}</option>`).join('');
     };
     const showNext = () => { const r = read(); const n = r.sayfa ? nextRun(r) : null; $m('[data-next]').innerHTML = n ? `${icon('clock', 'sm')} İlk çalışma: <b>${new Date(n).toLocaleString('tr-TR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })}</b>` : ''; };
@@ -329,7 +330,7 @@
           <div class="card"><div class="card-head"><h3>${icon('send')} E-posta servisi</h3>${mc.url ? '<span class="badge success plain">Tanımlı</span>' : '<span class="badge warning plain">Tanımlı değil</span>'}</div><div class="card-body stack">
             <p class="muted" style="margin:0;font-size:13px">Raporlar Google Apps Script Web Uygulaması üzerinden e-postayla gönderilir. Kurulum: proje klasöründeki <code>apps-script/RaporMail.gs</code> dosyasını yeni bir Apps Script projesine yapıştırın, <b>Dağıt › Web uygulaması</b> (Erişim: Herkes) olarak yayınlayın ve adresi aşağıya girin.</p>
             <div class="field"><label for="rm_u">Web uygulaması adresi</label><input class="input" id="rm_u" value="${esc(mc.url)}" placeholder="https://script.google.com/macros/s/…/exec"></div>
-            <div class="field"><label for="rm_t">Güvenlik anahtarı (isteğe bağlı)</label><input class="input" id="rm_t" type="password" value="${esc(mc.token)}" placeholder="Apps Script'teki RAPOR_TOKEN ile aynı" autocomplete="off"></div>
+            <div class="field"><label for="rm_t">Güvenlik anahtarı <small class="muted">(Apps Script'teki RAPOR_TOKEN ile aynı olmalı)</small></label><input class="input" id="rm_t" type="password" value="${esc(mc.token)}" placeholder="Apps Script'teki RAPOR_TOKEN ile aynı" autocomplete="off"></div>
             <div class="row" style="flex-wrap:wrap"><button class="btn btn-primary" data-r="savemail">${icon('save', 'sm')}Kaydet</button><button class="btn" data-r="testmail">${icon('send', 'sm')}Test e-postası gönder</button></div>
           </div></div>
           <div class="card"><div class="card-head"><h3>Nasıl çalışır?</h3></div><div class="card-body"><ul class="checklist">${['Zamanı gelen raporlar portal açıkken her dakika kontrol edilir.', 'Portal kapalıyken kaçırılan rapor, portal açıldığında bir kez hazırlanır.', 'Dosya gerçek Excel (.xlsx) formatındadır: başlık satırı sabit, filtreli, tarih ve tutarlar sayısal.', 'İkinci sayfada rapor bilgisi (dönem, kayıt sayısı, oluşturma zamanı) yer alır.', 'Aynı kuraldan üretilen raporlar otomatik tanınır; eklenen, çıkan ve değişen kayıtlar “Öncekiyle Karşılaştır” ile görülür.'].map((x) => `<li class="ok">${icon('checkCircle', 'sm')}${x}</li>`).join('')}</ul></div></div>

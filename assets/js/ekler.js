@@ -65,8 +65,11 @@
   E.planCount = (ds, id) => list(ds, id).filter((x) => x.tur === 'plan').length;
   async function viewFile(x) {
     const v = await DB.KV.get(`ek:${x.id}`); if (!v) { toast('Dosya bu tarayıcıda bulunamadı (başka bir bilgisayarda yüklenmiş olabilir)', { type: 'warn', ms: 6000 }); return; }
-    const url = URL.createObjectURL(new Blob([v.buf], { type: v.type || x.mime || 'application/pdf' }));
-    const l = UI.modal({ title: esc(x.ad), icon: 'file', wide: true, body: `<div class="pdf-view">${/pdf/i.test(v.type || x.mime || x.ad) ? `<iframe src="${url}" title="${esc(x.ad)}"></iframe>` : `<img src="${url}" alt="${esc(x.ad)}">`}</div>`, onClose: () => setTimeout(() => URL.revokeObjectURL(url), 1000) });
+    // Yalnızca PDF ve bilinen resim türleri portal içinde gösterilir; tür zorlanır (HTML / SVG içerik çalıştırılmaz)
+    const t0 = String(v.type || x.mime || ''); const isPdf = /pdf/i.test(t0) || /\.pdf$/i.test(x.ad || ''); const img = /^image\/(png|jpe?g|webp|gif)$/i.test(t0) ? t0 : null;
+    if (!isPdf && !img) { toast('Bu dosya türü portal içinde gösterilemiyor; dosyayı indirip açın', { type: 'warn' }); return; }
+    const url = URL.createObjectURL(new Blob([v.buf], { type: isPdf ? 'application/pdf' : img }));
+    const l = UI.modal({ title: esc(x.ad), icon: 'file', wide: true, body: `<div class="pdf-view">${isPdf ? `<iframe src="${url}" title="${esc(x.ad)}"></iframe>` : `<img src="${url}" alt="${esc(x.ad)}">`}</div>`, onClose: () => setTimeout(() => URL.revokeObjectURL(url), 1000) });
     l.el.classList.add('pdf-modal');
   }
   E.view = viewFile;
@@ -79,7 +82,7 @@
       let n = 0;
       for (const f of files) {
         if (f.size > MAX) { toast(`${esc(f.name)} 15 MB'tan büyük, eklenmedi`, { type: 'warn' }); continue; }
-        if (!/pdf|image/i.test(f.type) && !/\.pdf$/i.test(f.name)) { toast(`${esc(f.name)} PDF değil, eklenmedi`, { type: 'warn' }); continue; }
+        if (/svg|html|xml|javascript/i.test(f.type) || /\.(svg|html?|xml|js)$/i.test(f.name) || (!/pdf|image\/(png|jpe?g|webp|gif)/i.test(f.type) && !/\.(pdf|png|jpe?g|webp|gif)$/i.test(f.name))) { toast(`${esc(f.name)} PDF değil, eklenmedi`, { type: 'warn' }); continue; }
         const eid = nid(); if (!(await DB.KV.set(`ek:${eid}`, { buf: await f.arrayBuffer(), type: f.type || 'application/pdf' }))) continue;
         DB.add('ekler', { id: eid, ...base(ds, id), tur: 'plan', kategori: k, metin: '', ad: f.name, boyut: f.size, mime: f.type || 'application/pdf' }); n++;
       }

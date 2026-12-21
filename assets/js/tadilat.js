@@ -85,7 +85,8 @@
     const c = cfg(); if (!c.aktif) return null;
     const [hh, mm] = String(c.saat || '12:30').split(':').map(Number);
     const now = new Date(); const last = new Date(now); last.setHours(hh, mm, 0, 0);
-    while (last.getDay() !== +c.gun || last > now) last.setDate(last.getDate() - 1);
+    if (!(+c.gun >= 0 && +c.gun <= 6) || !Number.isFinite(hh) || !Number.isFinite(mm) || Number.isNaN(last.getTime())) return null;
+    for (let i = 0; i < 9 && (last.getDay() !== +c.gun || last > now); i++) last.setDate(last.getDate() - 1);
     const son = LS.get('tadilat.sonCalisma', null);
     return !son || new Date(son) < last ? last : null;
   }

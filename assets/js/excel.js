@@ -85,11 +85,18 @@
   /* ---------------- Hücre dönüşümleri ---------------- */
   const out = (v) => (v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : v);
   const serialToIso = (n) => { const d = new Date(Math.round((n - 25569) * 864e5)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`; };
+  // Türkçe biçimli sayı: binlik nokta, ondalık virgül. Biçim tanınmazsa NaN
+  function trNum(v) {
+    if (typeof v === 'number') return v; const s = String(v).trim().replace(/\s/g, '');
+    if (/^-?\d{1,3}(\.\d{3})+(,\d+)?$/.test(s)) return Number(s.replace(/\./g, '').replace(',', '.'));
+    if (/^-?\d+,\d+$/.test(s)) return Number(s.replace(',', '.'));
+    return s === '' ? NaN : Number(s);
+  }
   function inp(v, sample) {
     if (v === '' || v == null) return typeof sample === 'number' || sample === null ? null : '';
     if (typeof sample === 'string' && isoRe.test(sample) && typeof v === 'number') return serialToIso(v);
     if (typeof sample === 'boolean') return v === true || /^(true|evet|1|e)$/i.test(String(v));
-    if (typeof sample === 'number' && typeof v === 'string') { const n = Number(v.replace(',', '.')); return Number.isFinite(n) ? n : v; }
+    if (typeof sample === 'number' && typeof v === 'string') { const n = trNum(v); return Number.isFinite(n) ? n : v; }
     if (typeof sample === 'string' && typeof v === 'number') return String(v);
     if (typeof v === 'string' && /^[[{]/.test(v) && Array.isArray(sample)) { try { return JSON.parse(v); } catch (e) { return v; } }
     return v;
@@ -181,7 +188,7 @@
         const m = trDate.exec(s); if (m && real(m[3], m[2], m[1])) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
         issue(sheet, rowNo, col, `Tarih biçimi bozuk: “${s}” (GG.AA.YYYY veya YYYY-AA-GG olmalı)`); return v;
       }
-      if (typeof sample === 'number' && typeof v === 'string' && v.trim() !== '' && !Number.isFinite(Number(v.replace(/\./g, '').replace(',', '.')))) issue(sheet, rowNo, col, `Sayı bekleniyordu: “${v}”`);
+      if (typeof sample === 'number' && typeof v === 'string' && v.trim() !== '' && !Number.isFinite(trNum(v))) issue(sheet, rowNo, col, `Sayı bekleniyordu: “${v}”`);
       return v;
     };
     known.filter((t) => t.ds).forEach((t) => {
@@ -198,7 +205,9 @@
           const ok = o[key] !== '' && o[key] != null; if (!ok) { skip++; issue(t.sheet, rowNo, snake(key), 'Anahtar boş: satır atlandı'); return false; }
           o[key] = String(o[key]); if (seen.has(o[key])) { issue(t.sheet, rowNo, snake(key), `Yinelenen anahtar “${o[key]}”: son satır geçerli olur`); } seen.add(o[key]); return true;
         }).map(({ o }) => o);
-      (ARR[t.ds] || []).forEach((f) => data[t.ds].forEach((o) => { o[f] = []; }));
+      data[t.ds] = [...new Map(data[t.ds].map((o) => [o[key], o])).values()];
+      // Alt tablo sekmesi dosyada yoksa (kısmi yedek) mevcut kat / reklam / kalem kayıtları korunur
+      (ARR[t.ds] || []).forEach((f) => { const has = known.some((x) => x.parent === t.ds && x.field === f); data[t.ds].forEach((o) => { const ex = !has && DB.get(t.ds, o[key]); o[f] = ex && Array.isArray(ex[f]) ? JSON.parse(JSON.stringify(ex[f])) : []; }); });
       report.push({ sheet: t.sheet, n: data[t.ds].length, skip, ds: t.ds });
     });
     known.filter((t) => t.parent).forEach((t) => {

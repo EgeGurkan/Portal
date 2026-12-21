@@ -86,7 +86,7 @@
 
   /* ---------- biçimlendirme ---------- */
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const fmtDate = (v) => { if (!v) return ''; const [y, m, d] = String(v).slice(0, 10).split('-'); return d ? `${d}.${m}.${y}` : v; };
+  const fmtDate = (v) => { if (!v) return ''; const s = String(v); const m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s); return m ? `${m[3].padStart(2, '0')}.${m[2].padStart(2, '0')}.${m[1]}` : esc(s); };
   const fmtNum = (v, dec = 2) => (v == null || v === '' ? '' : Number(v).toLocaleString('tr-TR', { minimumFractionDigits: dec, maximumFractionDigits: dec }));
   const fmtInt = (v) => (v == null || v === '' ? '' : Number(v).toLocaleString('tr-TR'));
   const fmtMoney = (v) => (v == null || v === '' ? '' : `${fmtNum(v, 2)} ₺`);

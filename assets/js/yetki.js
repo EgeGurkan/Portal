@@ -46,6 +46,7 @@
   // Kalıcı yetkiler (rol varsayılanı veya kişiye özel liste)
   function base(u) {
     if (!u) return [];
+    if (isAdminRole(u)) return AREAS.map((a) => a.id); // yönetici rolleri her zaman tüm alanlarda yetkili
     if (!custom(u)) return defaults(u);
     return u.yetkiler.split(/[,;\s]+/).map((x) => x.trim()).filter((x) => AREA[x]);
   }

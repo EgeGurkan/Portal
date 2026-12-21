@@ -89,12 +89,14 @@
     return { sa, p, patch, by };
   }
   // Yalnızca eksik alanı olan faturalar işlenir; değişiklikler geçmişe "Otomasyon" kaynağıyla yazılır
-  function matchInvoices(list = DB.faturalar) {
+  // force: kullanıcı "Kibele ile Eşleştir" dediğinde daha önce eşleşmiş faturalar da yeniden denenir
+  function matchInvoices(list = DB.faturalar, { force = false } = {}) {
     let n = 0, bulunamadi = 0; const ornek = [];
     DB.withSource('Otomasyon', () => list.forEach((f) => {
-      if (f.talepNo && f.borcBirim && f.sorumlu && f.sorumluMudurYrd) return;
+      if (!force && f.talepNo) return; // bir kez eşleşen fatura otomatik olarak yeniden yazılmaz (elle yapılan değişiklikler korunur)
       const m = matchInvoice(f);
       if (!m) { if (TAL_RE.test(f.aciklama || '') || SIP_RE.test(f.aciklama || '')) bulunamadi++; return; }
+      if (!Object.keys(m.patch).some((k) => String(f[k] ?? '') !== String(m.patch[k] ?? ''))) return;
       DB.update('faturalar', f.no, m.patch); n++; if (ornek.length < 5) ornek.push(`${f.no} → ${m.sa.talNo}${m.p ? ` → ${m.p.kod}` : ''} · ${m.patch.sorumlu || 'sorumlu yok'}`);
     }));
     return { n, bulunamadi, ornek };
@@ -678,7 +680,7 @@
       rows: leaf.rows || (() => (leaf.filter ? DB[ds].filter(leaf.filter) : DB[ds])),
       columns: leaf.cols || COLS[ds], sort: leaf.sort, chips: leaf.chips, modes: leaf.modes, board: leaf.board, map: leaf.map,
       rowClass: leaf.rowClass, emptyText: leaf.emptyText,
-      bulk: (leaf.bulk || []).concat(ds === 'faturalar' ? [{ label: 'Kibele ile Eşleştir', icon: 'link', fn: (sel, done) => { if (!can('fatura')) { YETKI.deny('fatura'); return; } const r = matchInvoices(sel); toast(r.n ? `${r.n} fatura Kibele formu ve projesiyle eşleştirildi` : 'Eşleştirilecek fatura bulunamadı (açıklamada talep / sipariş numarası yok veya zaten eşleşmiş)', { type: r.n ? '' : 'warn', ms: 6000 }); done(); } }] : []).concat(OZET_DS.includes(ds) ? [{ label: 'İş Özetine Ekle', icon: 'printer', fn: (sel, done) => { APP.addToOzet(ds, sel); done(); } }] : []),
+      bulk: (leaf.bulk || []).concat(ds === 'faturalar' ? [{ label: 'Kibele ile Eşleştir', icon: 'link', fn: (sel, done) => { if (!can('fatura')) { YETKI.deny('fatura'); return; } const r = matchInvoices(sel, { force: true }); toast(r.n ? `${r.n} fatura Kibele formu ve projesiyle eşleştirildi` : 'Eşleştirilecek fatura bulunamadı (açıklamada talep / sipariş numarası yok veya zaten eşleşmiş)', { type: r.n ? '' : 'warn', ms: 6000 }); done(); } }] : []).concat(OZET_DS.includes(ds) ? [{ label: 'İş Özetine Ekle', icon: 'printer', fn: (sel, done) => { APP.addToOzet(ds, sel); done(); } }] : []),
       presets: leaf.rows ? [] : presetsFor(ds), initialPreset: params.view, lateFirst: leaf.rows ? null : LATE[ds], compare: COMPARE[ds],
       onRow: (r) => openRecord(ds, r), onCount: (n) => { countEl.textContent = fmtInt(n); },
     });
@@ -1155,7 +1157,7 @@
       let nowPut = false; let html = '';
       [...byDay.entries()].forEach(([d, xs]) => {
         if (!nowPut && d > TODAY) { html += `<li class="zt-now"><span>${icon('clock', 'sm')} Bugün · ${fmtGun(TODAY)}</span></li>`; nowPut = true; }
-        html += `<li class="zt-dayrow ${d < TODAY ? 'past' : d === TODAY ? 'today' : ''}"><div class="zt-date"><b>${fmtDate(d)}</b><small>${gunAdi(d)}${UI.relDate(d) && UI.relDate(d) !== fmtDate(d) ? ` · ${UI.relDate(d)}` : ''}</small></div><div class="zt-list">${xs.map((x) => { const [ic, col] = ZIC[x.tur] || ZIC.Diğer; const s = x.talNo ? DB.get('satinAlma', x.talNo) : null; return `<div class="zt-card ${x.ms ? 'ms' : ''} ${x.durum === 'İptal' ? 'cancel' : ''}" style="--zc:${col}" ${x.ms ? '' : `data-zid="${esc(x.id)}"`}><span class="zt-ic">${icon(ic, 'sm')}</span><div class="zt-tx"><div><span class="zt-tur">${esc(x.tur)}</span> <b>${esc(x.baslik)}</b>${x.saat ? ` <span class="tag">${esc(x.saat)}</span>` : ''}</div>${x.ms ? '' : `<small class="muted">${[x.firma, x.talNo ? `<a href="#/r/sa/${esc(x.talNo)}" onclick="event.stopPropagation()">Kibele ${esc(x.talNo)}</a>${s ? ` · ${esc(s.durum)}` : ''}` : '', x.not].filter(Boolean).join(' · ')}</small>`}</div>${x.ms ? '' : badge(x.durum, x.durum === 'Tamamlandı' ? 'success' : x.durum === 'İptal' ? 'danger' : x.durum === 'Ertelendi' ? 'warning' : 'info')}</div>`; }).join('')}</div></li>`;
+        html += `<li class="zt-dayrow ${d < TODAY ? 'past' : d === TODAY ? 'today' : ''}"><div class="zt-date"><b>${fmtDate(d)}</b><small>${gunAdi(d)}${UI.relDate(d) && UI.relDate(d) !== fmtDate(d) ? ` · ${UI.relDate(d)}` : ''}</small></div><div class="zt-list">${xs.map((x) => { const [ic, col] = ZIC[x.tur] || ZIC.Diğer; const s = x.talNo ? DB.get('satinAlma', x.talNo) : null; return `<div class="zt-card ${x.ms ? 'ms' : ''} ${x.durum === 'İptal' ? 'cancel' : ''}" style="--zc:${col}" ${x.ms ? '' : `data-zid="${esc(x.id)}"`}><span class="zt-ic">${icon(ic, 'sm')}</span><div class="zt-tx"><div><span class="zt-tur">${esc(x.tur)}</span> <b>${esc(x.baslik)}</b>${x.saat ? ` <span class="tag">${esc(x.saat)}</span>` : ''}</div>${x.ms ? '' : `<small class="muted">${[x.firma ? esc(x.firma) : '', x.talNo ? `<a href="#/r/sa/${esc(x.talNo)}" onclick="event.stopPropagation()">Kibele ${esc(x.talNo)}</a>${s ? ` · ${esc(s.durum)}` : ''}` : '', x.not ? esc(x.not) : ''].filter(Boolean).join(' · ')}</small>`}</div>${x.ms ? '' : badge(x.durum, x.durum === 'Tamamlandı' ? 'success' : x.durum === 'İptal' ? 'danger' : x.durum === 'Ertelendi' ? 'warning' : 'info')}</div>`; }).join('')}</div></li>`;
       });
       if (!nowPut) html += `<li class="zt-now"><span>${icon('clock', 'sm')} Bugün · ${fmtGun(TODAY)}</span></li>`;
       h.appendChild(card(`Zaman Çizelgesi <span class="count-pill">${zList(p).length}</span>`, `<ul class="zt-line">${html}</ul>${zList(p).length ? '' : `<p class="muted" style="margin:10px 0 0">Henüz kayıt yok. “Kayıt Ekle” ile şap, söküm gibi işleri girin veya “Tadilat Programı Oluştur” ile hafta sonu programını hizmete başlama tarihine göre otomatik oluşturun.</p>`}`));

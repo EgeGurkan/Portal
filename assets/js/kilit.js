@@ -25,7 +25,7 @@
     const rez = Math.max(60000, Math.min(1800000, Number(a && a.rezMs) || DEF_REZ_DK * 60000));
     const promote = (k) => { const q = S.q[k] || []; delete S.l[k]; const nx = q.shift(); if (!q.length) delete S.q[k]; if (nx) S.l[k] = { tab: nx.tab, sicil: nx.sicil, ad: nx.ad, et: nx.et || '', since: now, ts: now, rez: true, until: now + rez }; };
     Object.keys(S.q).forEach((k) => { S.q[k] = S.q[k].filter((x) => now - x.ts < BAYAT); if (!S.q[k].length) delete S.q[k]; });
-    Object.keys(S.l).forEach((k) => { const c = S.l[k]; if (now - c.ts > BAYAT || (c.rez && c.until < now)) promote(k); });
+    Object.keys(S.l).forEach((k) => { const c = S.l[k]; if (c.rez ? c.until < now : now - c.ts > BAYAT) promote(k); });
     Object.keys(S.q).forEach((k) => { if (!S.l[k]) promote(k); });
     const m = a.me || {}; const k = a.key; let sonuc = { ok: true };
     const qOut = (kk) => { if (S.q[kk]) { S.q[kk] = S.q[kk].filter((x) => x.tab !== m.tab); if (!S.q[kk].length) delete S.q[kk]; } };
@@ -69,7 +69,7 @@
   const tutulan = new Map(); // key -> { el, ad }
   const bekleyen = new Map(); // key -> { ad, route, reopen, haber }
   const aktifEl = (h) => !h.el || h.el.isConnected;
-  const kimde = (k) => { const c = S.l[k]; return c && c.tab !== TAB && Date.now() - c.ts < BAYAT ? c : null; };
+  const kimde = (k) => { const c = S.l[k]; return c && c.tab !== TAB && (c.rez ? c.until >= Date.now() : Date.now() - c.ts < BAYAT) ? c : null; };
   const sira = (k) => (S.q[k] || []);
   const ben = (c) => c.sicil === String(DB.ME.sicil);
   const kimYazi = (c) => (ben(c) ? 'başka bir sekmeniz' : c.ad);

@@ -3,13 +3,13 @@
  *
  * Kurulum
  * 1. https://script.google.com adresinde yeni bir proje açın ve bu dosyanın içeriğini yapıştırın.
- * 2. (Önerilir) Proje Ayarları › Komut dosyası özellikleri: RAPOR_TOKEN = uzun rastgele bir değer.
+ * 2. (Zorunlu) Proje Ayarları › Komut dosyası özellikleri: RAPOR_TOKEN = uzun rastgele bir değer.
  *    Aynı değeri portaldaki Otomatik Raporlama › E-posta servisi › Güvenlik anahtarı alanına girin.
  * 3. Dağıt › Yeni dağıtım › Web uygulaması: "Yürütme: Ben", "Erişim: Herkes" › Dağıt.
  *    İlk dağıtımda Gmail ile e-posta gönderme izni istenir.
  * 4. Verilen https://script.google.com/macros/s/…/exec adresini portala girin.
  *
- * Güvenlik: Adresi bilen herkes istek gönderebileceği için RAPOR_TOKEN tanımlayın.
+ * Güvenlik: RAPOR_TOKEN tanımlı değilse servis hiçbir isteği kabul etmez (adresi bilen herkesin e-posta göndermesini önler).
  * İsterseniz IZINLI_ALAN_ADLARI ile yalnızca belirli alan adlarına gönderime izin verin.
  * Aynı servis portaldaki kayıt kilitlerini de tüm kullanıcılar arasında paylaştırır (Ayarlar › Kayıt kilitleri).
  * Gmail hesapları günde yaklaşık 100 alıcıya (Workspace hesaplarında daha fazla) gönderebilir.
@@ -21,12 +21,15 @@ function doPost(e) {
   try {
     var b = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var token = PropertiesService.getScriptProperties().getProperty('RAPOR_TOKEN');
-    if (token && b.token !== token) return out_({ ok: false, error: 'yetkisiz istek (güvenlik anahtarı hatalı)' });
+    if (!token) return out_({ ok: false, error: 'RAPOR_TOKEN tanımlı değil: Apps Script › Proje Ayarları › Komut dosyası özellikleri bölümüne RAPOR_TOKEN ekleyin ve aynı anahtarı portalda Ayarlar › E-posta servisi alanına yazın' });
+    if (!esit_(String(b.token || ''), token)) return out_({ ok: false, error: 'yetkisiz istek (güvenlik anahtarı hatalı)' });
     if (b.action === 'ping') return out_({ ok: true });
     if (b.action === 'kilit') return out_(kilit_(b)); // kayıt kilidi ve düzenleme sırası
 
     var to = String(b.to || '').split(/[,;\s]+/).filter(function (x) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x); });
-    if (IZINLI_ALAN_ADLARI.length) to = to.filter(function (x) { return IZINLI_ALAN_ADLARI.indexOf(x.split('@')[1].toLowerCase()) >= 0; });
+    var izinli = IZINLI_ALAN_ADLARI.map(function (d) { return String(d).toLowerCase(); });
+    if (izinli.length) to = to.filter(function (x) { return izinli.indexOf(x.split('@')[1].toLowerCase()) >= 0; });
+    to = to.filter(function (x, i) { return to.indexOf(x) === i; });
     to = to.slice(0, EN_FAZLA_ALICI);
     if (!to.length) return out_({ ok: false, error: 'geçerli alıcı yok' });
 
@@ -42,6 +45,9 @@ function doPost(e) {
     return out_({ ok: false, error: String(err && err.message || err) });
   }
 }
+
+// Sabit süreli karşılaştırma: anahtar tahmin edilmesin
+function esit_(a, b) { if (a.length !== b.length) return false; var d = 0; for (var i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; }
 
 function doGet() { return out_({ ok: true, service: 'isleyis-portal-rapor-mail' }); }
 
@@ -64,9 +70,12 @@ function kilitAdim_(S, op, a, now) {
   var rez = Math.max(60000, Math.min(1800000, Number(a && a.rezMs) || KILIT_REZ));
   function promote(k) { var q = S.q[k] || []; delete S.l[k]; var nx = q.shift(); if (!q.length) delete S.q[k]; if (nx) S.l[k] = { tab: nx.tab, sicil: nx.sicil, ad: nx.ad, et: nx.et || '', since: now, ts: now, rez: true, until: now + rez }; }
   Object.keys(S.q).forEach(function (k) { S.q[k] = S.q[k].filter(function (x) { return now - x.ts < KILIT_BAYAT; }); if (!S.q[k].length) delete S.q[k]; });
-  Object.keys(S.l).forEach(function (k) { var c = S.l[k]; if (now - c.ts > KILIT_BAYAT || (c.rez && c.until < now)) promote(k); });
+  Object.keys(S.l).forEach(function (k) { var c = S.l[k]; if (c.rez ? c.until < now : now - c.ts > KILIT_BAYAT) promote(k); });
   Object.keys(S.q).forEach(function (k) { if (!S.l[k]) promote(k); });
   var m = a.me || {}, k = a.key, sonuc = { ok: true };
+  // Kayıt anahtarı yalnızca güvenli karakterler; önbellek sınırı aşılmasın diye kilit / sıra sayısı sınırlı
+  if (k != null && !/^[\w:.\-\u00C0-\u017F]{1,120}$/.test(String(k))) return { S: S, sonuc: { ok: false, error: 'geçersiz anahtar' } };
+  if ((op === 'al' || op === 'sira') && Object.keys(S.l).length + Object.keys(S.q).length > 400) return { S: S, sonuc: { ok: false, error: 'kilit sınırı doldu' } };
   function qOut(kk) { if (S.q[kk]) { S.q[kk] = S.q[kk].filter(function (x) { return x.tab !== m.tab; }); if (!S.q[kk].length) delete S.q[kk]; } }
   if (op === 'al') {
     var c = S.l[k];

@@ -5,6 +5,9 @@
 (function () {
   'use strict';
   const { icon, esc, fmtDate, fmtInt, fmtMoney, badge, toast, modal, dropdown, closeDropdown, initials, norm } = UI;
+  // Ayar dosyasına giren (ve içe aktarılabilen) ayar anahtarları
+  const SET_KEYS = ['theme', 'collapsed', 'favs', 'auto', 'prefs', 'navGroups', 'openMods', 'rapor.plan', 'afet.tab', 'afet.big', 'slaOpenOnly', 'vekalet', 'homeLayout', 'homeTables', 'views', 'kurallar', 'autoCfg', 'ozetSecim', 'shortcuts', 'scope', 'tadilat.alicilar', 'tadilat.program', 'menkul.mail', 'rapor.varsayilanAlicilar', 'oturumSuresi', 'kilit.mod', 'kilit.rezDk'];
+  const safeHref = (r) => esc(/^#\/[^\s"'<>]*$/.test(String(r || '')) ? r : '#/');
   const ME = DB.ME; const LS = DB.LS; const TODAY = DB.iso(DB.TODAY);
   const $ = (s, el = document) => el.querySelector(s);
   const APP = window.APP = {};
@@ -70,7 +73,7 @@
       if (p.filtre && p.filtre.preset) { const pt = PAGES.presetTest(ds, p.filtre.preset); if (pt) base = base.filter(pt); }
       const rows = UI.filterRows(base, all, leaf.chips, p.filtre || {});
       const ft = window.RAPOR ? RAPOR.filtreTxt(`${p.mid}/${p.lid}`, p.filtre) : '';
-      const card = PAGES.card(`${esc(p.title)} <span class="count-pill">${fmtInt(rows.length)}</span>`, PAGES.miniTable(cols.map((c) => ({ l: c.label, right: ['num', 'money', 'int'].includes(c.type), f: (r) => (c.render ? c.render(r) : c.type === 'badge' ? badge(r[c.key]) : esc(UI.cellText(c, r))) })), rows.slice(0, 8), { onRow: (r) => PAGES.openRecord(ds, r) }), { flush: true, actions: `${ft ? `<span class="muted" style="font-size:12px" title="${esc(ft)}">${icon('filter', 'sm')}</span>` : ''}<a class="btn btn-sm btn-ghost" href="${p.route}">Tümü ${icon('arrowRight', 'sm')}</a><button class="icon-btn sm" data-unpin="${esc(p.route)}" title="Ana Sayfadan Kaldır">${icon('x', 'sm')}</button>` });
+      const card = PAGES.card(`${esc(p.title)} <span class="count-pill">${fmtInt(rows.length)}</span>`, PAGES.miniTable(cols.map((c) => ({ l: c.label, right: ['num', 'money', 'int'].includes(c.type), f: (r) => (c.render ? c.render(r) : c.type === 'badge' ? badge(r[c.key]) : esc(UI.cellText(c, r))) })), rows.slice(0, 8), { onRow: (r) => PAGES.openRecord(ds, r) }), { flush: true, actions: `${ft ? `<span class="muted" style="font-size:12px" title="${esc(ft)}">${icon('filter', 'sm')}</span>` : ''}<a class="btn btn-sm btn-ghost" href="${safeHref(p.route)}">Tümü ${icon('arrowRight', 'sm')}</a><button class="icon-btn sm" data-unpin="${esc(p.route)}" title="Ana Sayfadan Kaldır">${icon('x', 'sm')}</button>` });
       card.dataset.wid = `pin:${p.route}`; card.dataset.wname = p.title;
       host.appendChild(card);
     });
@@ -351,7 +354,7 @@
   function openNotifs(anchor) {
     const list = notifications();
     const box = document.createElement('div');
-    box.innerHTML = `<div class="np-head"><b>Bildirimler</b><button class="btn btn-sm btn-ghost" data-all>Tümünü okundu say</button></div><div>${list.length ? list.map((n) => `<div class="notif ${n.unread ? 'unread' : ''}" data-id="${n.id}" data-route="${n.route}" tabindex="0"><span class="n-ic ${n.tone}">${icon(n.ic, 'sm')}</span><div class="n-t">${n.text}<small>${n.sub}</small>${n.acts ? `<div class="n-acts">${n.acts.map(([k, l, c]) => `<button class="btn btn-sm ${c || ''}" data-nact="${k}">${esc(l)}</button>`).join('')}</div>` : ''}</div></div>`).join('') : `<div class="empty"><div class="ill">${icon('bell', 'lg')}</div><b>Her şey yolunda</b>Yeni bildiriminiz yok.</div>`}</div>`;
+    box.innerHTML = `<div class="np-head"><b>Bildirimler</b><button class="btn btn-sm btn-ghost" data-all>Tümünü okundu say</button></div><div>${list.length ? list.map((n) => `<div class="notif ${n.unread ? 'unread' : ''}" data-id="${esc(n.id)}" data-route="${esc(n.route)}" tabindex="0"><span class="n-ic ${n.tone}">${icon(n.ic, 'sm')}</span><div class="n-t">${n.text}<small>${n.sub}</small>${n.acts ? `<div class="n-acts">${n.acts.map(([k, l, c]) => `<button class="btn btn-sm ${c || ''}" data-nact="${k}">${esc(l)}</button>`).join('')}</div>` : ''}</div></div>`).join('') : `<div class="empty"><div class="ill">${icon('bell', 'lg')}</div><b>Her şey yolunda</b>Yeni bildiriminiz yok.</div>`}</div>`;
     const dd = dropdown(anchor, box, { cls: 'notif-panel' });
     dd.addEventListener('click', (e) => {
       const na = e.target.closest('[data-nact]');
@@ -393,7 +396,7 @@
       const mine = [['#/m/satinalma/onayimda', 'inbox', 'Onayımdaki formlar', c.onay, 'danger'], ['#/?not=1', 'send', 'Yönetici notlarım', c.not, c.notHot ? 'danger' : 'warn'], ['#/eksik', 'alert', 'Eksik verilerim', c.eksik, 'warn'],['#/m/talep/acik-is-emirlerim?view=atama', 'send', 'Görev ataması bekleyenler', c.atama, 'warn'], ['#/raporlar', 'download', 'Hazır raporlar', c.rapor, ''],['#/m/talep/aksiyon-bekleyen-gorevlerim', 'clipboard', 'Bekleyen görevlerim', c.gorev, c.gorevLate ? 'danger' : 'warn'], ['#/m/insaat/aksiyon-bekleyen-faturalarim', 'receipt', 'Bekleyen faturalarım', c.fatura, 'warn'], ['#/m/insaat/onayimdaki-faturalar', 'check', 'Onayımı bekleyen faturalar', c.faturaMy, 'danger'], ['#/m/insaat/aksiyon-bekleyen-projelerim', 'crane', 'Aktif projelerim', c.proje, ''], ['#/m/satinalma/olusturdugum', 'edit', 'Taslak formlarım', c.taslak, '']].filter((x) => x[3] > 0);
       const oz = LS.get('ozetSecim', []).length; mine.unshift(['#/ozet', 'printer', 'İş Özeti', oz, '']);
       if (mine.length) html += `<div class="nav-section">İşlerim</div>${mine.map(([h, ic, t, n, tone]) => `<a class="nav-item ${rp === h ? 'active' : ''}" href="${h}" title="${esc(t)}">${icon(ic)}<span class="label">${esc(t)}</span>${n ? `<span class="nb ${tone}">${n}</span>` : ''}</a>`).join('')}`;
-      if (favs.length) html += `<div class="nav-section">Favoriler</div>${favs.slice(0, 6).map((f) => `<a class="nav-item ${rp === f.route ? 'active' : ''}" href="${f.route}" title="${esc(f.title)}">${icon('star', 'sm')}<span class="label">${esc(f.title)}</span></a>`).join('')}`;
+      if (favs.length) html += `<div class="nav-section">Favoriler</div>${favs.slice(0, 6).map((f) => `<a class="nav-item ${rp === f.route ? 'active' : ''}" href="${safeHref(f.route)}" title="${esc(f.title)}">${icon('star', 'sm')}<span class="label">${esc(f.title)}</span></a>`).join('')}`;
     }
     html += `<div class="nav-section">${q ? 'Menüde bulunanlar' : 'Modüller'}</div>`;
     let found = 0;
@@ -1024,8 +1027,8 @@
     R.appendChild(PAGES.card('Hızlı Erişim', `<div class="quick">${[['#/m/emlak/bina-kartlari', 'building', 'Bina Kartları'], ['#/m/emlak/sube-kartlari', 'store', 'Şube Kartları'], ['#/m/insaat/tum-projeler', 'crane', 'Tüm Projeler'], ['#/m/talep/aksiyon-bekleyen-gorevler', 'clipboard', 'Aksiyon Bekleyen Görevler'], ['#/m/satinalma/bolumumun', 'cart', 'Bölümümün Talepleri'], ['#/m/talep/talep-analizi', 'chart', 'Talep ve Süre Analizi']].map(([h2, ic, t]) => `<a href="${h2}"><span class="qi">${icon(ic, 'sm')}</span>${t}</a>`).join('')}</div>`));
     const favs = LS.get('favs', []); const recent = LS.get('recent', []);
     const B = root.querySelector('[data-bottom]');
-    B.appendChild(PAGES.card(`Favori menüler <span class="count-pill">${favs.length}</span>`, favs.length ? `<div class="chip-row">${favs.slice(0, 12).map((f) => `<a class="chip-link" href="${f.route}" title="${esc(f.title)}">${icon(f.icon || 'star', 'sm')}<span>${esc(f.title)}</span></a>`).join('')}</div>` : '<p class="muted" style="margin:0">Henüz favori yok. Sayfa başlığındaki yıldıza tıklayarak ekleyin.</p>'));
-    B.appendChild(PAGES.card(`Son görüntülenenler <span class="count-pill">${recent.length}</span>`, recent.length ? `<div class="chip-row">${recent.slice(0, 10).map((f) => `<a class="chip-link" href="${f.route}" title="${esc(f.sub || f.title)}">${icon(f.icon || 'file', 'sm')}<span>${esc(f.title)}</span></a>`).join('')}</div>` : '<p class="muted" style="margin:0">Açtığınız kartlar burada listelenir.</p>'));
+    B.appendChild(PAGES.card(`Favori menüler <span class="count-pill">${favs.length}</span>`, favs.length ? `<div class="chip-row">${favs.slice(0, 12).map((f) => `<a class="chip-link" href="${safeHref(f.route)}" title="${esc(f.title)}">${icon(f.icon || 'star', 'sm')}<span>${esc(f.title)}</span></a>`).join('')}</div>` : '<p class="muted" style="margin:0">Henüz favori yok. Sayfa başlığındaki yıldıza tıklayarak ekleyin.</p>'));
+    B.appendChild(PAGES.card(`Son görüntülenenler <span class="count-pill">${recent.length}</span>`, recent.length ? `<div class="chip-row">${recent.slice(0, 10).map((f) => `<a class="chip-link" href="${safeHref(f.route)}" title="${esc(f.sub || f.title)}">${icon(f.icon || 'file', 'sm')}<span>${esc(f.title)}</span></a>`).join('')}</div>` : '<p class="muted" style="margin:0">Açtığınız kartlar burada listelenir.</p>'));
     // grafikler + yaklaşan tarihler
     const ch = root.querySelector('[data-charts]'); const ms = PAGES.last12();
     const myBirim = DB.satinAlma.filter((r) => r.talepEdenBirim === ME.birim);
@@ -1182,7 +1185,7 @@
       }
       const s = e.target.dataset.s;
       if (s === 'xin' || s === 'xpin') { const f = e.target.files[0]; e.target.value = ''; if (f) doRestore(f, s === 'xin'); }
-      if (s === 'setin') { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const o = JSON.parse(await UI.readFile(f)); if (!o || o.uygulama !== 'isleyis-portal-ayarlar') throw new Error('Bu dosya bir ayar dosyası değil.'); Object.entries(o.ayarlar || {}).forEach(([k, v]) => LS.set(k, v)); window.KURAL && KURAL.reloadCfg(); toast('Ayarlar içe aktarıldı'); applyTheme(); rerender(); } catch (err) { toast(err instanceof SyntaxError ? 'Dosya geçerli değil.' : err.message, { type: 'error' }); } }
+      if (s === 'setin') { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const o = JSON.parse(await UI.readFile(f)); if (!o || o.uygulama !== 'isleyis-portal-ayarlar') throw new Error('Bu dosya bir ayar dosyası değil.'); const izin = new Set(SET_KEYS.concat('rapor.mail')); let atla = 0; Object.entries(o.ayarlar || {}).forEach(([k, v]) => { if (!izin.has(k)) { atla++; return; } if (k === 'rapor.mail') { const cur = LS.get('rapor.mail', {}) || {}; const url = v && /^https:\/\//.test(String(v.url || '')) ? String(v.url) : cur.url || ''; LS.set(k, { ...cur, url }); return; } LS.set(k, v); }); if (atla) toast(`${atla} tanınmayan ayar atlandı`, { type: 'warn' }); window.KURAL && KURAL.reloadCfg(); toast('Ayarlar içe aktarıldı'); applyTheme(); rerender(); } catch (err) { toast(err instanceof SyntaxError ? 'Dosya geçerli değil.' : err.message, { type: 'error' }); } }
     });
     // Klavye kısayolları: değiştir / kaldır / özel kısayol ekle
     root.addEventListener('click', (e) => {
@@ -1200,7 +1203,7 @@
         let keys = ''; const pick = UI.combo(m.el.querySelector('#sc_p'), pages.map(([v, l]) => ({ value: v, label: l, sub: v })), { max: 80 });
         const ok = foot.querySelector('[data-ok]'); const sync = () => { ok.disabled = !(keys && pick.value()); };
         m.el.querySelector('#sc_p').addEventListener('change', sync);
-        m.el.querySelector('[data-rec]').onclick = (ev) => { const btn = ev.currentTarget; btn.setAttribute('data-sc-rec', ''); btn.innerHTML = 'Tuş birleşimine basın…'; const h = (ke) => { const k = comboOf(ke); if (!k || k === 'Escape') return; ke.preventDefault(); ke.stopPropagation(); window.removeEventListener('keydown', h, true); btn.removeAttribute('data-sc-rec'); const t = taken(k); if (t) { btn.innerHTML = `${kbdHtml(k)} <span class="muted">· “${esc(t.l)}” kullanıyor, başka seçin</span>`; keys = ''; } else { keys = k; btn.innerHTML = kbdHtml(k); } sync(); }; window.addEventListener('keydown', h, true); };
+        m.el.querySelector('[data-rec]').onclick = (ev) => { const btn = ev.currentTarget; btn.setAttribute('data-sc-rec', ''); btn.innerHTML = 'Tuş birleşimine basın…'; const h = (ke) => { if (!btn.isConnected) { window.removeEventListener('keydown', h, true); return; } const k = comboOf(ke); if (!k || k === 'Escape') return; ke.preventDefault(); ke.stopPropagation(); window.removeEventListener('keydown', h, true); btn.removeAttribute('data-sc-rec'); const t = taken(k); if (t) { btn.innerHTML = `${kbdHtml(k)} <span class="muted">· “${esc(t.l)}” kullanıyor, başka seçin</span>`; keys = ''; } else { keys = k; btn.innerHTML = kbdHtml(k); } sync(); }; window.addEventListener('keydown', h, true); };
         ok.onclick = () => { const v = pick.value(); const p = pages.find((x) => x[0] === v); c.custom.push({ id: 'SC' + Date.now().toString(36), l: p ? p[1] : v, route: v, keys }); m.close(); save(c); toast(`${esc(keys)} → ${esc(p ? p[1] : v)} kısayolu eklendi`); };
       }
     });
@@ -1210,7 +1213,7 @@
       if (a === 'xdemo' && (await UI.confirmBox('Deneme Verisi Oluştur', 'Portal kurgusal örnek veriyle doldurulacak. Bu tarayıcıdaki mevcut verinin yerini alır.', 'Oluştur', true))) wrap(async () => { await DB.replaceData(JSON.parse(JSON.stringify(DB.DEMO)), { kaynak: 'Deneme verisi' }, { full: true }); window.AFET && AFET.reset(); if (window.TADILAT) await TADILAT.seedDemo(); EXCEL.resetCatalog(); APP.applyUser(); autoMatch(); renderNav(); rerender(); }, 'Deneme Verisi Oluşturuldu');
       if (a === 'xtpl') wrap(EXCEL.template, 'Boş Şablon İndirildi');
       if (a === 'xpout') { const sel = selSheets(); if (!sel.length) { toast('En az bir tablo işaretleyin', { type: 'error' }); return; } wrap(() => EXCEL.backupPartial(sel), `${sel.length} alt başlık indirildi`); }
-      if (a === 'setout') { const keys = ['theme', 'collapsed', 'favs', 'auto', 'prefs', 'navGroups', 'openMods', 'rapor.plan', 'afet.tab', 'afet.big', 'slaOpenOnly', 'vekalet', 'homeLayout', 'homeTables', 'views', 'kurallar', 'autoCfg', 'ozetSecim', 'shortcuts', 'scope', 'tadilat.alicilar', 'tadilat.program', 'menkul.mail', 'rapor.varsayilanAlicilar', 'oturumSuresi', 'kilit.mod', 'kilit.rezDk']; const m = LS.get('rapor.mail', null); const ayarlar = Object.fromEntries(keys.map((k) => [k, LS.get(k, null)]).filter(([, v]) => v != null)); if (m) ayarlar['rapor.mail'] = { url: m.url, token: '' }; UI.download(`IsleyisPortal_Ayarlar_${TODAY}.json`, JSON.stringify({ uygulama: 'isleyis-portal-ayarlar', tarih: new Date().toISOString(), ayarlar }, null, 1), 'application/json'); toast('Ayarlar indirildi (güvenlik anahtarı hariç)'); }
+      if (a === 'setout') { const keys = SET_KEYS; const m = LS.get('rapor.mail', null); const ayarlar = Object.fromEntries(keys.map((k) => [k, LS.get(k, null)]).filter(([, v]) => v != null)); if (m) ayarlar['rapor.mail'] = { url: m.url, token: '' }; UI.download(`IsleyisPortal_Ayarlar_${TODAY}.json`, JSON.stringify({ uygulama: 'isleyis-portal-ayarlar', tarih: new Date().toISOString(), ayarlar }, null, 1), 'application/json'); toast('Ayarlar indirildi (güvenlik anahtarı hariç)'); }
       if (a === 'vek') openVekalet(); if (a === 'oto') openAutomation();
       if (a === 'homereset' && (await UI.confirmBox('Ana Sayfayı Sıfırla', 'Ana sayfadaki bileşenlerin yeri, boyutu ve kaldırdığınız bileşenler varsayılana döner; ana sayfaya eklediğiniz tablolar kaldırılır. Verileriniz silinmez.', 'Sıfırla', true))) { LS.del('homeLayout'); LS.del('homeTables'); toast('Ana Sayfa Varsayılana Döndü'); }
       if (a === 'favreset' && (await UI.confirmBox('Favorileri Sıfırla', `${fmtInt(LS.get('favs', []).length)} favori menü kaldırılacak. Verileriniz silinmez.`, 'Sıfırla', true))) { LS.del('favs'); renderNav(); toast('Favoriler Sıfırlandı'); }
@@ -1255,7 +1258,7 @@
     const f = $('.login-box'); const u = $('#lu'), p = $('#lp');
     $('#pwT').onclick = () => { p.type = p.type === 'password' ? 'text' : 'password'; $('#pwT').innerHTML = icon(p.type === 'password' ? 'eye' : 'eyeOff', 'sm'); };
     $('#forgot').onclick = (e) => { e.preventDefault(); const foot = document.createElement('div'); foot.style.display = 'contents'; foot.innerHTML = '<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>Bağlantı gönder</button>'; const m = modal({ title: 'Şifre sıfırlama', icon: 'lock', body: '<p class="muted" style="margin-top:0">Kullanıcı adınızı girin; kayıtlı kurumsal e-posta adresinize sıfırlama bağlantısı gönderilecek.</p><div class="field"><label for="fu">Kullanıcı adı / sicil</label><input class="input" id="fu"></div>', foot }); foot.querySelector('[data-ok]').onclick = () => { if (!m.el.querySelector('#fu').value.trim()) { m.el.querySelector('#fu').classList.add('invalid'); return; } m.close(); toast('Sıfırlama bağlantısı gönderildi (demo)'); }; };
-    f.onsubmit = (e) => { e.preventDefault(); const err = $('#lerr'); if (!u.value.trim() || !p.value) { err.textContent = 'Kullanıcı adı ve şifre zorunludur.'; err.classList.remove('hide'); (u.value.trim() ? p : u).classList.add('invalid'); return; } otTouch(); sessionStorage.removeItem('ip.otMsg'); LS.set('sonKullanici', $('#lr').checked ? u.value.trim() : ''); location.hash = '#/'; boot(); };
+    f.onsubmit = (e) => { e.preventDefault(); const err = $('#lerr'); if (!u.value.trim() || !p.value.trim()) { err.textContent = 'Kullanıcı adı ve şifre zorunludur.'; err.classList.remove('hide'); (u.value.trim() ? p : u).classList.add('invalid'); return; } otTouch(); sessionStorage.removeItem('ip.otMsg'); LS.set('sonKullanici', $('#lr').checked ? u.value.trim() : ''); location.hash = '#/'; boot(); };
     u.value = LS.get('sonKullanici', '') || ''; (u.value ? p : u).focus();
   }
 
@@ -1263,7 +1266,7 @@
   // Kaldırılan menü sayfalarının eski bağlantıları (favoriler, ana sayfaya sabitlenenler, eski bildirimler) yenisine yönlenir
   const OLD_LEAF = { 'talep/atama-bekleyen': 'talep/acik-is-emirlerim?view=atama', 'talep/tum-gorevler': 'talep/aksiyon-bekleyen-gorevler', 'talep/aksiyon-igyb': 'talep/aksiyon-bekleyen-gorevler', 'talep/bankamatik-talepleri': 'talep/tum-acik-talepler' };
   APP.OLD_LEAF = OLD_LEAF;
-  function parseHash() { const h = (location.hash || '#/').slice(1); const [path, qs] = h.split('?'); const params = Object.fromEntries(new URLSearchParams(qs || '')); return { parts: path.split('/').filter(Boolean).map(decodeURIComponent), params }; }
+  function parseHash() { const h = (location.hash || '#/').slice(1); const [path, qs] = h.split('?'); const params = Object.fromEntries(new URLSearchParams(qs || '')); return { parts: path.split('/').filter(Boolean).map((x) => { try { return decodeURIComponent(x); } catch (e) { return x; } }), params }; }
   // keepLayers: açık pencereyi kapatmadan arkadaki sayfayı yeniler (ör. Otomasyonlar penceresinden)
   function route(opts = {}) {
     if (!authed()) { renderLogin(); return; }
@@ -1349,7 +1352,7 @@
   function recordCombo(label, onKeys) {
     const foot = document.createElement('div'); foot.style.display = 'contents'; foot.innerHTML = '<button class="btn" data-close>Vazgeç</button>';
     const m = modal({ title: 'Kısayolu Değiştir', icon: 'command', body: `<p style="margin-top:0"><b>${esc(label)}</b> için yeni tuş birleşimine basın.</p><div class="sc-capture" data-sc-rec>${icon('command')}<span>Tuşlara basın… (Esc: vazgeç)</span></div>`, foot });
-    const h = (ke) => { if (ke.key === 'Escape') { window.removeEventListener('keydown', h, true); return; } const k = comboOf(ke); if (!k) return; ke.preventDefault(); ke.stopPropagation(); if (onKeys(k) !== false) { window.removeEventListener('keydown', h, true); m.close(); } else m.el.querySelector('.sc-capture span').innerHTML = `${kbdHtml(k)} kullanımda, başka bir birleşim deneyin`; };
+    const h = (ke) => { if (ke.key === 'Escape' || !m.el.isConnected) { window.removeEventListener('keydown', h, true); return; } const k = comboOf(ke); if (!k) return; ke.preventDefault(); ke.stopPropagation(); if (onKeys(k) !== false) { window.removeEventListener('keydown', h, true); m.close(); } else m.el.querySelector('.sc-capture span').innerHTML = `${kbdHtml(k)} kullanımda, başka bir birleşim deneyin`; };
     window.addEventListener('keydown', h, true);
   }
   // Menü (sidebar) üzerinde kaydırma: menü sonuna gelince arkadaki sayfa kaymaz (fare tekerleği ve dokunmatik)
@@ -1370,8 +1373,7 @@
     const hasMod = /^(Ctrl|Alt)\+/.test(combo);
     const s = shortcuts().find((x) => x.keys && x.keys === combo); if (!s) return;
     // Yazı yazarken yalnızca Ctrl / Alt'lı kısayollar çalışır; Ctrl+Z form alanında tarayıcının kendi geri alması olarak kalır
-    if (typing && (!hasMod || (s.id === 'undo' && !s.anywhere))) return;
-    if (typing && !s.anywhere && !hasMod) return;
+    if (typing && (!hasMod || !s.anywhere)) return;
     e.preventDefault(); s.run();
   });
   window.addEventListener('hashchange', () => { route(); window.scrollTo(0, 0); });

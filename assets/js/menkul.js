@@ -83,7 +83,7 @@
       m.close(); toast(msg); onDone();
     };
     foot.querySelector('[data-copy]').onclick = () => { UI.copyText(`Konu: ${q('#mm_c').value}\n\n${q('#mm_g').value}`); toast('Mail metni kopyalandı'); };
-    foot.querySelector('[data-mailto]').addEventListener('click', () => { if (!sube) { toast('Önce kaydedilecek şubeyi seçin', { type: 'warn' }); return; } setTimeout(() => bitti('E-posta uygulamasında açıldı'), 300); });
+    foot.querySelector('[data-mailto]').addEventListener('click', (e) => { if (!sube) { e.preventDefault(); toast('Önce kaydedilecek şubeyi seçin', { type: 'warn' }); return; } setTimeout(() => bitti('E-posta uygulamasında açıldı'), 300); });
     foot.querySelector('[data-send]').onclick = async () => {
       if (!sube) { q('#mm_s').classList.add('invalid'); toast('Kaydedilecek şubeyi seçin', { type: 'error' }); return; }
       if (!q('#mm_k').value.trim()) { q('#mm_k').classList.add('invalid'); return; }

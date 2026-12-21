@@ -3,7 +3,7 @@
    - Veriler zaten tarayıcıda (IndexedDB) tutulduğu için çevrimdışı düzenlemeler kaybolmaz.
    - Dış servisler (deprem, hava durumu, harita, yazı tipi) önbelleğe alınmaz; bağlantı gelince yeniden denenir.
    Sürüm değişince eski önbellek silinir. */
-const VERSION = 'ip-2.23.1';
+const VERSION = 'ip-2.24.0';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'assets/css/app.css', 'assets/css/glass.css',
@@ -21,10 +21,11 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || url.origin !== self.location.origin) return; // dış servisler: doğrudan ağ
   // Sayfa: önce ağ (güncel sürüm), bağlantı yoksa önbellek
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).then((r) => { const cp = r.clone(); caches.open(VERSION).then((c) => c.put('index.html', cp)); return r; }).catch(() => caches.match('index.html')));
+    e.respondWith(fetch(req).then((r) => { if (r && r.ok) { const cp = r.clone(); caches.open(VERSION).then((c) => c.put('index.html', cp)); } return r; }).catch(() => caches.match('index.html').then((m) => m || new Response('Çevrimdışı', { status: 503 }))));
     return;
   }
   // Statik dosyalar: çevrimiçiyken her zaman güncel dosya (ağ), bağlantı yoksa önbellek (sürüm parametresi yok sayılır)
-  e.respondWith(fetch(req).then((r) => { if (r && r.ok) { const cp = r.clone(); caches.open(VERSION).then((c) => c.put(url.pathname + url.search, cp)); } return r; })
-    .catch(() => caches.match(req, { ignoreSearch: true })));
+  const key = url.origin + url.pathname; // sürüm parametresi (?v=) olmadan tek kopya
+  e.respondWith(fetch(req).then((r) => { if (r && r.ok) { const cp = r.clone(); caches.open(VERSION).then((c) => c.put(key, cp)); } return r; })
+    .catch(() => caches.match(key).then((m) => m || caches.match(req, { ignoreSearch: true })).then((m) => m || new Response('', { status: 504 }))));
 });

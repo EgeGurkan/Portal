@@ -39,13 +39,16 @@
     return v == null ? '' : typeof v === 'boolean' ? (v ? 'Evet' : 'Hayır') : v;
   }
   const byId = (id) => S.cols.find((c) => c.id === id);
-  function value(row, c, depth = 0) {
+  // raw: sayısal alanlarda biçimlenmemiş sayı döner (sıralama, hesap ve Excel çıktısı için)
+  function value(row, c, depth = 0, raw = false) {
     if (c.type !== 'field') return row.v[c.id] ?? '';
     let rec = null;
     if (c.mode === 'lookup') { const src = byId(c.src); if (!src || depth > 5) return ''; const k = norm(String(value(row, src, depth + 1))).trim(); if (!k) return ''; rec = index(c.ds).get(k) || null; if (!rec) return '#YOK'; }
     else if (c.mode === 'rel') { const base = row.ref ? DB.get(row.ref.ds, row.ref.key) : null; const fk = base && base[c.via]; rec = fk != null && fk !== '' ? DB.get(c.ds, fk) || null : null; if (!rec) return base ? '#YOK' : ''; } // bağlı kayıt (ör. şubenin binası)
     else rec = row.ref && row.ref.ds === c.ds ? DB.get(c.ds, row.ref.key) : null;
-    return rec ? fmt(c, rec) : '';
+    if (!rec) return '';
+    if (raw) { const rv = rec[c.key]; if (typeof rv === 'number' || (rv !== '' && rv != null && !Array.isArray(rv) && Number.isFinite(Number(rv)))) return Number(rv); }
+    return fmt(c, rec);
   }
   const isNumCol = (c) => c.type === 'field' && (() => { const d = colDef(c.ds, c.key); return d && ['num', 'money', 'int'].includes(d.type); })();
   const differs = (row, a, b) => norm(String(value(row, a))).trim() !== norm(String(value(row, b))).trim();
@@ -53,7 +56,7 @@
     let rows = S.rows.map((row, i) => ({ row, i }));
     Object.entries(S.f || {}).forEach(([id, q]) => { const c = byId(id); if (!c || !String(q).trim()) return; const n = norm(String(q).trim()); rows = rows.filter(({ row }) => norm(String(value(row, c))).includes(n)); });
     if (S.cmp && S.onlyDiff) { const [a, b] = S.cmp.map(byId); if (a && b) rows = rows.filter(({ row }) => differs(row, a, b)); }
-    if (S.sort) { const c = byId(S.sort.id); if (c) { const dir = S.sort.dir === 'desc' ? -1 : 1; rows.sort((x, y) => { const a = value(x.row, c), b = value(y.row, c); const na = Number(a), nb = Number(b); if (a !== '' && b !== '' && Number.isFinite(na) && Number.isFinite(nb)) return (na - nb) * dir; return String(a).localeCompare(String(b), 'tr', { numeric: true }) * dir; }); } }
+    if (S.sort) { const c = byId(S.sort.id); if (c) { const dir = S.sort.dir === 'desc' ? -1 : 1; rows.sort((x, y) => { const a = value(x.row, c, 0, true), b = value(y.row, c, 0, true); const na = Number(a), nb = Number(b); if (a !== '' && b !== '' && Number.isFinite(na) && Number.isFinite(nb)) return (na - nb) * dir; return String(a).localeCompare(String(b), 'tr', { numeric: true }) * dir; }); } }
     return rows;
   }
   // Hücre rengi: hücre > satır > sütun
@@ -63,7 +66,7 @@
     const prev = S; S = { ...blank(), ...tanim }; Object.keys(idx).forEach((k) => delete idx[k]);
     try {
       const view = rowsView();
-      return { cols: S.cols.map((c) => ({ label: c.title, type: isNumCol(c) ? 'num' : 'text' })), rows: view.map(({ row }) => S.cols.map((c) => { const v = value(row, c); const n = Number(v); return isNumCol(c) && v !== '' && Number.isFinite(n) ? n : v; })) };
+      return { cols: S.cols.map((c) => ({ label: c.title, type: isNumCol(c) ? 'num' : 'text' })), rows: view.map(({ row }) => S.cols.map((c) => { const v = value(row, c, 0, isNumCol(c)); const n = Number(v); return isNumCol(c) && v !== '' && Number.isFinite(n) ? n : v; })) };
     } finally { S = prev; Object.keys(idx).forEach((k) => delete idx[k]); }
   };
 
@@ -257,7 +260,7 @@
     // Ekranda ne görünüyorsa: aynı sütunlar, aynı sıra, aynı filtre ve sıralama; tek sayfa, ek sütun yok
     const view = rowsView();
     const head = S.cols.map((c) => c.title);
-    const aoa = [head].concat(view.map(({ row }) => S.cols.map((c) => { const v = value(row, c); const n = Number(v); return isNumCol(c) && v !== '' && Number.isFinite(n) ? n : v; })));
+    const aoa = [head].concat(view.map(({ row }) => S.cols.map((c) => { const v = value(row, c, 0, isNumCol(c)); const n = Number(v); return isNumCol(c) && v !== '' && Number.isFinite(n) ? n : v; })));
     const sheet = ((S.meta && S.meta.ad) || 'Atölye').replace(/[\\/?*[\]:]/g, ' ').slice(0, 31).trim() || 'Atölye';
     const buf = await EXCEL.run('write', { sheets: [{ name: sheet, filter: true, widths: head.map((h, i) => Math.min(40, Math.max(12, String(h).length + 4, ...aoa.slice(1, 200).map((r) => String(r[i] ?? '').length + 2)))), aoa }] });
     UI.download(`${S.meta ? S.meta.ad.replace(/[\\/:*?"<>|]/g, '-') : 'Atölye'}_${DB.iso(new Date())}.xlsx`, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
