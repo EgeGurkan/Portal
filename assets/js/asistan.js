@@ -31,6 +31,7 @@
       sorumluMekanik: ['mekanik mühendisi', 'makine mühendisi', 'makina mühendisi'], sorumluElektrik: ['elektrik mühendisi'], erisim: ['erişilebilirlik', 'engelli erişim skoru', 'erişim skoru', 'engelli skoru'],
       girisKapisi: ['giriş kapısı'], kasaOdasi: ['kasa odası', 'kasa'], acilis: ['açılış tarihi', 'açılış', 'ne zaman açıldı'], kullanimAlani: ['metrekare', 'm2', 'm²', 'kullanım alanı', 'alan'],
       tip: ['şube tipi', 'birim tipi'], adres: ['adres', 'adresi', 'nerede'], acikTalep: ['açık talep', 'talep sayısı', 'kaç talep'],
+      bankamatikOrtopedik: ['bankamatik ortopedik', 'atm ortopedik', 'bankamatik erişim', 'atm erişim'], bankamatikGorme: ['bankamatik görme', 'atm görme'],
     },
     binalar: {
       iskanBelgesi: ['iskan belgesi', 'iskan'], iskanTarihi: ['iskan tarihi'], toplamAlan: ['toplam alan', 'metrekare', 'm2', 'm²', 'alan'], yanginMerdiveni: ['yangın merdiveni'],
@@ -40,7 +41,7 @@
       m2: ['metrekare', 'm2', 'm²', 'alan'], statu: ['statü', 'durum'], ilerleme: ['ilerleme', 'yüzde kaç', 'tamamlanma oranı'], butce: ['bütçe'], gerceklesen: ['gerçekleşen', 'harcama', 'harcanan'],
       taahhut: ['taahhüt', 'onaylı satın alma'], mimar: ['mimar'], gecici: ['geçici kabul'], hedefBitis: ['hedef bitiş', 'bitiş tarihi', 'ne zaman bitecek'], etapTarihi: ['etap tarihi', 'etap'], insaatMuh: ['inşaat mühendisi'],
     },
-    gayrimenkuller: { alan: ['metrekare', 'm2', 'm²', 'alan'], kiraBedeli: ['aylık kira', 'kira bedeli', 'kira'], depremIvme: ['deprem ivmesi', 'deprem', 'ivme'], kullanim: ['kullanım durumu'], tapuNo: ['tapu'], mulkiyet: ['mülkiyet', 'kiralık mı'] },
+    gayrimenkuller: { alan: ['metrekare', 'm2', 'm²', 'alan'], kiraBedeli: ['aylık kira', 'kira bedeli', 'kira'], depremIvme: ['deprem ivmesi', 'deprem', 'ivme'], kullanim: ['kullanım durumu'], tapuNo: ['tapu'], mulkiyet: ['mülkiyet', 'kiralık mı'], atmLokasyonNo: ['bankamatik lokasyon', 'atm lokasyon', 'bankamatik no', 'atm no'] },
     gorevler: { statu: ['statü', 'durum'], hedef: ['hedef tarih', 'son tarih', 'hedef', 'ne zaman'], firma: ['hangi firma', 'firma'], hakedis: ['hakediş'], isEmriSahibi: ['iş emri sahibi'], sla: ['gecikme', 'gecikti mi', 'kaç gün'] },
     satinAlma: { durum: ['durum', 'statü'], toplam: ['tutar', 'bütçe', 'toplam'], talepEden: ['talep eden', 'kim istedi'], uzman: ['uzman', 'satın alma uzmanı'], onayci: ['onaycı', 'kim onaylayacak'] },
     firmalar: { yuk: ['iş yükü', 'kaç iş', 'yük'], yetkili: ['yetkili'], telefon: ['telefon'], kategori: ['kategori'] },
@@ -62,7 +63,7 @@
 
   /* ---------------- Metin işleme ---------------- */
   // Kesme işaretinden sonrası (ek) atılır: "m2'si" → "m2", "Kadıköy'deki" → "kadıköy"
-  const clean = (q) => String(q).replace(/['’`´]\p{L}*/gu, ' ');
+  const clean = (q) => String(q).replace(/['’`´]\p{L}*/gu, ' ').replace(/\batm\b/gi, 'bankamatik');
   const qnorm = (q) => ` ${norm(clean(q)).replace(/[^a-z0-9/²\s-]/g, ' ').replace(/\s+/g, ' ').trim()} `;
   const toks = (s) => norm(clean(s)).split(/[^a-z0-9-]+/).map((t) => t.replace(/^-+|-+$/g, '')).filter(Boolean);
   const SUFFIX = ['larindaki', 'lerindeki', 'sindaki', 'sindeki', 'larinin', 'lerinin', 'larini', 'lerini', 'sinin', 'sunun', 'daki', 'deki', 'taki', 'teki', 'nin', 'nun', 'lari', 'leri', 'si', 'su', 'da', 'de', 'ta', 'te', 'in', 'un', 'i', 'u'];
@@ -418,6 +419,7 @@
   const LSK = 'asistan.log';
   // Örnek sorular: oturumdaki kişinin aktif işlerinden üretilir (görevleri, projeleri, sorumlu olduğu şubeler, talepleri)
   const examples = () => {
+    if (!DB.hasData()) return [];
     const me = DB.ME.ad; const out = [];
     const add = (q) => { if (q && !out.includes(q) && out.length < 4) out.push(q); };
     if (APP.isSubeUser && APP.isSubeUser()) {
@@ -467,7 +469,12 @@
   }
   function renderEmpty() {
     const box = el.querySelector('.as-msgs');
-    box.innerHTML = `<div class="as-empty"><div class="as-ill">${icon('compass', 'lg')}</div><b>Merhaba ${esc(String(DB.ME.ad || '').split(' ')[0])}, ne öğrenmek istersiniz?</b><p>${APP.isSubeUser && APP.isSubeUser() ? 'Şubenizin taleplerini ve şube bilgilerini sorabilirsiniz.' : 'Aşağıdaki sorular sizin aktif işlerinizden hazırlandı. Şube, bina, gayrimenkul, proje, görev, form ve firma kayıtlarını sorabilirsiniz.'}</p><div class="as-chips" data-notc>${examples().map((x) => `<button class="chip" data-as-q="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>`;
+    const hasD = DB.hasData();
+    const ex = hasD ? examples() : [];
+    const desc = !hasD
+      ? 'Henüz veri yüklenmedi. Veri dosyanızı yükledikten sonra şube, bina, gayrimenkul, proje, görev, form ve firma kayıtlarını sorabilirsiniz.'
+      : (APP.isSubeUser && APP.isSubeUser() ? 'Şubenizin taleplerini ve şube bilgilerini sorabilirsiniz.' : 'Aşağıdaki sorular sizin aktif işlerinizden hazırlandı. Şube, bina, gayrimenkul, proje, görev, form ve firma kayıtlarını sorabilirsiniz.');
+    box.innerHTML = `<div class="as-empty"><div class="as-ill">${icon('compass', 'lg')}</div><b>Merhaba ${esc(String(DB.ME.ad || '').split(' ')[0])}, ne öğrenmek istersiniz?</b><p>${desc}</p>${ex.length ? `<div class="as-chips" data-notc>${ex.map((x) => `<button class="chip" data-as-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}</div>`;
     syncTrash();
   }
   function open() { if (el.classList.contains('open')) return; NT.close(); if (!hasChat()) renderEmpty(); el.classList.add('open'); el.querySelector('.as-fab').setAttribute('aria-expanded', 'true'); setTimeout(() => el.querySelector('.as-in').focus(), 60); }

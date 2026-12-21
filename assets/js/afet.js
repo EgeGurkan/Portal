@@ -1,8 +1,9 @@
 /* =========================================================
    Şube afet ve hava durumu takibi
-   - Deprem: Kandilli (api.orhanaydogdu.com.tr, son 24 saat) + EMSC (son 7 gün, Türkiye ve çevresi)
-     (DisasterTracker projesindeki kaynaklar; ikisi de tarayıcıdan anahtarsız erişilebilir)
+   - Deprem: Kandilli (KOERI), AFAD (api.orhanaydogdu.com.tr), EMSC, USGS, INGV
+     (hepsi tarayıcıdan anahtarsız ve CORS destekli erişilebilir)
    - Hava: Open-Meteo günlük tahmin (bugün + 7 gün), 81 il ve şubesi olan tüm ilçeler
+     Model seçimi: Otomatik (En İyi Eşleşme), ECMWF, NOAA GFS, DWD ICON, MET Norway
    Sonuçlar tarayıcıda önbelleklenir (hava 60 dk, deprem 10 dk).
    ========================================================= */
 (function () {
@@ -72,59 +73,111 @@
     try { const r = await fetch(url, { signal: ctl.signal, cache: 'no-store' }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return await r.json(); } finally { clearTimeout(t); }
   }
 
-  /* ---------------- Hava durumu (Open-Meteo) ---------------- */
+  /* ---------------- Hava durumu (Open-Meteo · çoklu model) ---------------- */
+  const WX_MODELS = [
+    ['auto', 'Otomatik', 'Open-Meteo'],
+    ['ecmwf_ifs025', 'ECMWF', 'ECMWF (Avrupa)'],
+    ['gfs_seamless', 'NOAA GFS', 'NOAA GFS (ABD)'],
+    ['icon_seamless', 'DWD ICON', 'DWD ICON (Almanya)'],
+    ['metno_seamless', 'MET Norway', 'MET Norway (Yr)'],
+  ];
+  const EQ_SRCS = ['Tümü', 'Kandilli', 'AFAD', 'EMSC', 'USGS', 'INGV'];
+  const wxModelId = () => { const m = LS.get('afet.wxModel', 'auto'); return WX_MODELS.some((x) => x[0] === m) ? m : 'auto'; };
+  const wxModelMeta = (id) => WX_MODELS.find((x) => x[0] === id) || WX_MODELS[0];
+
   let WX = LS.get('afet.wx', null);
   async function fetchWeather(force) {
-    if (!force && WX && Date.now() - WX.ts < CFG.hwTtl && WX.days && WX.days[0] === TODAY) return WX;
+    const model = wxModelId();
+    if (!force && WX && WX.model === model && Date.now() - WX.ts < CFG.hwTtl && WX.days && WX.days[0] === TODAY) return WX;
     const P = points(); const data = {}; let days = null; const errs = [];
     const chunks = []; for (let i = 0; i < P.length; i += 90) chunks.push(P.slice(i, i + 90));
+    const mParam = model && model !== 'auto' ? `&models=${encodeURIComponent(model)}` : '';
     await Promise.all(chunks.map(async (ch) => {
-      const u = `https://api.open-meteo.com/v1/forecast?latitude=${ch.map((p) => p.lat.toFixed(3)).join(',')}&longitude=${ch.map((p) => p.lng.toFixed(3)).join(',')}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max&current=temperature_2m,weather_code&timezone=Europe%2FIstanbul&forecast_days=8`;
+      const u = `https://api.open-meteo.com/v1/forecast?latitude=${ch.map((p) => p.lat.toFixed(3)).join(',')}&longitude=${ch.map((p) => p.lng.toFixed(3)).join(',')}&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max&current=temperature_2m,weather_code&timezone=Europe%2FIstanbul&forecast_days=8${mParam}`;
       try {
         let j = await getJSON(u); if (!Array.isArray(j)) j = [j];
         j.forEach((r, i) => {
           const p = ch[i]; if (!p || !r || !r.daily) return; days = days || r.daily.time;
-          data[p.id] = { now: r.current ? [Math.round(r.current.temperature_2m), r.current.weather_code] : null, c: r.daily.weather_code, mx: r.daily.temperature_2m_max.map(Math.round), mn: r.daily.temperature_2m_min.map(Math.round), p: r.daily.precipitation_sum.map((v) => +(+v || 0).toFixed(1)), pp: r.daily.precipitation_probability_max, g: r.daily.wind_gusts_10m_max.map(Math.round) };
+          const n = (r.daily.time || []).length;
+          const numArr = (a, fn) => (Array.isArray(a) ? a.map((v) => (v == null ? 0 : fn(v))) : new Array(n).fill(0));
+          data[p.id] = {
+            now: r.current && r.current.temperature_2m != null ? [Math.round(r.current.temperature_2m), r.current.weather_code] : null,
+            c: Array.isArray(r.daily.weather_code) ? r.daily.weather_code : new Array(n).fill(0),
+            mx: numArr(r.daily.temperature_2m_max, Math.round),
+            mn: numArr(r.daily.temperature_2m_min, Math.round),
+            p: numArr(r.daily.precipitation_sum, (v) => +(+v || 0).toFixed(1)),
+            pp: Array.isArray(r.daily.precipitation_probability_max) ? r.daily.precipitation_probability_max : null,
+            g: numArr(r.daily.wind_gusts_10m_max, Math.round),
+          };
         });
       } catch (e) { errs.push(e.message); }
     }));
     if (!days) throw new Error(errs[0] || 'Hava durumu alınamadı');
-    WX = { ts: Date.now(), days, data, eksik: P.length - Object.keys(data).length };
+    WX = { ts: Date.now(), model, days, data, eksik: P.length - Object.keys(data).length };
     if (!LS.trySet('afet.wx', WX)) LS.del('afet.wx');
     return WX;
   }
 
-  /* ---------------- Depremler (Kandilli + EMSC) ---------------- */
+  /* ---------------- Depremler (Kandilli + AFAD + EMSC + USGS + INGV) ---------------- */
   let EQ = LS.get('afet.eq', null);
+  function nearestPlace(lat, lng, fallback) {
+    let near = null; points().forEach((pt) => { const d = km(lat, lng, pt.lat, pt.lng); if (!near || d < near.d) near = { pt, d }; });
+    return near && near.d < 60 ? `${near.pt.ilceT === 'Merkez' ? near.pt.ilT : `${near.pt.ilceT} (${near.pt.ilT})`} çevresi${near.d < 8 ? '' : ` (${Math.round(near.d)} km)`}` : DB.trTitle(String(fallback || ''));
+  }
   async function fetchQuakes(force) {
-    if (!force && EQ && Date.now() - EQ.ts < CFG.eqTtl) return EQ;
+    if (!force && EQ && Array.isArray(EQ.raw) && Date.now() - EQ.ts < CFG.eqTtl) return EQ;
     const since = new Date(Date.now() - CFG.depremGun * 864e5).toISOString().slice(0, 19);
-    const list = []; const src = [];
-    const [k, e] = await Promise.allSettled([
+    const raw = []; const src = [];
+    const [k, af, e, us, ingv] = await Promise.allSettled([
       getJSON('https://api.orhanaydogdu.com.tr/deprem/kandilli/live?limit=500'),
+      getJSON('https://api.orhanaydogdu.com.tr/deprem/afad/live?limit=500'),
       getJSON(`https://www.seismicportal.eu/fdsnws/event/1/query?format=json&limit=600&minlat=35&maxlat=43&minlon=25&maxlon=45.5&minmag=2.5&orderby=time&starttime=${since}`),
+      getJSON(`https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&limit=300&minlatitude=35&maxlatitude=43&minlongitude=25&maxlongitude=45.5&minmagnitude=2.5&orderby=time&starttime=${since}`),
+      getJSON(`https://webservices.ingv.it/fdsnws/event/1/query?format=geojson&limit=200&minlat=35&maxlat=43&minlon=25&maxlon=45.5&minmag=2.5&starttime=${since}`),
     ]);
     if (k.status === 'fulfilled' && k.value && Array.isArray(k.value.result)) {
       src.push('Kandilli');
-      k.value.result.forEach((q) => { const c = q.geojson && q.geojson.coordinates; if (!c) return; list.push({ id: 'k' + q.earthquake_id, kaynak: 'Kandilli', yer: q.title, mag: +q.mag, derinlik: +q.depth, lat: +c[1], lng: +c[0], t: new Date(String(q.date_time).replace(' ', 'T') + '+03:00').getTime() }); });
+      k.value.result.forEach((q) => { const c = q.geojson && q.geojson.coordinates; if (!c) return; raw.push({ id: 'k' + q.earthquake_id, kaynak: 'Kandilli', yer: q.title, mag: +q.mag, derinlik: +q.depth, lat: +c[1], lng: +c[0], t: new Date(String(q.date_time).replace(' ', 'T') + '+03:00').getTime() }); });
+    }
+    if (af.status === 'fulfilled' && af.value && Array.isArray(af.value.result)) {
+      src.push('AFAD');
+      af.value.result.forEach((q) => { const c = q.geojson && q.geojson.coordinates; if (!c) return; raw.push({ id: 'a' + q.earthquake_id, kaynak: 'AFAD', yer: q.title, mag: +q.mag, derinlik: +q.depth, lat: +c[1], lng: +c[0], t: new Date(String(q.date_time).replace(' ', 'T') + '+03:00').getTime() }); });
     }
     if (e.status === 'fulfilled' && e.value && Array.isArray(e.value.features)) {
       src.push('EMSC');
       e.value.features.forEach((f) => {
         const p = f.properties || {};
-        // EMSC bölge adı geneldir ("Western Turkey"); en yakın ilçe adını kullan
-        let near = null; points().forEach((pt) => { const d = km(+p.lat, +p.lon, pt.lat, pt.lng); if (!near || d < near.d) near = { pt, d }; });
-        const yer = near && near.d < 60 ? `${near.pt.ilceT === 'Merkez' ? near.pt.ilT : `${near.pt.ilceT} (${near.pt.ilT})`} çevresi${near.d < 8 ? '' : ` (${Math.round(near.d)} km)`}` :DB.trTitle(String(p.flynn_region || ''));
-        const q = { id: 'e' + (p.unid || f.id), kaynak: 'EMSC', yer, mag: +p.mag, derinlik: +p.depth, lat: +p.lat, lng: +p.lon, t: new Date(p.time).getTime() };
-        // Kandilli kaydıyla aynı deprem ise (±90 sn, 40 km) atla
-        if (list.some((x) => x.kaynak === 'Kandilli' && Math.abs(x.t - q.t) < 90e3 && km(x.lat, x.lng, q.lat, q.lng) < 40)) return;
-        list.push(q);
+        raw.push({ id: 'e' + (p.unid || f.id), kaynak: 'EMSC', yer: nearestPlace(+p.lat, +p.lon, p.flynn_region), mag: +p.mag, derinlik: +p.depth, lat: +p.lat, lng: +p.lon, t: new Date(p.time).getTime() });
+      });
+    }
+    if (us.status === 'fulfilled' && us.value && Array.isArray(us.value.features)) {
+      src.push('USGS');
+      us.value.features.forEach((f) => {
+        const p = f.properties || {}; const c = f.geometry && f.geometry.coordinates; if (!c) return;
+        raw.push({ id: 'u' + f.id, kaynak: 'USGS', yer: nearestPlace(+c[1], +c[0], p.place), mag: +p.mag, derinlik: +c[2] || 0, lat: +c[1], lng: +c[0], t: Number(p.time) });
+      });
+    }
+    if (ingv.status === 'fulfilled' && ingv.value && Array.isArray(ingv.value.features)) {
+      src.push('INGV');
+      ingv.value.features.forEach((f) => {
+        const p = f.properties || {}; const c = f.geometry && f.geometry.coordinates; if (!c) return;
+        raw.push({ id: 'i' + (p.eventId || f.id), kaynak: 'INGV', yer: nearestPlace(+c[1], +c[0], p.place), mag: +p.mag, derinlik: +c[2] || 0, lat: +c[1], lng: +c[0], t: new Date(p.time).getTime() });
       });
     }
     if (!src.length) throw new Error('Deprem verisi alınamadı');
     const min = Date.now() - CFG.depremGun * 864e5;
-    EQ = { ts: Date.now(), src, list: list.filter((q) => q.t >= min && Number.isFinite(q.mag)).sort((a, b) => b.t - a.t) };
-    if (!LS.trySet('afet.eq', EQ)) LS.del('afet.eq');
+    const valid = raw.filter((q) => q.t >= min && Number.isFinite(q.mag));
+    // Tümü görünümü ve uyarılar için tekilleştirilmiş liste (öncelik: Kandilli > AFAD > EMSC > USGS > INGV)
+    const prio = { Kandilli: 1, AFAD: 2, EMSC: 3, USGS: 4, INGV: 5 };
+    const list = [];
+    valid.slice().sort((a, b) => (prio[a.kaynak] || 9) - (prio[b.kaynak] || 9) || b.t - a.t).forEach((q) => {
+      if (list.some((x) => Math.abs(x.t - q.t) < 90e3 && km(x.lat, x.lng, q.lat, q.lng) < 40)) return;
+      list.push(q);
+    });
+    list.sort((a, b) => b.t - a.t);
+    valid.sort((a, b) => b.t - a.t);
+    EQ = { ts: Date.now(), src, list, raw: valid };
+    if (!LS.trySet('afet.eq', EQ)) { EQ = { ts: Date.now(), src, list, raw: valid.slice(0, 600) }; if (!LS.trySet('afet.eq', EQ)) LS.del('afet.eq'); }
     return EQ;
   }
 
@@ -186,17 +239,22 @@
   /* ---------------- Ana sayfa kartı ---------------- */
   AFET.renderCard = (host, { tab } = {}) => {
     let cur = tab || LS.get('afet.tab', 'uyari'); let q = '';
+    let eqSrc = 'Tümü';
     let big = LS.get('afet.big', false); const page = {};
     host.innerHTML = `<div class="card afet-card" id="afet"><div class="card-head"><h3>${icon('shield')} Şube Risk Takibi · Afet ve Hava Durumu</h3><div class="actions"><span class="muted afet-ts" data-ts></span><button class="btn btn-sm" data-ref title="Verileri yenile">${icon('refresh', 'sm')}Yenile</button></div></div>
       <div class="card-body"><div class="afet-top" data-kpi></div>
       <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:10px;margin:14px 0 12px"><div class="seg" data-tabs>${[['uyari', 'Uyarılar'], ['deprem', 'Afetler'], ['hava', 'Hava Durumu'], ['harita', 'Harita']].map(([v, l]) => `<label><input type="radio" name="afetTab" value="${v}" ${cur === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div><div class="input-icon afet-q" data-qwrap>${icon('search', 'sm')}<input class="input" data-q placeholder="İl veya ilçe ara…" aria-label="İl veya ilçe ara"></div></div>
+      <div class="afet-srcbar" data-srcbar style="display:none"></div>
       <div data-body><div class="skeleton" style="height:120px"></div></div>
-      <p class="muted afet-src">Kaynak: deprem Kandilli Rasathanesi ve EMSC, hava tahmini Open-Meteo. Yağış eşikleri: ${CFG.yagisTurunc} mm/gün kuvvetli, ${CFG.yagisKirmizi} mm/gün çok kuvvetli. Deprem uyarısı M${fmtNum(CFG.depremMin, 1)} ve üzeri, son ${CFG.depremGun} gün.</p></div></div>`;
+      <p class="muted afet-src" data-srcfoot></p></div></div>`;
     const body = host.querySelector('[data-body]');
+    const srcBar = host.querySelector('[data-srcbar]');
+    const srcFoot = host.querySelector('[data-srcfoot]');
     const draw = (errs) => {
       if (!host.isConnected) return;
       const qa = quakeAlerts(); const ra = rainAlerts();
       const yagisSube = ra.reduce((s, a) => s + a.subeSayisi, 0); const depSube = new Set(qa.flatMap((a) => a.subeler.map((x) => x.s.kod))).size;
+      const wm = wxModelMeta(wxModelId());
       host.querySelector('[data-ts]').textContent = WX || EQ ? `Güncelleme: ${new Date(Math.max(WX ? WX.ts : 0, EQ ? EQ.ts : 0)).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}` : '';
       host.querySelector('[data-kpi]').innerHTML = [
         ['alert', qa.length ? 'danger' : 'success', 'Deprem Uyarısı', fmtInt(qa.length), `${depSube} şube etki alanında`],
@@ -205,12 +263,24 @@
         ['pin', '', 'Son 7 Gün Afet', EQ ? fmtInt(EQ.list.length) : '—', EQ ? `${EQ.src.join(' + ')} · M2,5+` : 'veri yok'],
       ].map(([ic, tone, l, v, f]) => `<div class="afet-kpi"><span class="kpi-icon ${tone}">${icon(ic, 'sm')}</span><div><small>${l}</small><b class="num">${v}</b><small>${f}</small></div></div>`).join('');
       host.querySelector('[data-qwrap]').style.display = cur === 'hava' || cur === 'deprem' ? '' : 'none';
+      const eqNames = EQ && EQ.src && EQ.src.length ? EQ.src.join(', ') : 'Kandilli, AFAD, EMSC, USGS, INGV';
+      srcFoot.textContent = `Kaynak: Deprem ${eqNames}, Hava Tahmini ${wm[2]}. Yağış eşikleri: ${CFG.yagisTurunc} mm/gün kuvvetli, ${CFG.yagisKirmizi} mm/gün çok kuvvetli. Deprem uyarısı M${fmtNum(CFG.depremMin, 1)} ve üzeri, son ${CFG.depremGun} gün.`;
+      // Kaynak / model seçim çubuğu
+      if (cur === 'deprem') {
+        srcBar.style.display = 'flex';
+        srcBar.innerHTML = `<span class="afet-srclbl">Deprem Kaynağı:</span>${EQ_SRCS.map((s) => `<button type="button" class="chip ${eqSrc === s ? 'on' : ''}" data-eqsrc="${esc(s)}">${esc(s)}</button>`).join('')}`;
+      } else if (cur === 'hava') {
+        srcBar.style.display = 'flex';
+        srcBar.innerHTML = `<span class="afet-srclbl">Hava Modeli:</span>${WX_MODELS.map(([id, l]) => `<button type="button" class="chip ${wxModelId() === id ? 'on' : ''}" data-wxm="${esc(id)}">${esc(l)}</button>`).join('')}`;
+      } else {
+        srcBar.style.display = 'none';
+      }
       const errHtml = errs && errs.length ? `<div class="notice warning" style="margin-bottom:12px">${icon('info', 'sm')}<span>Bazı veriler alınamadı (${esc(errs.join(', '))}). İnternet bağlantısını kontrol edip Yenile'ye basın.${WX || EQ ? ' Son kaydedilen veriler gösteriliyor.' : ''}</span></div>` : '';
       if (cur !== 'harita') {
         if (cur === 'uyari' && !WX && !EQ) { body.innerHTML = errHtml + '<p class="muted" style="margin:0">Veriler yükleniyor…</p>'; return; }
         if (cur === 'deprem' && !EQ) { body.innerHTML = errHtml + '<p class="muted" style="margin:0">Deprem verisi yok.</p>'; return; }
         if (cur === 'hava' && !WX) { body.innerHTML = errHtml + '<p class="muted" style="margin:0">Hava durumu verisi yok.</p>'; return; }
-        const all = cur === 'uyari' ? uyariItems(qa, ra) : cur === 'deprem' ? depremRows(q) : havaRows(q);
+        const all = cur === 'uyari' ? uyariItems(qa, ra) : cur === 'deprem' ? depremRows(q, eqSrc) : havaRows(q);
         if (cur === 'uyari' && !all.length) { body.innerHTML = errHtml + uyariEmpty(); return; }
         const size = big ? 10 : 5; const pages = Math.max(1, Math.ceil(all.length / size)); page[cur] = Math.min(Math.max(1, page[cur] || 1), pages);
         const slice = all.slice((page[cur] - 1) * size, page[cur] * size);
@@ -223,6 +293,18 @@
     };
     host.querySelector('[data-tabs]').addEventListener('change', (e) => { cur = e.target.value; LS.set('afet.tab', cur); draw(); });
     host.querySelector('[data-q]').addEventListener('input', (e) => { q = e.target.value; page.deprem = 1; page.hava = 1; draw(); });
+    srcBar.addEventListener('click', (e) => {
+      const es = e.target.closest('[data-eqsrc]');
+      if (es) { eqSrc = es.dataset.eqsrc; page.deprem = 1; draw(); return; }
+      const wm = e.target.closest('[data-wxm]');
+      if (wm) {
+        const next = wm.dataset.wxm;
+        if (next === wxModelId()) return;
+        LS.set('afet.wxModel', next);
+        body.innerHTML = '<div class="skeleton" style="height:120px"></div>';
+        fetchWeather(true).then(() => { draw(); toast(`Hava tahmini modeli: ${wxModelMeta(next)[2]}`); }).catch((err) => draw([err.message]));
+      }
+    });
     host.querySelector('[data-ref]').onclick = () => { body.innerHTML = '<div class="skeleton" style="height:120px"></div>'; AFET.refresh(true).then((err) => { if (!err.length) toast('Deprem ve Hava Durumu verileri güncellendi.'); }); };
     body.addEventListener('click', (e) => {
       const b = e.target.closest('[data-al]'); if (b) { const a = ACTS[+b.dataset.al]; if (a) openTalep(a); return; }
@@ -273,9 +355,10 @@
     return items;
   }
   const uyariEmpty = () => `<div class="empty" style="padding:22px"><div class="ill">${icon('checkCircle', 'lg')}</div><b>Aktif uyarı yok</b>Son ${CFG.depremGun} günde şubeleri etkileyen M${fmtNum(CFG.depremMin, 1)}+ deprem yok ve önümüzdeki 7 günde kuvvetli yağış beklenmiyor.</div>`;
-  function depremRows(q) {
+  function depremRows(q, srcFilter = 'Tümü') {
     const P = points(); const nq = UI.norm(q.trim());
-    return EQ.list.filter((x) => !nq || UI.norm(x.yer).includes(nq)).map((x) => {
+    const base = srcFilter && srcFilter !== 'Tümü' ? (EQ.raw || EQ.list).filter((x) => x.kaynak === srcFilter) : EQ.list;
+    return base.filter((x) => !nq || UI.norm(x.yer).includes(nq)).map((x) => {
       let best = null; P.forEach((p) => { if (!p.subeler.length) return; const d = km(x.lat, x.lng, p.lat, p.lng); if (!best || d < best.d) best = { p, d }; });
       const tone = x.mag >= 5 ? 'danger' : x.mag >= 4 ? 'warning' : x.mag >= CFG.depremMin ? 'info' : '';
       return `<tr><td class="nowrap">${new Date(x.t).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td><td><span class="badge ${tone}">M${fmtNum(x.mag, 1)}</span></td><td>${esc(x.yer)}</td><td class="right num">${fmtNum(x.derinlik, 1)}</td><td>${best ? `${esc(best.p.ilceT)}/${esc(best.p.ilT)} <span class="muted">(${Math.round(best.d)} km)</span>` : '—'}</td><td class="muted">${esc(x.kaynak)}</td></tr>`;

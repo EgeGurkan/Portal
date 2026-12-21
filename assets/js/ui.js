@@ -469,7 +469,7 @@
   // Liste filtreleme: hızlı durum çipi, arama, sütun filtreleri ve sıralama (ekran ve raporlar aynı mantığı kullanır)
   function filterRows(rows, cs, chips, s = {}) {
     if (chips && s.chip && s.chip !== 'all') rows = rows.filter((r) => (chips.test ? chips.test(r, s.chip) : String(r[chips.key]) === s.chip));
-    if (s.q) { const terms = norm(s.q).split(/\s+/).filter(Boolean); rows = rows.filter((r) => { const hay = norm(cs.map((c) => cellText(c, r)).join(' ')); return terms.every((t) => hay.includes(t)); }); }
+    if (s.q) { const terms = norm(s.q).split(/\s+/).filter(Boolean); rows = rows.filter((r) => { const hay = norm(cs.map((c) => cellText(c, r)).join(' ')); return terms.every((t) => hay.includes(t) || (t === 'atm' && hay.includes('bankamatik'))); }); }
     Object.keys(s.f || {}).forEach((k) => { const c = cs.find((x) => x.key === k); if (c && s.f[k]) rows = rows.filter((r) => matchFilter(c, r, s.f[k])); });
     if (s.sort) {
       const c = cs.find((x) => x.key === s.sort.key); const dir = s.sort.dir === 'desc' ? -1 : 1;
@@ -496,7 +496,7 @@
     function draw() {
       const terms = norm(input.value.trim()).split(/\s+/).filter(Boolean);
       const showAll = picked && picked.value === input.value;
-      const m = (x) => showAll || terms.every((t) => norm(`${x.label} ${x.sub || ''} ${x.value}`).includes(t));
+      const m = (x) => { if (showAll) return true; const hay = norm(`${x.label} ${x.sub || ''} ${x.value}`); return terms.every((t) => hay.includes(t) || (t === 'atm' && hay.includes('bankamatik'))); };
       const pri = items.filter((x) => topSet.has(x.value) && m(x)); const rest = items.filter((x) => !topSet.has(x.value) && m(x));
       shown = pri.concat(rest).slice(0, max); const total = pri.length + rest.length;
       act = Math.max(0, shown.findIndex((x) => picked && x.value === picked.value));

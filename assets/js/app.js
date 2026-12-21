@@ -230,19 +230,26 @@
       }
       // boyutlandırma
       enableDense();
+      try { rs.setPointerCapture && rs.setPointerCapture(e.pointerId); } catch (_) {}
       const gap = parseFloat(getComputedStyle(grid).columnGap) || 16; const colW = (grid.clientWidth + gap) / 12;
       const r0 = w.getBoundingClientRect(); const x0 = e.clientX, y0 = e.clientY;
-      let sp = Math.round((r0.width + gap) / colW), h = Math.round(r0.height);
+      const wid = w.dataset.w || '';
+      const minH = wid.startsWith('kpi') ? 110 : wid === 'afet' ? 220 : 150;
+      let sp = Math.round((r0.width + gap) / colW), h = Math.max(minH, Math.round(r0.height));
       const tag = document.createElement('span'); tag.className = 'hw-size'; w.appendChild(tag); w.classList.add('resizing');
       const show = () => { tag.textContent = `${sp}/12 · ${h} px`; };
       show();
       const mv = (ev) => {
         sp = Math.min(12, Math.max(3, Math.round((r0.width + (ev.clientX - x0) + gap) / colW)));
-        h = Math.max(120, Math.round((r0.height + (ev.clientY - y0)) / 10) * 10);
+        h = Math.max(minH, Math.round((r0.height + (ev.clientY - y0)) / 10) * 10);
         w.style.gridColumn = `span ${sp}`; w.style.height = `${h}px`; w.classList.add('sized'); pack(w); show();
       };
-      const up = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); tag.remove(); w.classList.remove('resizing'); pack(w); const id = w.dataset.w; save((l) => { l.span[id] = sp; l.h[id] = h; }); };
-      document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up);
+      const up = () => {
+        document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
+        tag.remove(); w.classList.remove('resizing'); pack(w);
+        const id = w.dataset.w; save((l) => { l.span[id] = sp; l.h[id] = h; });
+      };
+      document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
     });
     grid.addEventListener('dblclick', (e) => { const rs = e.target.closest('.hw-rs'); if (!rs) return; const w = rs.closest('.hw'); w.style.height = ''; w.classList.remove('sized'); requestAnimationFrame(() => pack(w)); const id = w.dataset.w; save((l) => { delete l.h[id]; }); });
   }
@@ -369,17 +376,21 @@
   const navGroups = LS.get('navGroups', {}); // { 'modül/grup': true|false } — kullanıcının açtığı/kapattığı gruplar
   const closedMods = new Set();
   let navQuery = '';
+  let lastNavRoute = '';
   const TOP_ICON = { 'bina-kartlari': 'building', 'sube-kartlari': 'store', 'tum-gayrimenkuller': 'grid', yeni: 'plus' };
   function currentRoute() { return location.hash || '#/'; }
-  function renderNav() {
+  function renderNav(opts = {}) {
     const nav = $('#nav'); if (!nav) return;
+    const prevScroll = nav.scrollTop;
     const c = counts(); const r = currentRoute(); const rp = r.split('?')[0];
+    const routeChanged = rp !== lastNavRoute;
+    lastNavRoute = rp;
     const terms = norm(navQuery.trim()).split(/\s+/).filter(Boolean); const q = terms.length > 0;
     const hl = (s) => { if (!q) return esc(s); const n = norm(s); let best = null; terms.forEach((t) => { const i = n.indexOf(t); if (i >= 0 && (!best || t.length > best[1])) best = [i, t.length]; }); if (!best) return esc(s); const [i, len] = best; return esc(s.slice(0, i)) + '<mark>' + esc(s.slice(i, i + len)) + '</mark>' + esc(s.slice(i + len)); };
     const leafHref = (m, l) => l.href || `#/m/${m.id}/${l.id}`;
     const LB = { 'talep/acik-is-emirlerim': [c.atama, 'warn'], 'satinalma/onayimda': [c.onay, 'danger'], 'satinalma/olusturdugum': [c.taslak, ''], 'talep/aksiyon-bekleyen-gorevlerim': [c.gorev, c.gorevLate ? 'danger' : 'warn'], 'insaat/aksiyon-bekleyen-faturalarim': [c.fatura, 'warn'], 'insaat/onayimdaki-faturalar': [c.faturaMy, 'danger'], 'insaat/aksiyon-bekleyen-projelerim': [c.proje, ''] };
     const lb = (m, l) => LB[`${m.id}/${l.id}`] || [0, ''];
-    const matches = (m, g, l) => terms.every((t) => norm(`${m.label} ${g ? g.group : ''} ${l.label} ${l.kw || ''}`).includes(t));
+    const matches = (m, g, l) => { const hay = norm(`${m.label} ${g ? g.group : ''} ${l.label} ${l.kw || ''}`); return terms.every((t) => hay.includes(t) || (t === 'atm' && hay.includes('bankamatik'))); };
     const leafHtml = (m, l, top) => { const [n, tone] = lb(m, l); return `<a class="nav-leaf ${top ? 'top' : ''} ${rp === leafHref(m, l) ? 'active' : ''}" href="${leafHref(m, l)}" data-mid="${m.id}" data-lid="${l.id}" data-ic="${esc(l.icon || m.icon || 'file')}" title="${esc(l.desc || l.label)}">${top ? icon(TOP_ICON[l.id] || 'file', 'sm') : ''}<span class="nl">${hl(l.label)}</span>${n ? `<span class="nb ${tone}">${n}</span>` : ''}</a>`; };
     const favs = LS.get('favs', []);
     let html = `<a class="nav-item ${rp === '#/' || rp === '#' ? 'active' : ''}" href="#/">${icon('home')}<span class="label">Ana Sayfa</span></a>`;
@@ -420,7 +431,11 @@
     if (!q) html += `<div class="nav-section">Diğer</div><a class="nav-item ${rp === '#/atolye' ? 'active' : ''}" href="#/atolye">${icon('table')}<span class="label">Atölye</span></a><a class="nav-item ${rp === '#/raporlar' ? 'active' : ''}" href="#/raporlar" data-ic="calendar">${icon('calendar')}<span class="label">Otomatik Raporlama</span></a><a class="nav-item ${rp === '#/menkuller' ? 'active' : ''}" href="#/menkuller" data-ic="box">${icon('box')}<span class="label">Depo Menkulleri</span></a><a class="nav-item ${rp === '#/takvim' ? 'active' : ''}" href="#/takvim">${icon('clock')}<span class="label">Vade Takvimi</span></a>`;
     nav.innerHTML = html;
     renderRadar(); renderSaveState();
-    const al = nav.querySelector('.nav-leaf.active'); if (al && !navQuery) { const nr = nav.getBoundingClientRect(), ar = al.getBoundingClientRect(); if (ar.top < nr.top || ar.bottom > nr.bottom) al.scrollIntoView({ block: 'center' }); }
+    if (opts.preserveScroll || !routeChanged) {
+      nav.scrollTop = prevScroll;
+    } else {
+      const al = nav.querySelector('.nav-leaf.active'); if (al && !navQuery) { const nr = nav.getBoundingClientRect(), ar = al.getBoundingClientRect(); if (ar.top < nr.top || ar.bottom > nr.bottom) al.scrollIntoView({ block: 'center' }); }
+    }
     updateBell();
     document.querySelectorAll('.bottom-nav a').forEach((a) => a.classList.toggle('active', a.dataset.m ? r.includes(`/${a.dataset.m}/`) || (a.dataset.m === 'satinalma' && r.startsWith('#/sa')) : r === '#/'));
   }
@@ -454,7 +469,7 @@
       </aside>
       <div class="main">
         <header class="topbar">
-          <button class="icon-btn menu-toggle" id="menuBtn" aria-label="Menüyü aç">${icon('menu')}</button><a class="top-brand brand-mark" href="#/" aria-label="İşleyiş Portal Ana Sayfa" title="İşleyiş Portal">${BRAND_ICON}</a>
+          <button class="icon-btn menu-toggle" id="menuBtn" aria-label="Menüyü aç">${icon('menu')}</button><a class="top-brand brand-mark" id="topBrandBtn" href="#/" aria-label="İşleyiş Portal Ana Sayfa" title="Ana sayfaya git ve menü ağacını küçült">${BRAND_ICON}</a>
           <button class="search-trigger" id="searchBtn" aria-label="Ara">${icon('search', 'sm')}<span class="grow"><span class="st-long">Bina, şube, proje, form ara…</span><span class="st-short">Ara…</span></span><span class="kbd-wrap row" style="gap:3px"><span class="kbd">Ctrl</span><span class="kbd">K</span></span></button>
           <div class="top-actions">
             <span id="radar" class="radar" data-tour="radar"></span>
@@ -483,9 +498,9 @@
         if (app.classList.contains('collapsed')) { app.classList.remove('collapsed'); LS.set('collapsed', false); openMods.add(id); closedMods.delete(id); }
         else if (m.classList.contains('open')) { openMods.delete(id); closedMods.add(id); }
         else { openMods.add(id); closedMods.delete(id); }
-        LS.set('openMods', [...openMods]); renderNav(); return;
+        LS.set('openMods', [...openMods]); renderNav({ preserveScroll: true }); return;
       }
-      const g = e.target.closest('[data-group]'); if (g) { if (navQuery.trim()) return; navGroups[g.dataset.group] = !g.classList.contains('open'); LS.set('navGroups', navGroups); renderNav(); return; }
+      const g = e.target.closest('[data-group]'); if (g) { if (navQuery.trim()) return; navGroups[g.dataset.group] = !g.classList.contains('open'); LS.set('navGroups', navGroups); renderNav({ preserveScroll: true }); return; }
       if (e.target.closest('[data-palette]')) { openPalette(navQuery.trim()); return; }
       // İşlerim / Favoriler kısayolu: menü ağacı o sayfanın modülüne ve grubuna açılır, diğer her şey kapanır
       const sc = e.target.closest('a.nav-item[href^="#/m/"]'); if (sc) { focusTree(sc.getAttribute('href')); renderNav(); }
@@ -500,8 +515,19 @@
     sb.addEventListener('touchend', () => { if (sx == null) return; sb.style.transition = ''; sb.style.transform = ''; if (horiz && sdx < -60) closeNav(); sx = null; });
     $('#navFilter').addEventListener('input', (e) => { navQuery = e.target.value; renderNav(); });
     $('#navFilter').addEventListener('keydown', (e) => { if (e.key === 'Enter') { const a = $('#nav .nav-leaf'); a && a.click(); } if (e.key === 'Escape') { e.target.value = ''; navQuery = ''; renderNav(); } });
-    // Menü başlığı: ağacı küçültür ve ana sayfaya gider
+    // Menü başlığı ve küçük ekran üst çubuk logosu: ağacı küçültür ve ana sayfaya gider
     $('#brandBtn').onclick = () => { if (!app.classList.contains('collapsed')) APP.collapseTree(); if ((location.hash || '#/') !== '#/') location.hash = '#/'; closeNav(); };
+    $('#topBrandBtn').onclick = (e) => { e.preventDefault(); closeBottomPop(); APP.collapseTree(); if ((location.hash || '#/') !== '#/') location.hash = '#/'; closeNav(); };
+    // Küçük ekranda alt menü modül butonları: sidebar temasında kategori popup'ı açar
+    const bnav = document.querySelector('.bottom-nav');
+    if (bnav) bnav.addEventListener('click', (e) => {
+      const a = e.target.closest('a'); if (!a) return;
+      const mid = a.dataset.m;
+      if (!mid) { closeBottomPop(); return; }
+      e.preventDefault();
+      if (bnavPopMod === mid) { closeBottomPop(); return; }
+      openBottomPop(mid);
+    });
     $('#collapseBtn').onclick = () => { app.classList.toggle('collapsed'); LS.set('collapsed', app.classList.contains('collapsed')); };
     $('#menuBtn').onclick = openNav;
     $('#searchBtn').onclick = openPalette;
@@ -522,6 +548,39 @@
     LS.set('openMods', [...openMods]); LS.set('navGroups', navGroups);
   }
   APP.focusTree = focusTree;
+  let bnavPopMod = null;
+  function closeBottomPop() {
+    bnavPopMod = null;
+    document.querySelectorAll('.bnav-pop, .bnav-scrim').forEach((n) => n.remove());
+    document.querySelectorAll('.bottom-nav a.pop-open').forEach((a) => a.classList.remove('pop-open'));
+  }
+  function openBottomPop(mid) {
+    closeBottomPop();
+    const m = PAGES.MODULES.find((x) => x.id === mid); if (!m) return;
+    bnavPopMod = mid;
+    const rp = currentRoute().split('?')[0];
+    const c = counts();
+    const LB = { 'talep/acik-is-emirlerim': [c.atama, 'warn'], 'satinalma/onayimda': [c.onay, 'danger'], 'satinalma/olusturdugum': [c.taslak, ''], 'talep/aksiyon-bekleyen-gorevlerim': [c.gorev, c.gorevLate ? 'danger' : 'warn'], 'insaat/aksiyon-bekleyen-faturalarim': [c.fatura, 'warn'], 'insaat/onayimdaki-faturalar': [c.faturaMy, 'danger'], 'insaat/aksiyon-bekleyen-projelerim': [c.proje, ''] };
+    const leafHref = (l) => l.href || `#/m/${m.id}/${l.id}`;
+    const leafRow = (l) => {
+      const [n, tone] = LB[`${m.id}/${l.id}`] || [0, ''];
+      return `<a class="nav-leaf ${rp === leafHref(l) ? 'active' : ''}" href="${leafHref(l)}"><span class="nl">${esc(l.label)}</span>${n ? `<span class="nb ${tone}">${n}</span>` : ''}</a>`;
+    };
+    let body = '';
+    m.tree.forEach((n) => {
+      if (!n.group) { body += leafRow(n); return; }
+      const items = n.items.filter((l) => !l.yonetici || APP.isYonetici()); if (!items.length) return;
+      body += `<div class="bnav-grp"><div class="bnav-grp-t">${icon(n.icon || 'layers', 'sm')}<span>${esc(n.group)}</span></div><div class="bnav-grp-items">${items.map(leafRow).join('')}</div></div>`;
+    });
+    const scrim = document.createElement('div'); scrim.className = 'bnav-scrim'; scrim.onclick = closeBottomPop;
+    const pop = document.createElement('div'); pop.className = 'bnav-pop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', m.label);
+    pop.innerHTML = `<div class="bnav-pop-head"><span class="bnav-pop-ic">${icon(m.icon)}</span><b>${esc(m.label)}</b><span class="grow"></span><button type="button" class="icon-btn sm" data-bclose aria-label="Kapat">${icon('x', 'sm')}</button></div><div class="bnav-pop-body">${body}</div>`;
+    pop.addEventListener('click', (e) => { if (e.target.closest('[data-bclose]') || e.target.closest('a')) closeBottomPop(); });
+    document.body.appendChild(scrim); document.body.appendChild(pop);
+    const btn = document.querySelector(`.bottom-nav a[data-m="${mid}"]`); if (btn) btn.classList.add('pop-open');
+  }
+  window.addEventListener('hashchange', closeBottomPop);
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && bnavPopMod) closeBottomPop(); });
   function removeScrim() { document.querySelectorAll('.scrim').forEach((s) => s.remove()); }
   // Mobil menü açıkken yalnızca menü kayar (sayfa kilitlenir); karartmaya dokunmak veya sola kaydırmak menüyü kapatır
   function openNav() { const app = $('#app'); if (!app) return; app.classList.add('nav-open'); document.documentElement.classList.add('nav-lock'); if (!$('.scrim')) { const s = document.createElement('div'); s.className = 'scrim'; s.onclick = closeNav; let x0 = null; s.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true }); s.addEventListener('touchend', (e) => { if (x0 != null && e.changedTouches[0].clientX - x0 < -40) closeNav(); x0 = null; }); document.body.appendChild(s); } }
@@ -968,7 +1027,7 @@
         items = recent.slice(0, 5).concat(favs.slice(0, 4), actions); return;
       }
       const terms = q.split(/\s+/);
-      const match = (x) => { const hay = x.k || norm(`${x.t} ${x.s}`); return terms.every((t) => hay.includes(t)); };
+      const match = (x) => { const hay = x.k || norm(`${x.t} ${x.s}`); return terms.every((t) => hay.includes(t) || (t === 'atm' && hay.includes('bankamatik'))); };
       const out = []; const per = {};
       [...actions, ...pages, ...buildIndex()].forEach((x) => { if (match(x)) { per[x.g] = (per[x.g] || 0) + 1; if (per[x.g] <= (x.g === 'Sayfalar' ? 6 : 5)) out.push(x); } });
       items = out;
@@ -1003,6 +1062,7 @@
       { el: '#sidebar', title: 'Tek Menüde İki Sistem', text: 'İşleyiş (İnşaat, Emlak, Talep Yönetimi) ve Kibele (Satın Alma) artık aynı menüde. Üstteki kutuyla menüde anında arama yapabilirsiniz.' },
       { el: '.nav-item[href="#/atolye"]', title: 'Atölye', text: 'Kod bilmeden platform verilerini bir çalışma sayfasına çekin, şube koduna göre eşleştirin, renklendirin, kaydedip paylaşın ve Excel\'e aktarın.' },
       { el: '.nav-item[href="#/raporlar"]', title: 'Otomatik Raporlama', text: 'Herhangi bir liste sayfasını veya Atölye çalışmasını günlük, haftalık ya da aylık Excel raporu olarak zamanlayın; raporlar indirilmeye hazırlanır veya e-postayla gönderilir.' },
+      { el: '.nav-item[href="#/menkuller"]', title: 'Depo Menkulleri', text: 'TUTOM, ATOM ve Kule depolarındaki menkulleri numaralarıyla takip edin; yeni menkul ekleyin ve seçtiğiniz menkulleri tek tıkla şube demirbaş kayıt talebi e-postasına aktarın.' },
       { el: '.nav-item[href="#/takvim"]', title: 'Vade Takvimi', text: 'DASK, emlak vergisi, proje etap ve hedef tarihleri, görev hedefleri ve fatura vadeleri tek zaman çizelgesinde; 30, 60 ve 90 günlük filtrelerle.' },
       { el: '#searchBtn', title: 'Her Şeyi Arayın', text: '<span class="kbd">Ctrl</span> + <span class="kbd">K</span> ile bina, şube, proje, görev veya form numarasını yazıp doğrudan kaydı açın.' },
       { el: '[data-tour=radar]:not(:empty)', title: 'Eksik Veri ve Risk Radarı', text: 'Zorunlu alanı boş kalan kayıtlar ve kritik gecikmeler burada sayılır. Tıklayınca kayıt türüne ve disipline göre döküm açılır; seçtiğinizde liste yalnızca o satırlarla açılır.' },
@@ -1014,6 +1074,8 @@
       { el: '#notlar', title: 'Yönetici Notları', text: 'Yöneticilerin size gönderdiği son tarihli görevler burada, kalan süre sayacıyla görünür. Süresi yaklaşan veya geçen notlar kartı parlatır.' },
       { el: '[data-tour=kpi]', title: 'Size Ait İşler', text: 'Onayınızı bekleyen formlar, aksiyon bekleyen görevler ve projeleriniz tek bakışta. Kartlara tıklayarak listeye gidin.' },
       { el: '#afet', title: 'Şube Risk Takibi', text: 'Şubelerin yakınındaki depremler ve 7 günlük kuvvetli yağış uyarıları. Uyarıdan tek tıkla hasar tespit talebi açabilirsiniz.' },
+      { el: '.nt-fab', title: 'Notlarım', text: 'Kendinize hızlı notlar alın. Notlarınız yalnızca bu tarayıcıda saklanır; istediğiniz zaman sağ alttan açıp düzenleyebilirsiniz.' },
+      { el: '.as-fab', title: 'Portal Asistanı', text: 'Şube, bina, proje, görev, fatura ve firma kayıtlarıyla ilgili doğal Türkçe sorular sorun; sayma, listeleme ve eksikleri anında görün.' },
     ].filter((s) => document.querySelector(s.el)), () => LS.set('toured', true)), 250);
   }
 
@@ -1100,7 +1162,7 @@
   function renderGuide(root) {
     const faq = [
       ['İşleyiş ve Kibele ekranları nerede?', 'Sol menüdeki modüller eski sistemlerin ağaç yapısını korur: İnşaat Yönetimi, Emlak Yönetimi ve Talep Yönetimi İşleyiş’ten; Satın Alma (Kibele) ise Bana Ait Formlar, Bölüm ve Kurum, Tedarikçi ve Raporlar gruplarıyla Kibele’den gelir. Size iş düşen ekranlar menünün en üstündeki “İşlerim” bölümünde sayılarıyla listelenir.'],
-      ['Aradığım ekranı menüde bulamıyorum', 'Menünün üstündeki arama kutusuna yazın: ekran adlarının yanında modül, grup ve eş anlamlı kelimelerle de eşleşir (örn. “sigorta”, “ATM”, “arıza”, “bütçe”). Menüde yoksa “Kayıtlarda ara” ile bina, şube, proje veya form numarasını arayabilirsiniz.'],
+      ['Aradığım ekranı menüde bulamıyorum', 'Menünün üstündeki arama kutusuna yazın: ekran adlarının yanında modül, grup ve eş anlamlı kelimelerle de eşleşir (örn. “sigorta”, “Bankamatik”, “arıza”, “bütçe”). Menüde yoksa “Kayıtlarda ara” ile bina, şube, proje veya form numarasını arayabilirsiniz.'],
       ['Listelerde nasıl filtre uygularım?', 'Her listenin üstünde hızlı arama kutusu ve durum çipleri bulunur. Huni simgesi sütun filtrelerini açar; sayısal sütunlarda ">1000" veya "<500" gibi karşılaştırmalar yazabilirsiniz. Sütun başlığına tıklayarak sıralayın.'],
       ['Excel’e nasıl aktarırım?', 'Liste araç çubuğundaki indirme simgesi, o an filtrelenmiş kayıtları Excel (.xlsx) olarak indirir. Satır seçerek yalnızca seçilenleri indirebilir, düzenlediğiniz dosyayı yükleme simgesiyle geri yükleyebilirsiniz. Düzenli rapor için Raporu Zamanla’yı kullanın.'],
       ['Satın alma talebi taslağım kaybolur mu?', 'Hayır. Sihirbazdaki her değişiklik otomatik olarak taslak kaydedilir; “İşlerim › Taslak formlarım” veya “Satın Alma › Bana Ait Formlar › Oluşturduğum Talepler” listesinin en üstündeki taslaktan kaldığınız adımdan devam edebilirsiniz.'],
@@ -1113,7 +1175,7 @@
       ['Atölye ne işe yarar?', 'Sütun Ekle ile “çalışma ruhsatı”, “metrekare” gibi bir kavram yazın, önerilen alanı seçin. Ya tüm kayıtlar listelenir ya da soldaki sütundaki şube kodu/adına göre eşleştirilip getirilir. Hücreleri renklendirebilir, iki sütunu karşılaştırabilir, Excel’e aktarabilir veya Excel’den liste yükleyip zenginleştirebilirsiniz.'],
       ['Firmaya nasıl görev atarım?', 'Yeni talep açıldığında iş emri otomatik olarak şubenin sorumlu mimarına gider. İş emri sizdeyse “İşlerim › Görev ataması bekleyenler” bağlantısından (Talep Yönetimi › İş Emirleri › Açık İş Emirlerim, “Görev Ataması Bekleyen” görünümü) satıra tıklayıp “Firmaya görev ata” deyin. Firmalar hakedişi girilmemiş iş sayılarıyla, en boş olan en üstte listelenir: yeşil önerilen, turuncu orta, kırmızı yoğun. Görevin hakedişi girildiğinde firmanın iş sayısı düşer.'],
       ['Yeni firma nasıl eklenir?', 'Talep Yönetimi › Tanımlar ve Raporlar › Firmalar ve İş Yükü ekranından “Yeni firma” ile ekleyin. A, B ve C firmaları varsayılan olarak tanımlıdır; pasifleştirilen firmalar atama listesinde görünmez.'],
-      ['Deprem ve yağış uyarıları nereden geliyor?', 'Ana sayfadaki Şube Risk Takibi kartı depremleri Kandilli Rasathanesi ve EMSC’den, 8 günlük hava tahminini Open-Meteo’dan alır; 81 il ve şubesi olan tüm ilçeler izlenir. Şubeye yakın M3,5+ depremler ve günlük 20 mm üzeri yağış (50 mm üzeri kırmızı) uyarı olarak gösterilir.'],
+      ['Deprem ve yağış uyarıları nereden geliyor?', 'Ana sayfadaki Şube Risk Takibi kartı depremleri Kandilli Rasathanesi, AFAD, EMSC, USGS ve INGV’den, 8 günlük hava tahminini Open-Meteo üzerinden (Otomatik, ECMWF, NOAA GFS, DWD ICON ve MET Norway modelleriyle) alır; 81 il ve şubesi olan tüm ilçeler izlenir. Şubeye yakın M3,5+ depremler ve günlük 20 mm üzeri yağış (50 mm üzeri kırmızı) uyarı olarak gösterilir.'],
       ['Otomatik Excel raporu nasıl kurulur?', 'Herhangi bir liste sayfasında “Raporu zamanla”ya ya da Diğer › Otomatik Raporlama’ya gidin; sayfayı, sıklığı (günlük/haftalık/aylık), saati ve teslim şeklini seçin. Rapor zamanı gelince .xlsx olarak hazırlanır, tarayıcıda indirilmeyi bekler veya tanımlı e-posta servisiyle gönderilir. Zamanlayıcı portal açıkken çalışır.'],
       ['Portal Asistanı ne yapar?', 'Sağ alttaki Asistan düğmesine “Ataşehir/İstanbul şubesi çalışma ruhsatı var mı?” veya “2026-0624 metrekaresi kaç?” gibi doğal Türkçe sorular yazın. Asistan soruyu kayıt ve alan kimliğiyle eşleştirir, cevabın altında Kayıt ID ve Alan ID gösterir, karta tek tıkla götürür. “peki bütçesi?” gibi takip soruları aynı kayıt üzerinden cevaplanır. İnternet veya yapay zekâ servisi kullanmaz.'],
       ['Kayıtlı görünüm nedir?', 'Liste ekranlarının üstündeki sekmeler hazır görünümlerdir: Geciken İşler, Son 30 Gün, Eksik Verisi Olan, Sorumluluğumdakiler. Kendi arama, durum ve sütun filtrelerinizi “Görünümü Kaydet” ile adlandırıp tek tıkla açabilirsiniz.'],

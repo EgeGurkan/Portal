@@ -54,7 +54,7 @@
      Talep süresiyle onaylanan yetki "bitis" tarihine kadar (dahil) geçerlidir, sonra kendiliğinden kapanır.
      Süresiz ama değişiklikleri onaya tabi yetkiler de bu yolla tutulur (bitis = SURESIZ). */
   const SURESIZ = '9999-12-31';
-  const SURELER = [[1, '1 gün'], [3, '3 gün'], [7, '1 hafta'], [14, '2 hafta'], [30, '1 ay'], [90, '3 ay'], [0, 'Süresiz'], [-1, 'Belirli bir tarihe kadar']];
+  const SURELER = [[1, '1 gün'], [7, '1 hafta'], [30, '1 ay'], [0, 'Süresiz'], [-1, 'Belirli bir tarihe kadar']];
   const sureLbl = (g, tarih) => { g = Number(g) || 0; if (g === -1) return tarih ? `${fmtDate(tarih)} tarihine kadar` : 'Belirli bir tarihe kadar'; const s = SURELER.find((x) => x[0] === g); return s ? s[1] : `${g} gün`; };
   const bitisLbl = (t) => (!t.bitis ? 'Süresiz' : t.bitis === SURESIZ ? 'Süresiz' : `${fmtDate(t.bitis)} tarihine kadar`);
   const aktifSureli = (t) => t.durum === 'Onaylandı' && !!t.bitis && t.bitis >= TODAY();
