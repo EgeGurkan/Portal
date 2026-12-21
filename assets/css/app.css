@@ -1535,3 +1535,18 @@ body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-selec
 @media (max-width: 350px) { .topbar .top-brand { display: none; } }
 .menu-toggle { flex: none; }
 @media (max-width: 420px) { .topbar:has(.vekalet-pill) .top-brand { display: none; } }
+/* Telefonda pencere altındaki düğmeler sığmazsa alt satıra iner */
+@media (max-width: 720px) { .modal-foot { flex-wrap: wrap; padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); } .modal-foot .btn { flex: 1 1 auto; justify-content: center; margin-right: 0 !important; } .modal-foot .grow { flex: 0 0 0; } }
+/* Süs çizimi düğmelerin üstüne binse de tıklamayı kesmez */
+.hero svg.deco { pointer-events: none; }
+/* Telefon kart görünümünde uzun durum etiketi alt satıra iner */
+@media (max-width: 720px) { .table-wrap.cards td .badge { white-space: normal; text-align: left; line-height: 1.35; padding: 3px 9px; } .table-wrap.cards td > * { min-width: 0; } }
+/* Uzun şube adları (Dulkadiroğlu/Kahramanmaraş) başlığı taşırmaz */
+.detail-head h1, .page-head h1, .card-head h3 { overflow-wrap: break-word; min-width: 0; }
+@media (max-width: 720px) { .detail-head > .actions { flex: 1 1 100%; } .detail-head > .detail-icon + div { flex: 1 1 calc(100% - 80px) !important; } }
+/* Küçük ekranda uyarı paneli yapışkan kalıp sekmeleri kapatmaz */
+@media (max-width: 900px), (max-height: 600px) { .warn-panel { position: static !important; } }
+@media (max-width: 720px) { .detail-head .meta .badge { white-space: normal; line-height: 1.35; padding: 3px 9px; } }
+.hero .hero-actions { position: relative; z-index: 1; }
+/* Tablette özet kartları ikişerli */
+@media (min-width: 560px) and (max-width: 1000px) { .home-grid > .hw[data-w^=kpi] { grid-column: span 6 !important; } }

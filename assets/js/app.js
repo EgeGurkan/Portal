@@ -1060,7 +1060,7 @@
     closeBottomPop(); APP.collapseTree();
     if (location.hash !== '#/' && location.hash !== '') location.hash = '#/';
     window.scrollTo(0, 0);
-    tourTimer = setTimeout(() => UI.tour([
+    tourTimer = setTimeout(() => /^#?\/?$/.test(location.hash) && UI.tour([
       // Sıra ekrandaki konuma göre: sol menü → üst çubuk (soldan sağa) → ana sayfa (yukarıdan aşağıya)
       { el: '#sidebar', title: 'Tek Menüde İki Sistem', text: 'İşleyiş (İnşaat, Emlak, Talep Yönetimi) ve Kibele (Satın Alma) artık aynı menüde. Üstteki kutuyla menüde anında arama yapabilirsiniz.' },
       { el: '.nav-item[href="#/atolye"]', title: 'Atölye', text: 'Kod bilmeden platform verilerini bir çalışma sayfasına çekin, şube koduna göre eşleştirin, renklendirin, kaydedip paylaşın ve Excel\'e aktarın.' },
@@ -1311,7 +1311,7 @@
       if (act === 'del') { c.custom = c.custom.filter((x) => x.id !== id); save(c); toast('Özel kısayol silindi'); return; }
       if (act === 'edit') { recordCombo(shortcuts().find((s) => s.id === id).l, (keys) => { const t = taken(keys, id); if (t) { toast(`${keys} zaten “${esc(t.l)}” için kullanılıyor`, { type: 'error' }); return false; } const cu = c.custom.find((x) => x.id === id); if (cu) cu.keys = keys; else c.keys[id] = keys; save(c); toast(`Kısayol ${esc(keys)} olarak ayarlandı`); return true; }); return; }
       if (act === 'add') {
-        const pages = [['#/', 'Ana Sayfa'], ['#/yetkiler', 'Kullanıcılar ve Yetkiler'], ['#/ozet', 'İş Özeti'], ['#/takvim', 'Vade Takvimi'], ['#/atolye', 'Atölye'], ['#/raporlar', 'Otomatik Raporlama'], ['#/eksik', 'Eksik Verilerim'], ['#/kurallar', 'Kural Ayarları'], ['#/ayarlar', 'Ayarlar'], ['#/kilavuz', 'Kullanım Kılavuzu'], ['#/sa/yeni', 'Yeni Satın Alma Talebi']].concat(PAGES.LEAVES.filter((x) => x.leaf.ds || x.leaf.report).map((x) => [`#/m/${x.mod.id}/${x.leaf.id}`, `${x.mod.label} › ${x.leaf.label}`]));
+        const pages = [['#/', 'Ana Sayfa'], ['#/yetkiler', 'Kullanıcılar ve Yetkiler'], ['#/ozet', 'İş Özeti'], ['#/takvim', 'Vade Takvimi'], ['#/atolye', 'Atölye'], ['#/raporlar', 'Otomatik Raporlama'], ['#/menkuller', 'Depo Menkulleri'], ['#/tadilat-programi', 'Haftalık Tadilat Programı'], ['#/eksik', 'Eksik Verilerim'], ['#/kurallar', 'Kural Ayarları'], ['#/ayarlar', 'Ayarlar'], ['#/kilavuz', 'Kullanım Kılavuzu'], ['#/sa/yeni', 'Yeni Satın Alma Talebi']].concat(PAGES.LEAVES.filter((x) => x.leaf.ds || x.leaf.report).map((x) => [`#/m/${x.mod.id}/${x.leaf.id}`, `${x.mod.label} › ${x.leaf.label}`]));
         const foot = document.createElement('div'); foot.style.display = 'contents'; foot.innerHTML = '<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok disabled>Kaydet</button>';
         const m = modal({ title: 'Kısayol Ekle', icon: 'command', body: `<div class="field"><label for="sc_p">Açılacak sayfa</label><input class="input" id="sc_p" placeholder="Sayfa adı yazın…"></div><div class="field"><span class="label">Tuş birleşimi</span><button class="btn sc-rec" data-rec type="button">${icon('command', 'sm')}Tuşlara basmak için tıklayın</button></div>`, foot });
         let keys = ''; const pick = UI.combo(m.el.querySelector('#sc_p'), pages.map(([v, l]) => ({ value: v, label: l, sub: v })), { max: 80 });

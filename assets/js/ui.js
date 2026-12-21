@@ -185,7 +185,7 @@
     let left = align === 'right' ? r.right - w : r.left;
     left = Math.max(8, Math.min(left, window.innerWidth - w - 8));
     let top = r.bottom + 6; if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
-    dd.style.left = left + 'px'; dd.style.top = top + 'px';
+    dd.style.left = left + 'px'; dd.style.top = Math.max(8, top) + 'px';
     openDD = { dd, anchor };
     setTimeout(() => document.addEventListener('mousedown', outside), 0);
     return dd;
@@ -482,6 +482,7 @@
      items: [{ value, label, sub, group }] — yalnızca listeden seçilen değer kabul edilir. */
   const COMBOS = new Set();
   function cleanCombos() { COMBOS.forEach((x) => { if (!x.input.isConnected) { x.list.remove(); COMBOS.delete(x); } }); }
+  let sonTab = -1e9; document.addEventListener('keydown', (e) => { if (e.key === 'Tab') sonTab = performance.now(); }, true);
   function combo(input, items, { max = 60, onPick, top = [] } = {}) {
     const wrap = document.createElement('div'); wrap.className = 'combo';
     input.parentNode.insertBefore(wrap, input); wrap.appendChild(input);
@@ -508,8 +509,8 @@
     const onMove = () => { if (!list.classList.contains('hide')) { if (!input.isConnected) close(); else place(); } };
     window.addEventListener('scroll', onMove, true); window.addEventListener('resize', onMove);
     const pick = (x) => { picked = x; input.value = x.value; input.classList.remove('invalid'); close(); onPick && onPick(x); input.dispatchEvent(new Event('change', { bubbles: true })); };
-    // Değer önceden seçiliyse odaklanınca açılmaz (form altındaki alanları kapatmasın); tıklayınca açılır
-    input.addEventListener('focus', () => { if (!picked) open(); });
+    // Pencere açılınca gelen otomatik odakta liste açılmaz (alttaki alanları kapatmasın); tıklayınca, yazınca veya Tab ile gelince açılır
+    input.addEventListener('focus', () => { if (!picked && performance.now() - sonTab < 200) open(); });
     input.addEventListener('mousedown', () => { if (list.classList.contains('hide')) setTimeout(open, 0); });
     input.addEventListener('input', () => { picked = null; open(); });
     input.addEventListener('keydown', (e) => {
@@ -799,8 +800,9 @@
     if (activeTour) return;
     let i = 0; const spot = document.createElement('div'); spot.className = 'tour-spot'; const card = document.createElement('div'); card.className = 'tour-card';
     document.body.append(spot, card);
-    const end = (silent) => { spot.remove(); card.remove(); document.removeEventListener('keydown', key); window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); clearInterval(timer); if (activeTour === end) activeTour = null; if (silent !== true) onDone && onDone(); };
+    const end = (silent) => { spot.remove(); card.remove(); document.removeEventListener('keydown', key); window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); window.removeEventListener('hashchange', sayfaDegisti); clearInterval(timer); if (activeTour === end) activeTour = null; if (silent !== true) onDone && onDone(); };
     window.addEventListener('resize', place); window.addEventListener('scroll', place, true);
+    const sayfaDegisti = () => { if (!/^#?\/?$/.test(location.hash)) end(true); }; window.addEventListener('hashchange', sayfaDegisti); // tur ana sayfayı anlatır; başka sayfaya geçilince kapanır
     const timer = setInterval(place, 300); // kartlar sonradan yüklenip kayarsa vurgu yerinde kalır
     activeTour = end;
     const key = (e) => { if (e.key === 'Escape') end(); if (e.key === 'ArrowRight') go(1); if (e.key === 'ArrowLeft') go(-1); };

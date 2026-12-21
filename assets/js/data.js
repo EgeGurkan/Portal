@@ -676,8 +676,17 @@
     Object.keys(r).forEach((k) => { const v = r[k]; if (typeof v === 'string') { if ((KOD_ALAN.test(k) || (sayiAlan && sayiAlan.has(k))) && /[<>"`]/.test(v)) r[k] = v.replace(/[<>"`]/g, ''); } else if (v && typeof v === 'object') temizle(v, d + 1); });
     return r;
   }
+  // Excel'den eksik sütunla eklenen kayıtlar: bilinen metin alanları boş, tutar / oran alanları 0 sayılır (ekranda NaN / undefined çıkmaz)
+  const SIFIR = new Set(['butce', 'gerceklesen', 'ilerleme', 'm2', 'hakedis', 'tutar', 'kdv', 'toplam', 'prim', 'alan', 'toplamAlan', 'ortakAlan', 'aktifIs', 'ciro']);
+  const TAMAMLA = new Set(['projeler', 'gorevler', 'subeler', 'binalar', 'gayrimenkuller', 'satinAlma', 'faturalar', 'talepler', 'isEmirleri', 'dask', 'vergi', 'firmalar', 'tedarikciler', 'bolumler']);
+  const alanlar = {};
+  function tamamla(ds, r) {
+    if (!DEMO || !TAMAMLA.has(ds) || !DEMO[ds] || !DEMO[ds].length) return;
+    if (!alanlar[ds]) { const m = {}; DEMO[ds].slice(0, 80).forEach((x) => Object.entries(x).forEach(([k, v]) => { if (m[k] === undefined && (typeof v === 'string' || typeof v === 'number')) m[k] = typeof v; })); alanlar[ds] = Object.entries(m).filter(([k]) => !['toplam', 'toplamAlan', 'phase', 'tip', 'kategori'].includes(k) || !['satinAlma', 'binalar', 'subeler', 'gayrimenkuller'].includes(ds)); }
+    alanlar[ds].forEach(([k, t]) => { if (r[k] === undefined || (r[k] === null && SIFIR.has(k))) { if (SIFIR.has(k)) r[k] = 0; else if (t === 'string') r[k] = ''; } });
+  }
   function normalize(ds, r) {
-    temizle(r);
+    temizle(r); tamamla(ds, r);
     if (ds === 'projeler' && PROJE_TUR_ESKI[r.tur]) r.tur = PROJE_TUR_ESKI[r.tur];
     compute(ds, r);
     (ARR_FIELDS[ds] || []).forEach((f) => { if (!Array.isArray(r[f])) r[f] = []; });

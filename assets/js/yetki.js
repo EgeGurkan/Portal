@@ -301,6 +301,7 @@
       DB.update('kullanicilar', u.sicil, { yetkiler: l.size ? [...l].join(',') : '-' });
       toast(`${esc(u.ad)}: “${esc(AREA[c.dataset.ya].l)}” ${c.checked ? 'açıldı' : 'kapatıldı'}`);
       const td = tr.querySelector('td'); if (td && !td.querySelector('.badge.violet')) td.querySelector('b').insertAdjacentHTML('afterend', ' <span class="badge violet plain">Özel</span>');
+      const son = tr.lastElementChild; if (son && !son.querySelector('[data-y=def]')) son.insertAdjacentHTML('afterbegin', `<button class="icon-btn sm" data-y="def" title="Rolün varsayılan yetkilerine dön">${icon('undo', 'sm')}</button>`);
     });
     root.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-y]'); if (!b) return; const a = b.dataset.y;
