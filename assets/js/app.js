@@ -179,6 +179,7 @@
     if (window.AFET) list.unshift(...AFET.notifications());
     if (window.KURAL) list.unshift(...KURAL.notifications());
     if (window.RAPOR) list.push(...RAPOR.notifications());
+    if (window.TADILAT && !isSubeUser()) list.unshift(...TADILAT.notifications());
     if (window.YETKI) list.unshift(...YETKI.notifications());
     tadilatHatirlat().forEach(({ p, d, w }) => list.unshift({ id: `tm-${p.kod}-${w}`, tone: d <= 7 ? 'danger' : 'warning', ic: 'send', text: `<b>${esc(p.ad)}</b>: hizmete başlamaya ${d === 0 ? 'bugün' : `${d} gün`} kaldı. Tadilat programı mailini ilettiniz mi?`, sub: `${w === 2 ? '2 hafta' : '1 hafta'} kala hatırlatma · Hizmete başlama ${fmtDate(p.hizmeteBaslama)}`, route: `#/r/proje/${p.kod}?tab=zaman`, d: TODAY, acts: [['evet', 'İlettim', 'btn-success'], ['hayir', 'Hayır', ''], ['mail', 'Maili Oluştur', 'btn-primary']], act: (k) => tadilatCevap(p, w, k) }));
     const read = new Set(LS.get('read', []));
@@ -289,6 +290,7 @@
     if (isSubeUser()) {
       const ts = subeTalepler(); const acik = ts.filter((t) => t.durum === 'Açık').length;
       html += `<div class="nav-section">Şube Talepleri</div><a class="nav-item ${rp === '#/taleplerim' && !r.includes('d=') ? 'active' : ''}" href="#/taleplerim">${icon('inbox')}<span class="label">Tüm Talepler</span><span class="nb">${ts.length}</span></a><a class="nav-item ${r.includes('#/taleplerim?d=') ? 'active' : ''}" href="#/taleplerim?d=Açık">${icon('clock')}<span class="label">Açık Talepler</span>${acik ? `<span class="nb warn">${acik}</span>` : ''}</a><a class="nav-item ${rp === '#/ozet' ? 'active' : ''}" href="#/ozet">${icon('printer')}<span class="label">İş Özeti</span></a>
+        <div class="nav-section">Şube Bilgileri</div>${[['sabit', 'layers', 'Sabit Kıymetler'], ['reklam', 'flag', 'Reklam Bilgileri'], ['plan', 'file', 'Kat, Tahliye ve Erişilebilirlik Planları']].map(([t, ic, l]) => `<a class="nav-item ${r === `#/sube-bilgi?tab=${t}` || (t === 'sabit' && rp === '#/sube-bilgi' && !r.includes('tab=')) ? 'active' : ''}" href="#/sube-bilgi?tab=${t}">${icon(ic)}<span class="label">${l}</span></a>`).join('')}
         <div class="nav-section">Yeni Talep</div><button class="nav-item" data-nt="urun">${icon('cart')}<span class="label">Yeni Ürün Talebi</span></button><button class="nav-item" data-nt="ariza">${icon('wrench')}<span class="label">Bakım / Onarım / Arıza</span></button>`;
       nav.innerHTML = html; renderRadar(); renderSaveState(); updateBell(); return;
     }
@@ -548,6 +550,18 @@
     const g = UI.Grid(root.querySelector('[data-grid]'), { id: 'taleplerim', title: 'Şube Talepleri', key: 'talepNo', rows: subeTalepler, columns: TALEP_COLS, chips: { key: 'durum' }, chipDefault: params.d || 'all', sort: { key: 'tarih', dir: 'desc' },
       onRow: (r) => PAGES.recordDrawer('talepler', r), onCount: (n) => { countEl.textContent = fmtInt(n); }, emptyText: 'Şubede bu durumda talep yok. Sağ üstten yeni talep açabilirsiniz.' });
     APP.setGrid(g);
+  }
+  // Şube kullanıcısı: kendi şubesinin sabit kıymetleri, reklam bilgileri ve planları (yalnızca görüntüleme)
+  function renderSubeBilgi(root, params = {}) {
+    const s = subeOfMe(); const tab = params.tab || 'sabit';
+    const T = { sabit: 'Sabit Kıymetler', reklam: 'Reklam Bilgileri', plan: 'Kat, Tahliye ve Erişilebilirlik Planları' };
+    root.innerHTML = `${PAGES.crumbs([{ label: 'Ana Sayfa', href: '#/' }, { label: 'Şube Bilgileri' }, { label: T[tab] || T.sabit }])}<div class="page-head"><div><h1>${esc(T[tab] || T.sabit)}</h1><div class="sub">${esc(s ? `${s.kod} · ${s.ad}` : ME.birim)}</div></div></div><div class="seg" style="margin-bottom:14px">${Object.entries(T).map(([k, l]) => `<label><input type="radio" name="sbt" value="${k}" ${k === tab ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div><div data-sb></div>`;
+    root.querySelector('.seg').onchange = (e) => { location.hash = `#/sube-bilgi?tab=${e.target.value}`; };
+    const host = root.querySelector('[data-sb]');
+    if (!s) { host.innerHTML = '<div class="empty card">Şube bilgisi bulunamadı.</div>'; return; }
+    if (tab === 'reklam') host.appendChild(PAGES.reklamPanel(s));
+    else if (tab === 'plan') host.appendChild(EKLER.planPanel('subeler', s.kod, { readOnly: true }));
+    else host.appendChild(PAGES.sabitKiymetPanel(s.kod));
   }
   function renderSubeHome(root) {
     const s = subeOfMe(); const ts = subeTalepler(); const h = new Date().getHours();
@@ -872,6 +886,9 @@
       ['Vade takvimi ve iş özeti nerede?', 'Diğer › Vade Takvimi; DASK, vergi, proje etap/hedef/geçici kabul, görev ve fatura tarihlerini 30, 60, 90 gün filtreleriyle tek listede gösterir. Diğer › İş Özeti; metrikler, kritik uyarılar ve listelerden seçip eklediğiniz kayıtlarla A4 yazdırılabilir rapor üretir.'],
       ['Yetkim olmayan bir ekranı nasıl düzenlerim?', 'Kişiye göre yetkiler uygulanır: örneğin mimarlar gayrimenkul bilgilerini düzenleyemez, bunu gayrimenkul ekibi yapar. Kilitli bir kartta “Yetki İste” düğmesine basın; talebiniz yöneticilerin bildirimlerine İzin Ver / Reddet olarak düşer, onaylanınca ekran hemen düzenlenebilir olur. Yetkilerinizi Ayarlar › Profil kartında görürsünüz.'],
       ['Faturalar hangi adımlardan geçer?', 'Gelen fatura önce sorumlu mimar / mühendise düşer: ilk verileri girer, kontrol eder, gönderilecek yeri (varsayılan Muhasebe Birimi) seçip Gönder der. Muhasebe son kontrolleri yapar ve müdür yardımcısına gönderir; müdür yardımcısı onaylayınca fatura ödemeler servisine gider. Her adımda gönderilecek yer değiştirilebilir, istenirse herhangi bir kişi seçilip not eklenebilir. Bekleyen faturalar herkesin Aksiyon Bekleyen Faturalarım listesinde ve bildirimlerde görünür.'],
+      ['Haftalık tadilat programı nasıl hazırlanır?', 'İnşaat Yönetimi › Projeler › Haftalık Tadilat Programı ekranında her hafta (varsayılan Pazartesi 12:30) proje listesinin görüntüsü alınır ve bir önceki haftayla karşılaştırılır. Etap veya hizmete başlama tarihi yeni girilenler sarı, değişenler turuncu işaretlenir; sınır tarihinden sonra hizmete başlayacak projeler de listelenir. Mail otomatik hazırlanır, yetkisi olanlar gönderir. Gün, saat, saklanacak hafta sayısı ve alıcılar “Zamanlama ve Alıcılar” ile ayarlanır; eski görüntüler otomatik silinir.'],
+      ['Şube kartında yangın yönetmeliği nasıl değerlendirilir?', 'Şube kartının Yangın Yönetmeliği sekmesinde envanter (ölçüler, kaçış yolları, yangın sistemleri, EV şarj / GES) girilir; 2007 ve 2026 yönetmeliklerine göre 8 kriter grubunda Uygun / Uygun Değil, eksik sayısı, Md.141 muafiyeti ve madde dayanaklı sebepler otomatik hesaplanır. Tüm şubeler Emlak › Yangın Yönetmeliği Değerlendirmesi listesindedir; “Yangın Değerlendirme” Excel dosyası aynı başlıklarla içe aktarılabilir.'],
+      ['Şube planları ve sabit kıymetler nerede?', 'Şube kartında Planlar sekmesine kat, tahliye ve erişilebilirlik planları PDF olarak yüklenir ve tarayıcıda görüntülenir. Sabit Kıymetler sekmesi şubenin demirbaş raporunu gösterir. Şube kullanıcıları da menüdeki Şube Bilgileri bölümünden sabit kıymetleri, reklam bilgilerini ve planları görür.'],
       ['Kişi ve yetki yönetimi nerede?', 'Yönetici rolündeki kullanıcılar sol menünün altındaki “Kullanıcılar ve Yetkiler” ekranından (Ayarlar’dan da açılır) kişi ekler, düzenler, çıkarır ve her kişinin alanlarını tek tıkla açıp kapatır. Bekleyen yetki talepleri aynı ekranda ve bildirimlerde görünür.'],
       ['Proje zaman çizelgesi ve tadilat maili nasıl çalışır?', 'Proje kartındaki Zaman Çizelgesi sekmesinde “şap atılacak” gibi kayıtları tarihleriyle girin. Proje numarasıyla eşleşen Kibele talepleri burada listelenir; tarihi girildiğinde çizelgede yerini alır. “Tadilat Programı Oluştur” hizmete başlama tarihine göre Cuma (mobilya, reklam, folyo, perde), Cumartesi (elektrik, mekanik, kiralık kasa), Pazar (BT, inşaat) ve Pazar akşamı (temizlik) kayıtlarını oluşturur. “Tadilat Maili Oluştur” alıcıları, iş tarihlerini ve ekip iletişim bilgilerini hazır metin olarak getirir.'],
       ['Tadilat maili hatırlatması ne zaman gelir?', 'Hizmete başlamaya 2 hafta ve 1 hafta kala birer kez “Tadilat programı mailini ilettiniz mi?” bildirimi gelir. İlettim derseniz hatırlatma biter; Hayır derseniz veya cevaplamazsanız 1 hafta kala yeniden sorulur.'],
@@ -969,10 +986,10 @@
     root.addEventListener('click', async (e) => { const b = e.target.closest('[data-s]'); if (!b || b.tagName === 'INPUT') return; const a = b.dataset.s;
       const wrap = async (fn, msg) => { busy(true); try { await fn(); if (msg) toast(msg); } catch (err) { console.error(err); toast(err.message, { type: 'error', ms: 6000 }); } finally { busy(false); } };
       if (a === 'xout') wrap(EXCEL.backup, 'Veri dosyası indirildi');
-      if (a === 'xdemo' && (await UI.confirmBox('Deneme Verisi Oluştur', 'Portal kurgusal örnek veriyle doldurulacak. Bu tarayıcıdaki mevcut verinin yerini alır.', 'Oluştur', true))) wrap(async () => { await DB.replaceData(JSON.parse(JSON.stringify(DB.DEMO)), { kaynak: 'Deneme verisi' }, { full: true }); window.AFET && AFET.reset(); EXCEL.resetCatalog(); APP.applyUser(); autoMatch(); renderNav(); rerender(); }, 'Deneme Verisi Oluşturuldu');
+      if (a === 'xdemo' && (await UI.confirmBox('Deneme Verisi Oluştur', 'Portal kurgusal örnek veriyle doldurulacak. Bu tarayıcıdaki mevcut verinin yerini alır.', 'Oluştur', true))) wrap(async () => { await DB.replaceData(JSON.parse(JSON.stringify(DB.DEMO)), { kaynak: 'Deneme verisi' }, { full: true }); window.AFET && AFET.reset(); if (window.TADILAT) await TADILAT.seedDemo(); EXCEL.resetCatalog(); APP.applyUser(); autoMatch(); renderNav(); rerender(); }, 'Deneme Verisi Oluşturuldu');
       if (a === 'xtpl') wrap(EXCEL.template, 'Boş Şablon İndirildi');
       if (a === 'xpout') { const sel = selSheets(); if (!sel.length) { toast('En az bir tablo işaretleyin', { type: 'error' }); return; } wrap(() => EXCEL.backupPartial(sel), `${sel.length} alt başlık indirildi`); }
-      if (a === 'setout') { const keys = ['theme', 'collapsed', 'favs', 'auto', 'prefs', 'navGroups', 'openMods', 'rapor.plan', 'afet.tab', 'afet.big', 'slaOpenOnly', 'vekalet', 'homeLayout', 'homeTables', 'views', 'kurallar', 'ozetSecim', 'shortcuts', 'scope', 'tadilat.alicilar']; const m = LS.get('rapor.mail', null); const ayarlar = Object.fromEntries(keys.map((k) => [k, LS.get(k, null)]).filter(([, v]) => v != null)); if (m) ayarlar['rapor.mail'] = { url: m.url, token: '' }; UI.download(`IsleyisPortal_Ayarlar_${TODAY}.json`, JSON.stringify({ uygulama: 'isleyis-portal-ayarlar', tarih: new Date().toISOString(), ayarlar }, null, 1), 'application/json'); toast('Ayarlar indirildi (güvenlik anahtarı hariç)'); }
+      if (a === 'setout') { const keys = ['theme', 'collapsed', 'favs', 'auto', 'prefs', 'navGroups', 'openMods', 'rapor.plan', 'afet.tab', 'afet.big', 'slaOpenOnly', 'vekalet', 'homeLayout', 'homeTables', 'views', 'kurallar', 'ozetSecim', 'shortcuts', 'scope', 'tadilat.alicilar', 'tadilat.program']; const m = LS.get('rapor.mail', null); const ayarlar = Object.fromEntries(keys.map((k) => [k, LS.get(k, null)]).filter(([, v]) => v != null)); if (m) ayarlar['rapor.mail'] = { url: m.url, token: '' }; UI.download(`IsleyisPortal_Ayarlar_${TODAY}.json`, JSON.stringify({ uygulama: 'isleyis-portal-ayarlar', tarih: new Date().toISOString(), ayarlar }, null, 1), 'application/json'); toast('Ayarlar indirildi (güvenlik anahtarı hariç)'); }
       if (a === 'vek') openVekalet(); if (a === 'oto') openAutomation();
       if (a === 'homereset' && (await UI.confirmBox('Ana Sayfayı Sıfırla', 'Ana sayfadaki bileşenlerin yeri, boyutu ve kaldırdığınız bileşenler varsayılana döner; ana sayfaya eklediğiniz tablolar kaldırılır. Verileriniz silinmez.', 'Sıfırla', true))) { LS.del('homeLayout'); LS.del('homeTables'); toast('Ana Sayfa Varsayılana Döndü'); }
       if (a === 'favreset' && (await UI.confirmBox('Favorileri Sıfırla', `${fmtInt(LS.get('favs', []).length)} favori menü kaldırılacak. Verileriniz silinmez.`, 'Sıfırla', true))) { LS.del('favs'); renderNav(); toast('Favoriler Sıfırlandı'); }
@@ -1015,9 +1032,11 @@
     $('#app').classList.toggle('sube-mode', isSubeUser());
     try {
       // Şube kullanıcıları yalnızca talep ekranlarını, iş özetini, kılavuzu ve ayarları görür
-      if (isSubeUser() && parts.length && !['taleplerim', 'kilavuz', 'ayarlar', 'ozet', 'login'].includes(parts[0])) { page.innerHTML = `<div class="empty" style="padding:80px 20px"><div class="ill">${icon('lock', 'lg')}</div><b>Bu Ekran Şube Kullanıcılarına Kapalı</b>Şube kullanıcıları yeni ürün veya bakım / onarım / arıza talebi açabilir ve şube taleplerini izleyebilir.<div style="margin-top:16px"><a class="btn" href="#/">Ana Sayfaya Dön</a></div></div>`; title = 'Erişim Yok'; }
+      if (isSubeUser() && parts.length && !['taleplerim', 'sube-bilgi', 'kilavuz', 'ayarlar', 'ozet', 'login'].includes(parts[0])) { page.innerHTML = `<div class="empty" style="padding:80px 20px"><div class="ill">${icon('lock', 'lg')}</div><b>Bu Ekran Şube Kullanıcılarına Kapalı</b>Şube kullanıcıları yeni ürün veya bakım / onarım / arıza talebi açabilir ve şube taleplerini izleyebilir; Şube Bilgileri bölümünden şubesinin sabit kıymetlerini, reklam bilgilerini ve kat / tahliye / erişilebilirlik planlarını görebilir.<div style="margin-top:16px"><a class="btn" href="#/">Ana Sayfaya Dön</a></div></div>`; title = 'Erişim Yok'; }
       else if (!parts.length) (isSubeUser() ? renderSubeHome : renderHome)(page, params);
       else if (parts[0] === 'taleplerim') { renderTaleplerim(page, params); title = 'Taleplerim'; }
+      else if (parts[0] === 'sube-bilgi') { renderSubeBilgi(page, params); title = 'Şube Bilgileri'; }
+      else if (parts[0] === 'tadilat-programi') { LS.set('tadilat.ozetGoruldu', (LS.get('tadilat.sonOzet', {}) || {}).tarih || ''); TADILAT.render(page); title = 'Haftalık Tadilat Programı'; }
       else if (parts[0] === 'eksik') { KURAL.renderPage(page, params); title = 'Eksik Veri Aksiyon Ekranı'; }
       else if (parts[0] === 'atolye') { ATOLYE.render(page); title = 'Atölye'; }
       else if (parts[0] === 'raporlar') { RAPOR.renderPage(page, params); title = 'Otomatik Raporlama'; }

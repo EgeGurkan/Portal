@@ -20,7 +20,7 @@
     { id: 'talep', l: 'İş Emri ve Görev İşlemleri', d: 'Firmaya görev atama, görev onayı, hakediş ve talep kapatma', ic: 'wrench' },
   ];
   const AREA = Object.fromEntries(AREAS.map((a) => [a.id, a]));
-  const DS_AREA = { gayrimenkuller: 'gayrimenkul', dask: 'gayrimenkul', vergi: 'gayrimenkul', tasinmaz: 'gayrimenkul', bolumler: 'gayrimenkul', binalar: 'binaSube', subeler: 'binaSube', reklam: 'binaSube', lokasyon: 'binaSube', projeler: 'insaat', faturalar: 'fatura', satinAlma: 'satinalma', tedarikciler: 'satinalma', talepler: 'talep', isEmirleri: 'talep', gorevler: 'talep', firmalar: 'talep' };
+  const DS_AREA = { gayrimenkuller: 'gayrimenkul', dask: 'gayrimenkul', vergi: 'gayrimenkul', tasinmaz: 'gayrimenkul', bolumler: 'gayrimenkul', binalar: 'binaSube', subeler: 'binaSube', reklam: 'binaSube', lokasyon: 'binaSube', projeler: 'insaat', faturalar: 'fatura', satinAlma: 'satinalma', tedarikciler: 'satinalma', talepler: 'talep', isEmirleri: 'talep', gorevler: 'talep', firmalar: 'talep', yangin: 'binaSube', sabitKiymet: 'binaSube' };
   Y.AREAS = AREAS; Y.AREA = AREA; Y.DS_AREA = DS_AREA;
 
   const isAdminRole = (u) => !!u && DB.YONETICI_ROLLER.includes(u.rol);

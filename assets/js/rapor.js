@@ -102,9 +102,9 @@
   }
   RAPOR.nextRun = nextRun;
   const mailCfg = () => LS.get('rapor.mail', { url: '', token: '' });
-  async function sendMail(to, subject, text, dosya, b64) {
+  async function sendMail(to, subject, text, dosya, b64, html) {
     const c = mailCfg(); if (!c.url) throw new Error('E-posta servisi tanımlı değil');
-    const payload = JSON.stringify({ token: c.token || '', to, subject, body: text, filename: dosya, b64, mime: XLSX_MIME });
+    const payload = JSON.stringify({ token: c.token || '', to, subject, body: text, html: html || '', filename: dosya, b64, mime: XLSX_MIME });
     try {
       const r = await fetch(c.url, { method: 'POST', body: payload, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow' });
       const j = await r.json().catch(() => null);

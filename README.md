@@ -113,8 +113,16 @@ flowchart LR
 
 - **Zaman Çizelgesi:** Proje kartında “şap atılacak” gibi kayıtlar tarihleriyle girilir. Proje numarasıyla eşleşen Kibele talepleri listelenir; tarihi girildiğinde çizelgede yerini alır.
 - **Tadilat Programı Oluştur:** Hizmete başlamadan önceki son hafta sonu otomatik planlanır: Cuma mobilya, reklam, folyo, perde · Cumartesi elektrik, mekanik, kiralık kasa · Pazar BT ve inşaat ekibi · Pazar akşamı temizlik. Tarihler değiştirilebilir.
-- **Tadilat Maili:** BT, yöneticiler, mekanik, elektrik ve inşaat grupları, sipariş verilen firmalar ve inşaat firması alıcı olarak eklenir. Metin; hizmete başlama tarihini, her işin bitiş tarihini, şubeye temizlik ve kişisel eşya notunu, mimar, mühendis, tekniker ve inşaat firmasının iletişim bilgilerini içerir. Kopyalanabilir, e-posta uygulamasında açılabilir veya tanımlı e-posta servisiyle gönderilebilir.
+- **Tadilat Maili:** BT, yöneticiler, mekanik, elektrik ve inşaat grupları, sipariş verilen firmalar ve inşaat firması alıcı olarak eklenir. Metin kurumsal altlığa göre hazırlanır: hizmete başlangıç tarihi, iş türü ve kapsamı; Şube, Elektrik, Mekanik, BT, Bankamatik, DHB, Reklam, Mobilya, Folyo, Perde, Kasa ve Yüklenici maddeleri tarihleriyle; İGYB Saha / Mimari / Elektrik / Mekanik / İnşaat ve yüklenici iletişim bilgileri; proje dosyası eki notu. Kopyalanabilir, e-posta uygulamasında açılabilir veya tanımlı e-posta servisiyle gönderilebilir.
+- **Haftalık Tadilat Programı:** Her Pazartesi 12:30'da (gün, saat ve saklanacak hafta sayısı ayarlanabilir) proje listesinin görüntüsü alınır ve bir önceki haftayla karşılaştırılır. Etap veya hizmete başlama tarihi yeni girilenler sarı, değişenler turuncu işaretlenir; sınır tarihinden sonra hizmete başlayacaklar da listelenir. Renkli tablolu mail otomatik hazırlanır, yetkisi olanlar gönderir. Eski görüntüler otomatik silinir.
 - **Hatırlatma:** Hizmete başlamaya 2 hafta ve 1 hafta kala “Tadilat programı mailini ilettiniz mi?” bildirimi gelir. *İlettim* hatırlatmayı bitirir; *Hayır* derseniz 1 hafta kala yeniden sorulur.
+
+### Şube Kartı: Planlar, Sabit Kıymetler, Yangın Yönetmeliği
+
+- **Planlar:** Kat planları, tahliye planları ve erişilebilirlik planları PDF olarak yüklenir ve tarayıcıda görüntülenir.
+- **Sabit Kıymetler:** Şubenin demirbaş raporu (kategori, adet, maliyet, net defter değeri) ve Excel çıktısı.
+- **Yangın Yönetmeliği:** Envanter girilir; 2007 ve 2026 yönetmeliklerine göre 8 kriter grubunda Uygun / Uygun Değil, eksik sayısı, Md.141 muafiyeti ve madde dayanaklı sebepler otomatik hesaplanır. “Yangın Değerlendirme” Excel dosyası aynı başlıklarla içe aktarılabilir (başlık satırı otomatik bulunur).
+- **Şube kullanıcıları** menüdeki Şube Bilgileri bölümünden kendi şubelerinin sabit kıymetlerini, reklam bilgilerini ve planlarını görür.
 
 ### Excel ve Raporlar
 
@@ -163,6 +171,8 @@ flowchart LR
 | `assets/js/app.js` | Kabuk, menü, yönlendirme, ana sayfa, ayarlar, otomasyonlar |
 | `assets/js/afet.js` | Deprem ve hava durumu takibi |
 | `assets/js/rapor.js` | Zamanlanmış Excel raporları |
+| `assets/js/tadilat.js` | Haftalık tadilat programı (görüntü, karşılaştırma, mail) |
+| `assets/js/yangin.js` | Yangın yönetmeliği değerlendirme motoru ve şube paneli |
 | `assets/js/excel.js`, `excel-worker.js` | Çok sekmeli Excel içe ve dışa aktarma |
 | `assets/js/kurallar.js` | Eksik bilgi kuralları ve yönetici notları |
 | `assets/js/atolye.js` | Atölye çalışma alanı |

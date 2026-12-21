@@ -28,6 +28,8 @@
       { sheet: 'Emlak_DASK', ds: 'dask', label: 'DASK poliçeleri' },
       { sheet: 'Emlak_Vergi', ds: 'vergi', label: 'Emlak vergisi ödemeleri' },
       { sheet: 'Emlak_Taşınmaz', ds: 'tasinmaz', label: 'Taşınmaz işlemleri' },
+      { sheet: 'Emlak_SabitKıymetler', ds: 'sabitKiymet', label: 'Sabit kıymetler (demirbaşlar)' },
+      { sheet: 'Emlak_YangınEnvanteri', ds: 'yangin', label: 'Yangın yönetmeliği envanteri' },
     ] },
     { sheet: 'TalepYönetimi', label: 'Talep Yönetimi', tables: [
       { sheet: 'Talep_Talepler', ds: 'talepler', label: 'Talepler' },
@@ -58,7 +60,7 @@
   function fieldsOf(rows, skip = []) { const seen = new Set(); const out = []; rows.forEach((r) => Object.keys(r || {}).forEach((k) => { if (!seen.has(k) && !skip.includes(k) && !(Array.isArray(r[k]) && (r[k].length === 0 || typeof r[k][0] === 'object'))) { seen.add(k); out.push(k); } })); return out; }
   const keyOfParent = (t) => DB.KEYS[t.parent];
   // Deneme verisinde örneği olmayan tablolar için sabit sütunlar (boş şablonda da başlık gelsin)
-  const FIXED = { degisiklikler: ['id', 'zaman', 'ds', 'kayit', 'alan', 'eski', 'yeni', 'kim', 'sicil', 'kaynak'], yetkiTalepleri: ['id', 'sicil', 'ad', 'alan', 'gerekce', 'tarih', 'durum', 'karar', 'kararVeren', 'kararTarihi'], ekler: ['id', 'ds', 'kayit', 'tur', 'metin', 'ad', 'boyut', 'mime', 'ekleyen', 'sicil', 'zaman'] };
+  const FIXED = { degisiklikler: ['id', 'zaman', 'ds', 'kayit', 'alan', 'eski', 'yeni', 'kim', 'sicil', 'kaynak'], yetkiTalepleri: ['id', 'sicil', 'ad', 'alan', 'gerekce', 'tarih', 'durum', 'karar', 'kararVeren', 'kararTarihi'], ekler: ['id', 'ds', 'kayit', 'tur', 'kategori', 'metin', 'ad', 'boyut', 'mime', 'ekleyen', 'sicil', 'zaman'] };
   function tableFields(t, src) {
     if (t.ds) return fieldsOf([...(FIXED[t.ds] ? [Object.fromEntries(FIXED[t.ds].map((k) => [k, '']))] : []), ...DB.DEMO[t.ds].slice(0, 200), ...src[t.ds].slice(0, 200)], ARR[t.ds] || []);
     const kids = (s) => s[t.parent].slice(0, 300).flatMap((p) => p[t.field] || []);

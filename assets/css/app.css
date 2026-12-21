@@ -1327,3 +1327,24 @@ html.layer-lock, html.layer-lock body { overflow: hidden; }
 .modal-body { overscroll-behavior: contain; }
 /* Pano kartında uzun durum etiketi alt satıra geçer */
 .kcard .badge { white-space: normal; height: auto; min-height: 22px; line-height: 1.35; padding-top: 3px; padding-bottom: 3px; max-width: 100%; text-align: left; }
+
+/* Yangın yönetmeliği */
+.yg-list { margin: 6px 0 12px; padding-left: 18px; font-size: 13px; }
+.yg-list li { margin: 3px 0; }
+/* Şube planları (PDF) */
+.plan-grid { align-items: start; }
+.plan-card .ek-list { margin-top: 0; }
+.modal.wide.pdf-modal { width: min(1100px, 96vw); max-width: 96vw; }
+.pdf-view iframe, .pdf-view img { width: 100%; height: min(78vh, 900px); border: 0; border-radius: 10px; background: #fff; object-fit: contain; }
+/* Haftalık tadilat programı */
+.tp-sel { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+.tp-sel .field { min-width: 220px; margin: 0; }
+.tp-arrow { padding-bottom: 8px; color: var(--text-3); }
+.tp-legend { margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12.5px; flex-wrap: wrap; }
+.tp-k { width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--border-strong); display: inline-block; margin-left: 8px; }
+.tp-table td.tp-mark { color: #1a1a1a; font-weight: 700; }
+.tp-old { display: block; font-size: 11px; font-weight: 500; opacity: .75; text-decoration: line-through; }
+.tp-preview { margin-top: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: #fff; color: #111; max-height: 420px; overflow: auto; font-size: 13px; }
+.tp-new { display: block; font-size: 10.5px; font-weight: 600; opacity: .7; text-transform: uppercase; letter-spacing: .03em; }
+.plan-card .ek-t { cursor: pointer; }
+.plan-card .ek-t:hover b { text-decoration: underline; }

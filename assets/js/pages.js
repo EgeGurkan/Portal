@@ -39,6 +39,8 @@
 
   /* ---------------- Sütun tanımları ---------------- */
   const COLS = {
+    yangin: window.YANGIN ? YANGIN.COLS : [],
+    sabitKiymet: [C('id', 'Kayıt No', null, { hidden: true }), C('demirbasNo', 'Demirbaş No', 'strong'), C('subeKod', 'Şube Kodu'), C('subeAdi', 'Şube Adı', null, { w: 180 }), C('ad', 'Kıymet Adı', null, { w: 200 }), C('kategori', 'Kategori'), C('adet', 'Adet', 'int', { sum: true }), C('edinimTarihi', 'Edinim Tarihi', 'date'), C('maliyet', 'Edinim Maliyeti', 'money', { sum: true }), C('birikmisAmortisman', 'Birikmiş Amortisman', 'money', { sum: true, hidden: true }), C('netDeger', 'Net Defter Değeri', 'money', { sum: true }), C('konum', 'Konum'), C('durum', 'Durum', 'badge')],
     gayrimenkuller: [C('no', 'Gayrimenkul No', 'link'), C('binaAdi', 'Bina Adı', 'strong', { w: 200 }), C('sorumluSube', 'Sorumlu Şube'), C('kullanim', 'Kullanım Durumu', 'badge'), C('il', 'İl'), C('ilce', 'İlçe'), C('adres', 'Adres', null, { w: 220 }), C('mahalle', 'Mahalle / Köy'), C('tapuNo', 'Tapu Taşınmaz No'), C('pafta', 'Pafta'), C('ada', 'Ada'), C('parsel', 'Parsel'), C('mulkiyet', 'Mülkiyet', 'badge'), C('tur', 'Bina Türü'), C('kategori', 'Kategori', null, { hidden: true }), C('alan', 'Alan (m²)', 'num', { sum: true }), C('kiraBedeli', 'Aylık Kira', 'money', { hidden: true, sum: true }), C('gmStatu', 'GM Statü', 'badge', { hidden: true }), C('mevki', 'Mevkii', null, { hidden: true }), C('cadde', 'Cadde', null, { hidden: true })],
     binalar: [C('ad', 'Bina Adı', 'strong', { w: 200 }), C('il', 'İl'), C('balistikCephe', 'Balistik Cephe'), C('tescil', 'Tescil Durumu'), C('ustKatAyriGiris', 'Üst Kat Ayrı Giriş'), C('yanginMerdiveni', 'Yangın Merdiveni'), C('iskanBelgesi', 'İskan Belgesi', 'badge'), C('mulkiyet', 'Mülkiyet Durumu', 'badge'), C('katBilgi', 'Kat Bilgileri', null, { value: (r) => r.katlar.map((k) => k.kat).join(', '), w: 180 }), C('katAlan', 'Kat Kullanım Alanları (m²)', null, { value: (r) => r.katlar.map((k) => fmtNum(k.kullanim)).join('; '), hidden: true }), C('toplamAlan', 'Toplam Bina (m²)', 'num', { sum: true }), C('aktifPasif', 'Taşınmaz Aktif/Pasif', 'badge'), C('iskanTarihi', 'İskan Tarihi', 'date'), C('onayliProjeyeAykiri', 'Onaylı Projeye Aykırı'), C('insaatKim', 'İnşaat Kim Tarafından'), C('yapimYili', 'Yapım Yılı', 'int', { hidden: true })],
     subeler: [C('kod', 'Şube/Birim Kodu', 'link'), C('ad', 'Şube/Birim Adı', 'strong', { w: 190 }), C('tip', 'Tip'), C('konsept', 'Konsept Tipi'), C('sorumluMimar', 'Sorumlu Mimar'), C('sorumluInsaat', 'Sorumlu İnşaat Mühendisi', null, { hidden: true }), C('sorumluMekanik', 'Sorumlu Mekanik Mühendisi', null, { hidden: true }), C('sorumluElektrik', 'Sorumlu Elektrik Mühendisi', null, { hidden: true }), C('calismaRuhsati', 'Çalışma Ruhsatı', 'badge'), C('girisKapisi', 'Giriş Kapısı'), C('erisim', 'Erişilebilirlik', 'int', { value: (r) => accScore(r), render: (r) => scoreCell(accScore(r)) }), C('giristeGormeEngelli', 'Girişte Görme Engelli'), C('hissedilebilirYuzey', 'Hissedilebilir Yüzey'), C('gormeEngelliYonlendirme', 'Görme Engelli Yönlendirme'), C('nizamiOlmayan', 'Nizami Olmayan'), C('gormeEngelliErisimi', 'Görme Engelli Erişimi'), C('darKapi', "100 cm'den Dar Kapı"), C('giristeKotFarki', 'Girişte Kot Farkı'), C('ortopedikEngelliErisimi', 'Ortopedik Engelli Erişimi'), C('bankamatikOrtopedik', 'Bankamatik Ortopedik'), C('il', 'İl', null, { hidden: true }), C('acilis', 'Açılış Tarihi', 'date', { hidden: true })],
@@ -445,6 +447,7 @@
           L('devam-eden-projeler', 'Devam Eden Projeler', { ds: 'projeler', filter: (r) => r.statu === 'Devam Ediyor', chips: { key: 'tur' } }),
           L('tamamlanan-projeler', 'Tamamlanan Projeler', { ds: 'projeler', filter: (r) => r.statu === 'Proje Tamamlandı', chips: { key: 'tur' } }),
           L('tum-projeler', 'Tüm Projeler', { ds: 'projeler', chips: { key: 'statu' }, modes: ['table', 'board'], board: boardProje }),
+          L('tadilat-programi', 'Haftalık Tadilat Programı', { href: '#/tadilat-programi', isNew: true, kw: 'haftalık program pazartesi eklenen değişen tarih tadilat mail' }),
           L('proje-tarihleri', 'Proje Tarihleri', { ds: 'projeler', kw: 'takvim etap hedef bitiş geçici kabul', cols: [C('kod', 'Proje Kodu', 'link'), C('ad', 'Proje Adı', 'strong', { w: 280 }), C('statu', 'Statü', 'badge'), C('baslangic', 'Başlangıç', 'date'), C('etapTarihi', 'Etap Tarihi', 'date'), C('hedefBitis', 'Hedef Bitiş', 'date'), C('sonStatu', 'Son Statü', 'date'), C('hizmeteBaslama', 'Hizmete Başlama', 'date'), C('gecici', 'Geçici Kabul', 'date'), C('sure', 'Süre (gün)', 'int', { value: (r) => daysBetween(r.baslangic, r.sonStatu) })] }),
         ]),
         G('Faturalar', 'receipt', [
@@ -489,6 +492,8 @@
         G('Alan ve Lokasyon Detayları', 'layers', [
           L('gayrimenkul-bolumleri', 'Kat / Bölüm Kullanımları', { ds: 'bolumler', chips: { key: 'durum' }, kw: 'gayrimenkul bölümleri kat alan m2' }),
           L('lokasyon-tarihleri', 'Şube Açılış / Kapanış Tarihleri', { ds: 'lokasyon', chips: { key: 'durum' }, kw: 'lokasyon' }),
+          L('sabit-kiymetler', 'Sabit Kıymetler', { ds: 'sabitKiymet', chips: { key: 'kategori' }, kw: 'demirbaş envanter amortisman sabit kıymet raporu' }),
+          L('yangin-yonetmeligi', 'Yangın Yönetmeliği Değerlendirmesi', { ds: 'yangin', isNew: true, kw: 'yangın yönetmelik 2007 2026 uygun değil sprinkler kaçış', desc: 'Şube yangın envanteri 2007 ve 2026 yönetmeliklerine göre değerlendirilir. “Yangın Değerlendirme” Excel dosyası aynı başlıklarla içe aktarılabilir.', chips: { key: 'durum26', test: (r, v) => YANGIN.evaluate(r).i26 === v, options: [{ value: 'UYGUN', label: '2026 Uygun' }, { value: 'UYGUN DEĞİL', label: '2026 Uygun Değil' }, { value: 'VERİ BEKLENİYOR', label: 'Veri Bekleniyor' }] } }),
           L('sube-reklam', 'Şube Reklam ve Tabelalar', { ds: 'reklam', chips: { key: 'isikli' }, kw: 'reklam tabela totem' }),
         ]),
         G('Emlak Raporları', 'chart', [
@@ -557,7 +562,7 @@
   const findLeaf = (mid, lid) => LEAVES.find((x) => x.mod.id === mid && x.leaf.id === lid);
 
   /* ---------------- Kayıt açma ---------------- */
-  const ROUTE = { binalar: (r) => `#/r/bina/${r.id}`, subeler: (r) => `#/r/sube/${r.kod}`, gayrimenkuller: (r) => `#/r/gm/${r.no}`, projeler: (r) => `#/r/proje/${r.kod}`, gorevler: (r) => `#/r/gorev/${r.gorevNo}`, satinAlma: (r) => (r._draft ? `#/sa/yeni?d=${r.talNo}` : `#/r/sa/${r.talNo}`) };
+  const ROUTE = { yangin: (r) => `#/r/sube/${r.subeKod}?tab=yangin`, binalar: (r) => `#/r/bina/${r.id}`, subeler: (r) => `#/r/sube/${r.kod}`, gayrimenkuller: (r) => `#/r/gm/${r.no}`, projeler: (r) => `#/r/proje/${r.kod}`, gorevler: (r) => `#/r/gorev/${r.gorevNo}`, satinAlma: (r) => (r._draft ? `#/sa/yeni?d=${r.talNo}` : `#/r/sa/${r.talNo}`) };
   function openRecord(ds, r) { if (ROUTE[ds]) go(ROUTE[ds](r)); else recordDrawer(ds, r); }
   const linkTo = (ds, r, text) => (r ? `<a href="${ROUTE[ds] ? ROUTE[ds](r) : '#'}">${esc(text)}</a>` : esc(text));
 
@@ -653,7 +658,7 @@
     const cb = root.querySelector('[data-create]'); if (cb) cb.onclick = () => (cb.dataset.create === 'firma' ? (can('talep') ? firmaDialog(null, () => { g.refresh(); }) : YETKI.deny('talep')) : cb.dataset.create === 'fatura' ? faturaDialog(null, () => { g.refresh(); APP.refreshNav(); }) : APP.newTalep({ tip: cb.dataset.create === 'bankamatik' ? 'Bankamatik' : 'Hizmet Binası' }));
   }
   /* ---------------- CSV içe aktarma ---------------- */
-  const KEY_LABEL = { binalar: 'Bina No', subeler: 'Şube/Birim Kodu', gayrimenkuller: 'Gayrimenkul No', bolumler: 'Bölüm No', projeler: 'Proje Kodu', faturalar: 'Fatura No', talepler: 'Talep No', isEmirleri: 'İş Emri No', gorevler: 'Görev Numarası', satinAlma: 'Tal.No', dask: 'Poliçe No', vergi: 'Kayıt No', tedarikciler: 'Tedarikçi No', tasinmaz: 'Kayıt No', reklam: 'Kayıt No', lokasyon: 'Şube/Birim Kodu' };
+  const KEY_LABEL = { binalar: 'Bina No', subeler: 'Şube/Birim Kodu', gayrimenkuller: 'Gayrimenkul No', bolumler: 'Bölüm No', projeler: 'Proje Kodu', faturalar: 'Fatura No', talepler: 'Talep No', isEmirleri: 'İş Emri No', gorevler: 'Görev Numarası', satinAlma: 'Tal.No', dask: 'Poliçe No', vergi: 'Kayıt No', tedarikciler: 'Tedarikçi No', tasinmaz: 'Kayıt No', reklam: 'Kayıt No', yangin: 'Şube Kodu', sabitKiymet: 'Kayıt No', lokasyon: 'Şube/Birim Kodu' };
   function parseCell(c, v) {
     v = String(v == null ? '' : v).trim();
     if (!v) return '';
@@ -685,14 +690,15 @@
       try {
         const rows = /\.xlsx$/i.test(file.name) ? await UI.readXlsxRows(file) : UI.parseCSV(await UI.readFile(file));
         if (rows.length < 2) throw new Error('Dosyada başlık satırı ve en az bir kayıt satırı olmalı.');
-        const header = rows[0].map((h) => String(h).trim());
+        const hi = Math.max(0, rows.slice(0, 12).findIndex((r) => r.some((h) => UI.norm(String(h).trim()) === UI.norm(keyLabel) || UI.norm(String(h).trim()) === UI.norm(key))));
+        const header = rows[hi].map((h) => String(h).trim());
         const map = header.map((h) => importable.find((c) => UI.norm(c.label) === UI.norm(h) || UI.norm(c.key) === UI.norm(h) || UI.fieldId(c.key) === UI.norm(h)) || (UI.norm(h) === 'kayit no' ? { key, label: keyLabel } : null));
         if (!map.some((c) => c && c.key === key)) throw new Error(`Anahtar sütun “${keyLabel}” bulunamadı. Listeyi önce bu ekrandan dışa aktarıp o dosyayı düzenleyin.`);
         // Satır bazlı doğrulama: boş anahtar, bozuk tarih, sayı olmayan değer, yinelenen kayıt
         const issues = []; const seen = new Set();
         const recs = [];
-        rows.slice(1).forEach((r, ri) => {
-          const rowNo = ri + 2; const o = {};
+        rows.slice(hi + 1).forEach((r, ri) => {
+          const rowNo = ri + hi + 2; const o = {}; if (!r.some((v) => String(v == null ? '' : v).trim())) return; // tamamen boş satırlar atlanır
           map.forEach((c, i) => {
             if (!c) return; const rawv = String(r[i] == null ? '' : r[i]).trim();
             if (c.key === key) { o[key] = rawv; return; }
@@ -846,15 +852,30 @@
     });
   }
 
+
+  /* ---------------- Sabit kıymetler raporu (şube kartı ve şube kullanıcısı ekranı) ---------------- */
+  function sabitKiymetPanel(kod) {
+    const xs = DB.sabitKiymet.filter((x) => String(x.subeKod) === String(kod));
+    const w = el('<div></div>');
+    w.appendChild(el(`<div class="grid g-4" style="margin-bottom:16px">${kpi('Kıymet Kalemi', fmtInt(xs.length), { ic: 'layers' })}${kpi('Toplam Adet', fmtInt(sumBy(xs, (x) => x.adet)), { ic: 'grid' })}${kpi('Edinim Maliyeti', fmtMoney(sumBy(xs, (x) => x.maliyet)), { ic: 'wallet' })}${kpi('Net Defter Değeri', fmtMoney(sumBy(xs, (x) => x.netDeger)), { ic: 'receipt', foot: `Birikmiş amortisman ${fmtMoney(sumBy(xs, (x) => x.birikmisAmortisman))}` })}</div>`));
+    if (xs.length) { const g = el('<div class="grid g-2" style="margin-bottom:16px"></div>'); g.appendChild(card('Kategoriye Göre Net Değer', UI.hbar(groupSum(xs, (x) => x.kategori, (x) => x.netDeger).map((x) => ({ ...x, metric: 'Net değer' })), { fmt: (v) => fmtMoney(v) }))); g.appendChild(card('Duruma Göre', UI.donut(groupCount(xs, (x) => x.durum)))); w.appendChild(g); }
+    const cols = COLS.sabitKiymet.filter((c) => !['subeKod', 'subeAdi', 'id'].includes(c.key));
+    const c = card(`Sabit Kıymetler Raporu <span class="count-pill">${xs.length}</span>`, miniTable(cols.map((cc) => ({ l: cc.label, right: ['money', 'int'].includes(cc.type), f: (r) => (cc.type === 'badge' ? badge(r[cc.key]) : esc(UI.cellText(cc, r))) })), xs, { foot: `<td colspan="${cols.findIndex((cc) => cc.key === 'maliyet')}">Toplam</td>${cols.slice(cols.findIndex((cc) => cc.key === 'maliyet')).map((cc) => `<td class="right num">${['money'].includes(cc.type) ? fmtMoney(sumBy(xs, (x) => x[cc.key])) : ''}</td>`).join('')}` }), { flush: true, actions: `<button class="btn btn-sm" data-skx>${icon('download', 'sm')}Excel'e Aktar</button>` });
+    c.querySelector('[data-skx]').onclick = () => UI.exportCSV(`Sabit Kıymetler - ${kod}`, COLS.sabitKiymet, xs);
+    w.appendChild(c);
+    return w;
+  }
+  const reklamPanel = (s) => { const isikli = sumBy(s.reklamlar.filter((r) => r.isikli === 'Işıklı'), (r) => r.beyan); const isiksiz = sumBy(s.reklamlar.filter((r) => r.isikli !== 'Işıklı'), (r) => r.beyan); return card(`Şube Reklam Bilgileri <span class="count-pill">${s.reklamlar.length}</span>`, miniTable([{ l: 'Reklam Tipi', f: (r) => esc(r.tip) }, { l: 'Boy (m)', right: true, f: (r) => fmtNum(r.boy) }, { l: 'En (m)', right: true, f: (r) => fmtNum(r.en) }, { l: 'Tek/Çift Yön', f: (r) => esc(r.yon) }, { l: 'Işıklı/Işıksız', f: (r) => badge(r.isikli, r.isikli === 'Işıklı' ? 'info' : '') }, { l: 'Beyan Toplam Alan (m²)', right: true, f: (r) => fmtNum(r.beyan) }], s.reklamlar, { foot: `<td colspan="5">Işıklı toplam: <b class="num">${fmtNum(isikli)} m²</b> · Işıksız toplam: <b class="num">${fmtNum(isiksiz)} m²</b></td><td class="right num">${fmtNum(isikli + isiksiz)}</td>` }), { flush: true }); };
+
   /* ---------------- Şube kartı ---------------- */
-  function renderSube(root, kod) {
+  function renderSube(root, kod, params = {}) {
     const s = DB.get('subeler', kod); if (!s) { root.innerHTML = notFound(); return; }
     APP.addRecent(`#/r/sube/${kod}`, s.ad, `Şube kartı ${kod}`, 'store');
     const b = DB.get('binalar', s.binaId); const score = accScore(s);
     const bol = DB.bolumler.filter((x) => x.birimKodu === kod); const tal = DB.talepler.filter((t) => t.subeKod === kod); const gor = DB.gorevler.filter((g) => g.servis === s.ad);
     const isikli = sumBy(s.reklamlar.filter((r) => r.isikli === 'Işıklı'), (r) => r.beyan); const isiksiz = sumBy(s.reklamlar.filter((r) => r.isikli !== 'Işıklı'), (r) => r.beyan);
     detailPage(root, {
-      route: `#/r/sube/${kod}`, ic: 'store', title: `${kod} · ${s.ad}`, favTitle: s.ad,
+      route: `#/r/sube/${kod}`, ic: 'store', initial: { sabit: 4, plan: 5, yangin: 6 }[params.tab] || 0, title: `${kod} · ${s.ad}`, favTitle: s.ad,
       crumbs: [{ label: 'Ana Sayfa', href: '#/' }, { label: 'Emlak Yönetimi', href: '#/m/emlak/sube-kartlari' }, { label: 'Şube Kartları', href: '#/m/emlak/sube-kartlari' }, { label: kod }],
       meta: `<span class="tag">${esc(s.tip)}</span>${badge(s.aktif ? 'Aktif' : 'Kapalı', s.aktif ? 'success' : 'danger')}${s.konsept ? `<span class="tag">Konsept ${esc(s.konsept)}</span>` : ''}${badge(s.mulkiyet)}<span>${icon('pin', 'sm')} ${esc(s.ilce)}/${esc(s.il)}</span>`,
       actions: `${b ? `<a class="btn" href="#/r/bina/${b.id}">${icon('building', 'sm')}Bina kartı</a>` : ''}<button class="btn btn-primary" data-newtalep>${icon('plus', 'sm')}Talep oluştur</button>`,
@@ -874,6 +895,9 @@
         } },
         { label: 'Reklam Bilgileri', count: s.reklamlar.length, render: (h) => h.appendChild(card('Şube Reklam Bilgileri', miniTable([{ l: 'Reklam Tipi', f: (r) => esc(r.tip) }, { l: 'Boy (m)', right: true, f: (r) => fmtNum(r.boy) }, { l: 'En (m)', right: true, f: (r) => fmtNum(r.en) }, { l: 'Tek/Çift Yön', f: (r) => esc(r.yon) }, { l: 'Işıklı/Işıksız', f: (r) => badge(r.isikli, r.isikli === 'Işıklı' ? 'info' : '') }, { l: 'Beyan Toplam Alan (m²)', right: true, f: (r) => fmtNum(r.beyan) }], s.reklamlar, { foot: `<td colspan="5">Işıklı toplam: <b class="num">${fmtNum(isikli)} m²</b> · Işıksız toplam: <b class="num">${fmtNum(isiksiz)} m²</b></td><td class="right num">${fmtNum(isikli + isiksiz)}</td>` }), { flush: true })) },
         { label: 'Kullanım Alanları', count: bol.length, render: (h) => h.appendChild(card('Kat Bazında Kullanım Alanları', miniTable([{ l: 'Bina', f: (r) => esc(r.binaAdi) }, { l: 'Gayrimenkul No', f: (r) => esc(r.gayrimenkulNo) }, { l: 'Kat No', f: (r) => esc(r.katNo) }, { l: 'Alan Türü', f: (r) => esc(r.alanTuru) }, { l: 'Kullanım Alanı (m²)', right: true, f: (r) => fmtNum(r.kullanim) }, { l: 'Durum', f: (r) => badge(r.durum) }], bol), { flush: true })) },
+        { label: 'Sabit Kıymetler', count: DB.sabitKiymet.filter((x) => String(x.subeKod) === String(kod)).length, render: (h) => h.appendChild(sabitKiymetPanel(kod)) },
+        { label: 'Planlar', count: window.EKLER ? EKLER.planCount('subeler', kod) : 0, render: (h) => { h.appendChild(el(`<p class="muted" style="margin:0 0 12px">Kat planları, tahliye planları ve erişilebilirlik planları PDF olarak yüklenir; şube kullanıcıları da görüntüleyebilir.</p>`)); h.appendChild(EKLER.planPanel('subeler', kod, { readOnly: !can('binaSube') })); } },
+        { label: 'Yangın Yönetmeliği', render: (h) => h.appendChild(YANGIN.panel(s)) },
         { label: 'Talepler & Görevler', count: tal.length, render: (h) => { h.appendChild(card('Talepler', miniTable([{ l: 'Talep No', f: (r) => `<span class="cell-link">${esc(r.talepNo)}</span>` }, { l: 'Tarih', f: (r) => fmtDate(r.tarih) }, { l: 'Konu', f: (r) => esc(r.konu) }, { l: 'Öncelik', f: (r) => badge(r.oncelik) }, { l: 'Durum', f: (r) => badge(r.durum) }], tal.slice(0, 30), { onRow: (r) => recordDrawer('talepler', r) }), { flush: true })); h.appendChild(el('<div style="height:16px"></div>')); h.appendChild(card('Görevler', miniTable([{ l: 'Görev No', f: (r) => `<span class="cell-link">${esc(r.gorevNo)}</span>` }, { l: 'Firma', f: (r) => esc(r.firma) }, { l: 'Statü', f: (r) => badge(r.statu) }, { l: 'Hedef', f: (r) => hedefCell(r) }, { l: 'Hakediş', right: true, f: (r) => fmtMoney(r.hakedis) }], gor.slice(0, 30), { onRow: (r) => go(`#/r/gorev/${r.gorevNo}`) }), { flush: true })); } },
       ],
     });
@@ -884,8 +908,8 @@
      Zaman çizelgesine elle kayıt girilir (şap, söküm, reklam, mobilya…). Projeye bağlı Kibele talepleri proje numarasıyla
      eşleşir; tarihi girilince çizelgede yerini alır. Tadilat programı kuralı (hizmete başlamadan önceki son hafta sonu):
      Cuma mobilya, reklam, folyo, perde · Cumartesi elektrik, mekanik, kiralık kasa · Pazar BT ve inşaat ekibi · Pazar akşamı temizlik. */
-  const ZTUR = ['Kibele Sipariş', 'Reklam', 'Mobilya', 'Folyo', 'Perde', 'Kiralık Kasa', 'Elektrik', 'Mekanik', 'BT', 'İnşaat', 'Şap', 'Temizlik', 'Diğer'];
-  const ZIC = { 'Kibele Sipariş': ['cart', '#2a78d6'], Reklam: ['flag', '#eb6834'], Mobilya: ['grid', '#1baf7a'], Folyo: ['layers', '#c98500'], Perde: ['columns', '#e87ba4'], 'Kiralık Kasa': ['lock', '#6250d6'], Elektrik: ['zap', '#d99a00'], Mekanik: ['sliders', '#199e70'], BT: ['monitor', '#3987e5'], İnşaat: ['crane', '#9a6b2f'], Şap: ['layers', '#7a7f8c'], Temizlik: ['checkCircle', '#0e9f9f'], Diğer: ['dot', '#7a7f8c'], Proje: ['flag', '#5b7fc7'] };
+  const ZTUR = ['Kibele Sipariş', 'Reklam', 'Mobilya', 'Folyo', 'Perde', 'Kiralık Kasa', 'Elektrik', 'Mekanik', 'BT', 'Bankamatik', 'DHB', 'İnşaat', 'Şap', 'Temizlik', 'Diğer'];
+  const ZIC = { 'Kibele Sipariş': ['cart', '#2a78d6'], Reklam: ['flag', '#eb6834'], Mobilya: ['grid', '#1baf7a'], Folyo: ['layers', '#c98500'], Perde: ['columns', '#e87ba4'], 'Kiralık Kasa': ['lock', '#6250d6'], Elektrik: ['zap', '#d99a00'], Mekanik: ['sliders', '#199e70'], BT: ['monitor', '#3987e5'], Bankamatik: ['wallet', '#2a9d8f'], DHB: ['headset', '#8e5bd6'], İnşaat: ['crane', '#9a6b2f'], Şap: ['layers', '#7a7f8c'], Temizlik: ['checkCircle', '#0e9f9f'], Diğer: ['dot', '#7a7f8c'], Proje: ['flag', '#5b7fc7'] };
   const GUNLER = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
   const gunAdi = (d) => (d ? GUNLER[new Date(`${d}T12:00`).getDay()] : '');
   const fmtGun = (d) => (d ? `${fmtDate(d)} ${gunAdi(d)}` : '');
@@ -972,22 +996,21 @@
     const of = (tur) => zs.filter((x) => x.tur === tur).sort((a, b) => (a.tarih < b.tarih ? 1 : -1))[0] || null;
     const dt = (tur, gun) => { const z = of(tur); return (z && z.tarih) || d[gun] || ''; };
     const sube = subeAdOf(p);
+    // Tadilat maili altlığı: hizmete başlangıç, iş türü ve kapsamı, birimlere iş bitiş tarihleri, İGYB iletişim bilgileri
     const L = [];
     L.push('Merhaba,', '');
-    L.push(`${sube} Şubesi tadilatının hizmete başlama tarihi ${fmtGun(hb) || '…'} olarak planlanmıştır. Tadilat kapsamında mimari revizyon yapılacaktır.`, '');
-    [['Reklam', 'Reklam'], ['Mobilya', 'Mobilya'], ['Folyo', 'Folyo'], ['Perde', 'Perde'], ['Kiralık Kasa', 'Kiralık Kasa']].forEach(([tur, l]) => { const z = of(tur); if (!z) return; L.push(`${l}${z.firma ? ` (${z.firma})` : ''}: ${fmtGun(z.tarih)} tarihinde işin bitecek şekilde yapılması rica olunur.`); });
-    L.push(`Mekanik Birim: Hizmete başlama tarihine göre işlemlerin ${fmtGun(dt('Mekanik', 'cmt'))} tarihinde tamamlanması rica olunur.`);
-    L.push(`Elektrik Birimi: Hizmete başlama tarihine göre işlemlerin ${fmtGun(dt('Elektrik', 'cmt'))} tarihinde tamamlanması rica olunur.`);
-    L.push(`İnşaat Ekibi${p.insaatFirmasi ? ` (${p.insaatFirmasi})` : ''}: Hizmete başlama tarihine göre inşaat işlerinin ${fmtGun(dt('İnşaat', 'pazar'))} tarihinde bitirilmiş olması rica olunur.`);
-    L.push(`BT Birimi: Hizmete başlama tarihine göre işlemlerin ${fmtGun(dt('BT', 'pazar'))} tarihinde tamamlanması rica olunur.`);
-    const tz = of('Temizlik');
-    const vakit = (s) => { const n = UI.norm(s || ''); return !n ? '' : n === 'aksam' ? ' akşamı' : n === 'sabah' ? ' sabahı' : n === 'ogle' || n === 'oglen' ? ' öğlen' : ` saat ${s}`; };
-    L.push(`Şube: İnşaat ${fmtGun(dt('İnşaat', 'pazar'))} tarihinde biteceği için ${tz ? `${fmtGun(tz.tarih)}${vakit(tz.saat)}` : 'o tarihe'} temizlik organize edilmesi ve tadilat boyunca kişisel eşyalarınızın kaldırılması rica olunur.`, '');
-    L.push('İletişim Bilgileri:');
-    const kisi = (l, ad) => { if (!ad) return; const u = uOf(ad); L.push(`${l}: ${ad}${u && u.telefon ? ` · ${u.telefon}` : ''}`); };
-    kisi('Mimar', p.mimar); kisi('Elektrik Mühendisi', p.elektrikMuh); kisi('Makine Mühendisi', p.makinaMuh); kisi('İnşaat Mühendisi', p.insaatMuh); kisi('Saha Kontrol Teknikeri', p.tekniker);
-    if (p.insaatFirmasi) L.push(`İnşaat Firması: ${p.insaatFirmasi}${p.insaatFirmaYetkili ? ` · İlgili: ${p.insaatFirmaYetkili}` : ''}${p.insaatFirmaTel ? ` · ${p.insaatFirmaTel}` : ''}`);
-    L.push('', 'Saygılarımla,');
+    L.push(`${sube} Şubesi hizmete başlangıç tarihi ${hb ? fmtDate(hb) : 'XX.XX.XXXX'}, iş türü ${p.tur || 'Tadilat'} olarak belirlenmiştir. İlgili iş kapsamında ${p.kapsam || 'mimari revizyon'} yapılacaktır.`, '');
+    L.push(`●Şube: Şubenin ${d.cuma ? fmtGun(d.cuma) : '…'} günü mesai bitiminden itibaren açık tutulması, emniyet birimlerine ve alarm firmasına bilgi verilmesi, çalışma izninin alınması, kişisel eşyaların kaldırılması ve Pazar günü akşamı için temizlik organize edilmesi,`);
+    // [etiket, zaman çizelgesi türü, program günü (her zaman yazılır) veya null (yalnızca kayıt varsa), ek not]
+    [['Elektrik', 'Elektrik', 'cmt'], ['Mekanik', 'Mekanik', 'cmt'], ['BT', 'BT', 'pazar', " (NOT: Bu işlemler sebebiyle diğer alanlar etkileniyorsa BT'ye açıklayıcı şekilde revizyon bulutu ile bilgi verilmelidir.)"], ['Bankamatik', 'Bankamatik', null], ['DHB', 'DHB', null], ['Reklam', 'Reklam', null], ['Mobilya', 'Mobilya', null], ['Folyo', 'Folyo', null], ['Perde', 'Perde', null], ['Kasa', 'Kiralık Kasa', null], ['Yüklenici', 'İnşaat', 'pazar']].forEach(([lab, tur, gun, ek]) => {
+      const t = gun ? dt(tur, gun) : (of(tur) || {}).tarih; if (!t) return;
+      L.push(`●${lab}: ${fmtGun(t)} tarihinde projeye göre işlemlerin tamamlanması,${ek || ''}`);
+    });
+    L.push('Konusunda bilgi edinilmesi ve gereği rica olunur.', '', 'İletişim');
+    const kisi = (l, ad) => { const u = ad ? uOf(ad) : null; L.push(`${l}: ${ad || '—'}${u && u.telefon ? ` · ${u.telefon}` : ''}`); };
+    kisi('İGYB Saha', p.tekniker); kisi('İGYB Mimari', p.mimar); kisi('İGYB Elektrik', p.elektrikMuh); kisi('İGYB Mekanik', p.makinaMuh); kisi('İGYB İnşaat', p.insaatMuh);
+    L.push(`Yüklenici: ${p.insaatFirmasi || '—'}${p.insaatFirmaYetkili ? ` · ${p.insaatFirmaYetkili}` : ''}${p.insaatFirmaTel ? ` · ${p.insaatFirmaTel}` : ''}`);
+    L.push('', 'EK: Mevcut ve Revize Durumu Gösteren Proje Dosyası JPEG & PDF Formatında', '', 'Saygılarımızla,');
     const c = tmCfg(); const subeU = DB.kullanicilar.filter((u) => u.tip === 'Şube' && String(u.subeKod) === String(p.kullaniciKodu) && u.eposta).map((u) => u.eposta);
     const to = [...new Set([c.yonetici, c.bt, c.mekanik, c.elektrik, c.insaat, ...zs.map((x) => x.eposta), p.insaatFirmaEposta, ...subeU].map((x) => String(x || '').trim()).filter(Boolean))];
     const cc = [...new Set([p.mimar, p.elektrikMuh, p.makinaMuh, p.insaatMuh, p.tekniker].map((ad) => (uOf(ad) || {}).eposta).filter(Boolean))];
@@ -1155,7 +1178,7 @@
       kpis: kpi('Bütçe', fmtMoney(p.butce), { ic: 'wallet' }) + kpi('Gerçekleşen', fmtMoney(p.gerceklesen), { ic: 'receipt', foot: `${fat.length} fatura` }) + kpi('Sapma', `${sapma > 0 ? '+' : ''}${fmtMoney(sapma)}`, { ic: 'chart', tone: sapma > 0 ? 'danger' : 'success', foot: sapma > 0 ? 'Bütçe aşımı' : 'Bütçe içinde' }) + kpi('İlerleme', `%${p.ilerleme}`, { ic: 'flag', foot: `<div class="progress" style="margin-top:6px"><span style="width:${p.ilerleme}%"></span></div>` }),
       tabs: [
         { label: 'Genel Bilgiler', render: (h) => editable(h, { ds: 'projeler', id: kod, rec: p, onSaved: () => APP.rerender(), sections: [
-          { title: 'Proje Bilgileri', icon: 'info', fields: [{ k: 'kod', l: 'Proje Kodu', ro: true }, { k: 'tur', l: 'Proje Türü', t: 'select', o: DB.PROJE_TUR }, { k: 'ad', l: 'Proje Adı', req: true, span: true }, { k: 'statu', l: 'Proje Statüsü', t: 'select', o: ['Proje Tanımlandı', 'Devam Ediyor', 'Beklemede', 'Proje Tamamlandı', 'Proje İptal'] }, { k: 'oncelik', l: 'Öncelik', t: 'select', o: ['Normal', 'Yüksek', 'Acil'] }, { k: 'binaAdi', l: 'Bina Adı', ro: true }, { k: 'kullanici', l: 'Kullanıcı', ro: true }, { k: 'ilerleme', l: 'İlerleme (%)', t: 'num' }, { k: 'm2', l: 'Proje Kat (m²)', t: 'num' }] },
+          { title: 'Proje Bilgileri', icon: 'info', fields: [{ k: 'kod', l: 'Proje Kodu', ro: true }, { k: 'tur', l: 'Proje Türü', t: 'select', o: DB.PROJE_TUR }, { k: 'ad', l: 'Proje Adı', req: true, span: true }, { k: 'statu', l: 'Proje Statüsü', t: 'select', o: ['Proje Tanımlandı', 'Devam Ediyor', 'Beklemede', 'Proje Tamamlandı', 'Proje İptal'] }, { k: 'oncelik', l: 'Öncelik', t: 'select', o: ['Normal', 'Yüksek', 'Acil'] }, { k: 'binaAdi', l: 'Bina Adı', ro: true }, { k: 'kullanici', l: 'Kullanıcı', ro: true }, { k: 'ilerleme', l: 'İlerleme (%)', t: 'num' }, { k: 'm2', l: 'Proje Kat (m²)', t: 'num' }, { k: 'kapsam', l: 'İş Kapsamı (tadilat mailinde “… yapılacaktır”)', span: true }] },
           { title: 'Ekip', icon: 'users', fields: [{ k: 'mimar', l: 'Mimar', t: 'select', o: DB.MIMARLAR, empty: true }, { k: 'insaatMuh', l: 'İnşaat Mühendisi', t: 'select', o: DB.PEOPLE.slice(10, 22), empty: true }, { k: 'makinaMuh', l: 'Makina Mühendisi', t: 'select', o: DB.PEOPLE.slice(10, 22), empty: true }, { k: 'elektrikMuh', l: 'Elektrik Mühendisi', t: 'select', o: DB.PEOPLE.slice(10, 22), empty: true }, { k: 'tekniker', l: 'Saha Kontrol Teknikeri', t: 'select', o: DB.kullanicilar.filter((u) => /tekniker/i.test(u.unvan || '')).map((u) => u.ad), empty: true }, { k: 'insaatFirmasi', l: 'İnşaat Firması' }, { k: 'insaatFirmaYetkili', l: 'Firma İlgili Kişi' }, { k: 'insaatFirmaTel', l: 'Firma Telefonu' }, { k: 'insaatFirmaEposta', l: 'Firma E-posta' }] },
           { title: 'Tarihler ve Bütçe', icon: 'calendar', fields: [{ k: 'baslangic', l: 'Proje Başlangıç', t: 'date' }, { k: 'hedefBitis', l: 'Hedef Bitiş', t: 'date' }, { k: 'etapTarihi', l: 'Etap Tarihi', t: 'date' }, { k: 'hizmeteBaslama', l: 'Hizmete Başlama', t: 'date' }, { k: 'tadilatMail', l: 'Tadilat Maili İletildi', t: 'date' }, { k: 'gecici', l: 'Geçici Kabul', t: 'date' }, { k: 'sonStatu', l: 'Son Statü Tarihi', t: 'date', ro: true }, { k: 'butce', l: 'Bütçe (₺)', t: 'num' }, { k: 'gerceklesen', l: 'Gerçekleşen (₺)', t: 'num', ro: true }] },
         ] }) },
@@ -1635,5 +1658,5 @@
   }
   const routeOf = (ds, r) => (ROUTE[ds] ? ROUTE[ds](r) : null);
 
-  window.PAGES = { faStep, faCan, faMY, FA_S, tadilatMail: (kod) => { const p = DB.get('projeler', kod); if (p) mailDialog(p); }, tadilatMetni: tadilatMail, programDays, fmtGun, faturaDialog, exportKalem, kalemImport, zamanDialog, matchInvoice, matchInvoices, presetsFor, presetTest, LATE, COMPARE, commitOf, routeOf, renderTakvim, renderOzet, OZET_TITLE, DS_LABEL, checklistDialog, vadeRows, firmLoad, firmTiers, assignDialog, autoAssign, hakedisDialog, firmaDialog, canAssign, atamaBekliyor, MODULES, LEAVES, COLS, KEY_LABEL, importDialog, findLeaf, renderList, renderGM, renderBina, renderSube, renderProje, renderGorev, renderSA, renderWizard, openRecord, recordDrawer, accScore, sla, kpi, card, miniTable, crumbs, notFound, el, groupCount, last12, sumBy, starBtn };
+  window.PAGES = { sabitKiymetPanel, reklamPanel, faStep, faCan, faMY, FA_S, tadilatMail: (kod) => { const p = DB.get('projeler', kod); if (p) mailDialog(p); }, tadilatMetni: tadilatMail, programDays, fmtGun, faturaDialog, exportKalem, kalemImport, zamanDialog, matchInvoice, matchInvoices, presetsFor, presetTest, LATE, COMPARE, commitOf, routeOf, renderTakvim, renderOzet, OZET_TITLE, DS_LABEL, checklistDialog, vadeRows, firmLoad, firmTiers, assignDialog, autoAssign, hakedisDialog, firmaDialog, canAssign, atamaBekliyor, MODULES, LEAVES, COLS, KEY_LABEL, importDialog, findLeaf, renderList, renderGM, renderBina, renderSube, renderProje, renderGorev, renderSA, renderWizard, openRecord, recordDrawer, accScore, sla, kpi, card, miniTable, crumbs, notFound, el, groupCount, last12, sumBy, starBtn };
 })();

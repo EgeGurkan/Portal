@@ -33,6 +33,7 @@ function doPost(e) {
       var mime = b.mime || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
       opts.attachments = [Utilities.newBlob(Utilities.base64Decode(String(b.b64)), mime, String(b.filename || 'rapor.xlsx'))];
     }
+    if (b.html) opts.htmlBody = String(b.html); // renkli tablo içeren mailler (haftalık tadilat programı)
     MailApp.sendEmail(to.join(','), String(b.subject || 'İşleyiş Portal raporu').slice(0, 250), String(b.body || ''), opts);
     return out_({ ok: true, sent: to.length, kalanKota: MailApp.getRemainingDailyQuota() });
   } catch (err) {
