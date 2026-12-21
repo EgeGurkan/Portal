@@ -410,7 +410,8 @@
       m.close(); toast(`Hakediş kaydedildi · ${esc(g.firma)} mevcut işi: ${firmLoad(g.firma)}`); onDone ? onDone() : APP.rerender();
     };
   }
-  function firmaDialog(r, onDone) {
+  function firmaDialog(r, onDone) { if (r && window.KILIT) return KILIT.sar('firmalar', r.id, r.ad, () => firmaDialog0(r, onDone)); return firmaDialog0(r, onDone); }
+  function firmaDialog0(r, onDone) {
     const foot = document.createElement('div'); foot.style.display = 'contents';
     foot.innerHTML = `${r ? `<button class="btn" data-t>${r.aktif === 'Pasif' ? 'Aktifleştir' : 'Pasifleştir'}</button><span class="grow"></span>` : ''}<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>Kaydet</button>`;
     const v = r || { ad: '', kategori: 'Genel Bakım-Onarım', yetkili: '', telefon: '', eposta: '', aciklama: '' };
@@ -767,21 +768,22 @@
   }
   // düzenlenebilir bölüm grubu
   function editable(host, { ds, id, rec, sections, onSaved }) {
+    let lock = null; const klAd = rec.ad || rec.baslik || rec.adi || String(id);
     let editing = false;
     function render() {
       host.innerHTML = sections.map((s) => `<details class="card section" ${s.closed ? '' : 'open'}><summary>${s.icon ? icon(s.icon) : ''}${esc(s.title)}${icon('chevDown', 'chev')}</summary><div class="section-body">${s.html ? s.html(rec) : `<div class="form-grid">${s.fields.map((f) => fieldHtml(f, rec[f.k], editing)).join('')}</div>`}</div></details>`).join('') +
-        `<div class="editbar">${!can(YETKI_DS(ds)) ? YETKI.lockHtml(YETKI_DS(ds)) : editing ? `<span class="muted">${icon('edit', 'sm')} Düzenleme modundasınız</span><button class="btn" data-e="cancel">Vazgeç</button><button class="btn btn-primary" data-e="save">${icon('save', 'sm')}Kaydet</button>` : `<button class="btn" data-e="edit">${icon('edit', 'sm')}Düzenle</button>`}</div>`;
-      sections.forEach((s, i) => { if (s.after) s.after(host.querySelectorAll('.section')[i], rec); });
+        `<div class="editbar"><span class="kl-info" data-kl-info="${esc(`${ds}:${id}`)}"></span>${!can(YETKI_DS(ds)) ? YETKI.lockHtml(YETKI_DS(ds)) : editing ? `<span class="muted">${icon('edit', 'sm')} Düzenleme modundasınız</span><button class="btn" data-e="cancel">Vazgeç</button><button class="btn btn-primary" data-e="save">${icon('save', 'sm')}Kaydet</button>` : `<button class="btn" data-e="edit">${icon('edit', 'sm')}Düzenle</button>`}</div>`;
+      sections.forEach((s, i) => { if (s.after) s.after(host.querySelectorAll('.section')[i], rec); }); window.KILIT && KILIT.ciz();
     }
     host.addEventListener('click', (e) => {
       const b = e.target.closest('[data-e]'); if (!b) return;
-      if (b.dataset.e === 'edit') { editing = true; render(); const f = host.querySelector('[data-k]:not([disabled])'); f && f.focus(); }
-      if (b.dataset.e === 'cancel') { editing = false; render(); }
+      if (b.dataset.e === 'edit') { (async () => { if (window.KILIT && !lock) { lock = await KILIT.al(ds, id, { ad: klAd, el: host, reopen: () => { const eb = (host.isConnected ? host : document).querySelector('[data-e=edit]'); eb && eb.click(); } }); if (!lock) return; } editing = true; render(); const f = host.querySelector('[data-k]:not([disabled])'); f && f.focus(); })(); }
+      if (b.dataset.e === 'cancel') { editing = false; if (lock) { lock.birak(); lock = null; } render(); }
       if (b.dataset.e === 'save') {
         const vals = collectFields(host); let bad = null;
         sections.forEach((s) => (s.fields || []).forEach((f) => { if (f.req && (vals[f.k] === '' || vals[f.k] == null)) { const i = host.querySelector(`[data-k="${f.k}"]`); i && i.classList.add('invalid'); bad = bad || i; } }));
         if (bad) { bad.focus(); toast('Zorunlu alanları doldurun', { type: 'error' }); return; }
-        DB.update(ds, id, vals); editing = false; render(); APP.undoToast('Değişiklikler kaydedildi', () => APP.rerender()); onSaved && onSaved();
+        DB.update(ds, id, vals); editing = false; if (lock) { lock.birak(); lock = null; } render(); APP.undoToast('Değişiklikler kaydedildi', () => APP.rerender()); onSaved && onSaved();
       }
     });
     render();
@@ -933,7 +935,8 @@
   const kibeleOf = (p) => DB.satinAlma.filter((s) => s.projeKod === p.kod);
   const saveZ = (p, list, msg) => { DB.update('projeler', p.kod, { zaman: list }); if (msg) APP.undoToast(msg, () => APP.rerender()); };
   // Zaman çizelgesi kaydı ekle / düzenle
-  function zamanDialog(p, z0, pre = {}, onDone) {
+  function zamanDialog(p, z0, pre = {}, onDone) { if (!can('insaat')) { YETKI.deny('insaat'); return; } if (window.KILIT) return KILIT.sar('projeler', p.kod, p.ad, () => zamanDialog0(p, z0, pre, onDone)); return zamanDialog0(p, z0, pre, onDone); }
+  function zamanDialog0(p, z0, pre = {}, onDone) {
     if (!can('insaat')) { YETKI.deny('insaat'); return; }
     const z = z0 || { id: 'Z' + Date.now().toString(36), tur: pre.tur || 'Diğer', baslik: pre.baslik || '', tarih: pre.tarih || '', saat: pre.saat || '', firma: pre.firma || '', eposta: pre.eposta || '', talNo: pre.talNo || '', not: '', durum: 'Planlandı' };
     const forms = kibeleOf(p);
@@ -963,7 +966,8 @@
   }
   // Tadilat programı panosu: varsayılan Cuma / Cumartesi / Pazar; günler yeniden adlandırılır, eklenir (etaplı işler için özel tarih), silinir;
   // her iş başka güne taşınır (seçim kutusu veya sürükle-bırak) ya da programdan çıkarılır. Aynı türdeki yakın kayıtların tarihi güncellenir.
-  function programDialog(p, onDone) {
+  function programDialog(p, onDone) { if (!can('insaat')) { YETKI.deny('insaat'); return; } if (window.KILIT) return KILIT.sar('projeler', p.kod, p.ad, () => programDialog0(p, onDone)); return programDialog0(p, onDone); }
+  function programDialog0(p, onDone) {
     if (!can('insaat')) { YETKI.deny('insaat'); return; }
     let hb = p.hizmeteBaslama || '';
     const match = (list, tur, h, used) => list.find((x) => !used.has(x) && x.tur === tur && !['İptal', 'Tamamlandı'].includes(x.durum) && (x.prog || (h && x.tarih >= addD(h, -10))));
@@ -1184,7 +1188,8 @@
   }
 
   /* ---------------- Yeni fatura girişi (muhasebe) ---------------- */
-  function faturaDialog(f0, onDone) {
+  function faturaDialog(f0, onDone) { if (!can('fatura')) { YETKI.deny('fatura'); return; } if (f0 && window.KILIT) return KILIT.sar('faturalar', f0.no, `${f0.no} numaralı fatura`, () => faturaDialog0(f0, onDone)); return faturaDialog0(f0, onDone); }
+  function faturaDialog0(f0, onDone) {
     if (!can('fatura')) { YETKI.deny('fatura'); return; }
     const v0 = f0 || {}; const rate = f0 && Number(f0.tutar) ? Math.round((Number(f0.kdv) / Number(f0.tutar)) * 100) : 20;
     const foot = document.createElement('div'); foot.style.display = 'contents';

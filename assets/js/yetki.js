@@ -108,7 +108,8 @@
 
   /* ---------------- Kişi ekle / düzenle ---------------- */
   const nextSicil = () => String(DB.kullanicilar.reduce((m, u) => Math.max(m, Number(u.sicil) || 0), 204600) + 7);
-  function userDialog(u0, onDone) {
+  function userDialog(u0, onDone) { if (u0 && window.KILIT) return KILIT.sar('kullanicilar', u0.sicil, u0.ad, () => userDialog0(u0, onDone)); return userDialog0(u0, onDone); }
+  function userDialog0(u0, onDone) {
     const u = u0 || { sicil: nextSicil(), ad: '', rol: 'Personel', disiplin: '', unvan: '', birim: DB.ME.birim, ekip: '', telefon: '', eposta: '', aktif: 'Aktif', amirSicil: '', tip: '', subeKod: '', yetkiler: '' };
     const amirler = DB.kullanicilar.filter((x) => x.tip !== 'Şube' && String(x.sicil) !== String(u.sicil));
     const foot = document.createElement('div'); foot.style.display = 'contents';

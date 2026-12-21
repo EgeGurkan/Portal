@@ -200,7 +200,7 @@
   Y.get = get;
   Y.panel = (sube) => {
     const el = document.createElement('div');
-    let editing = false;
+    let editing = false; let lock = null;
     const can = () => !window.YETKI || YETKI.can('binaSube');
     function draw() {
       const r = get(sube.kod) || { subeKod: sube.kod }; const e = evaluate(r);
@@ -213,17 +213,18 @@
         <div class="grid g-2" style="margin-bottom:16px"><div class="card"><div class="card-head"><h3>${icon('shield')} Kriter Bazında Durum</h3><span class="muted" style="font-size:12.5px">Kullanıcı: en yoğun kat ${e.cdKat === '' ? '—' : fmtInt(e.cdKat)} · toplam ${e.ceTop === '' ? '—' : fmtInt(e.ceTop)} kişi</span></div><div class="card-body flush"><div class="mini-wrap"><table class="mini"><thead><tr><th>Kriter</th><th>2007</th><th>2026</th></tr></thead><tbody>${e.cats.length ? e.cats.map((c) => `<tr><td>${esc(c.l)}</td><td>${badge(c.b07 ? 'Uygun Değil' : 'Uygun', c.b07 ? 'danger' : 'success')}</td><td>${badge(c.b26 ? 'Uygun Değil' : 'Uygun', c.b26 ? 'danger' : 'success')}</td></tr>`).join('') : '<tr><td colspan="3" class="muted" style="text-align:center;padding:18px">Değerlendirme için Bina / Sorumluluk Tipi, toplam alan veya bina yüksekliğini girin.</td></tr>'}</tbody></table></div></div></div>
         <div class="card"><div class="card-head"><h3>${icon('alert')} Uygunsuzluk Sebepleri</h3></div><div class="card-body"><b style="font-size:13px">2007 Yönetmeliği</b>${e.sebep07.length ? `<ul class="yg-list">${e.sebep07.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="muted" style="margin:4px 0 12px">${e.h07 === '' ? 'Veri bekleniyor.' : 'Uygunsuzluk tespit edilmedi.'}</p>`}<b style="font-size:13px">2026 Yönetmeliği</b>${e.sebep26.length ? `<ul class="yg-list">${e.sebep26.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="muted" style="margin:4px 0 0">${e.j26 === '' ? 'Veri bekleniyor.' : 'Uygunsuzluk tespit edilmedi.'}</p>`}</div></div></div>
         ${Object.entries(BOLUM).map(([b, t]) => `<details class="card section" ${b === 'genel' || editing ? 'open' : ''}><summary>${esc(t)}${icon('chevDown', 'chev')}</summary><div class="section-body"><div class="form-grid">${F.filter((f) => f[4] === b).map(fld).join('')}</div></div></details>`).join('')}
-        <div class="editbar">${!can() ? (window.YETKI ? YETKI.lockHtml('binaSube') : '') : editing ? `<span class="muted">${icon('edit', 'sm')} Yangın envanteri düzenleniyor</span><button class="btn" data-yg="cancel">Vazgeç</button><button class="btn btn-primary" data-yg="save">${icon('save', 'sm')}Kaydet</button>` : `<button class="btn" data-yg="edit">${icon('edit', 'sm')}Envanteri Düzenle</button>`}</div>`;
+        <div class="editbar"><span class="kl-info" data-kl-info="yangin:${esc(sube.kod)}"></span>${!can() ? (window.YETKI ? YETKI.lockHtml('binaSube') : '') : editing ? `<span class="muted">${icon('edit', 'sm')} Yangın envanteri düzenleniyor</span><button class="btn" data-yg="cancel">Vazgeç</button><button class="btn btn-primary" data-yg="save">${icon('save', 'sm')}Kaydet</button>` : `<button class="btn" data-yg="edit">${icon('edit', 'sm')}Envanteri Düzenle</button>`}</div>`;
+      if (window.KILIT) { KILIT.ciz(); setTimeout(KILIT.ciz, 0); }
     }
     el.addEventListener('click', (ev2) => {
       const b = ev2.target.closest('[data-yg]'); if (!b) return; const a = b.dataset.yg;
-      if (a === 'edit') { editing = true; draw(); }
-      if (a === 'cancel') { editing = false; draw(); }
+      if (a === 'edit') { (async () => { if (window.KILIT && !lock) { lock = await KILIT.al('yangin', sube.kod, { ad: `${sube.ad} yangın envanteri`, el, reopen: () => { const eb = (el.isConnected ? el : document).querySelector('[data-yg=edit]'); eb && eb.click(); } }); if (!lock) return; } editing = true; draw(); window.KILIT && KILIT.ciz(); })(); }
+      if (a === 'cancel') { editing = false; if (lock) { lock.birak(); lock = null; } draw(); }
       if (a === 'save') {
         const rec = { subeKod: sube.kod, subeAdi: sube.ad, binaAdi: (DB.get('binalar', sube.binaId) || {}).ad || '' };
         el.querySelectorAll('[data-yk]').forEach((i) => { const f = F.find((x) => x[0] === i.dataset.yk); rec[i.dataset.yk] = f && (f[2] === 'int' || f[2] === 'num') ? (i.value === '' ? '' : Number(i.value)) : i.value; });
         if (get(sube.kod)) DB.update('yangin', sube.kod, rec); else DB.add('yangin', rec);
-        editing = false; draw(); APP.undoToast('Yangın envanteri kaydedildi ve yeniden değerlendirildi', () => APP.rerender());
+        editing = false; if (lock) { lock.birak(); lock = null; } draw(); APP.undoToast('Yangın envanteri kaydedildi ve yeniden değerlendirildi', () => APP.rerender());
       }
     });
     draw();

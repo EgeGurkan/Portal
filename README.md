@@ -135,6 +135,12 @@ flowchart LR
 
 - Varsayılan 60 dakika işlem yapılmazsa oturum kapanır (2 dakika önce uyarı). Sekme kapatılıp bu süre içinde açılırsa otomatik giriş yapılır. Süre Ayarlar'dan değiştirilir veya kapatılır.
 
+### Kayıt Kilidi ve Düzenleme Sırası
+
+- Bir kaydı (şube, bina, proje kartı, fatura, firma, menkul, kişi, yangın envanteri, tadilat programı) *Düzenle* ile açan kişi kaydı kilitler; aynı anda başka biri düzenlemek isterse kimin düzenlediğini görür, salt okunur devam edebilir veya **Sıraya Gir** diyebilir.
+- Kayıt boşaldığında (kaydet, vazgeç, pencere veya sekme kapatma) sıradaki kişiye bildirim gelir ve kayıt 2 dakika boyunca onun için ayrılır; açmazsa sıradakine geçer. Sağ alttaki *Sırada n kayıt* düğmesinden beklenen kayıtlar görülür ve sıradan çıkılabilir.
+- Varsayılan olarak aynı tarayıcıdaki sekmeler arasında çalışır; **Ayarlar › Kayıt kilitleri** bölümünden e-posta servisi (`RaporMail.gs`) üzerinden tüm kullanıcılar arasında paylaşılacak biçimde açılabilir.
+
 ### Şube Kartı: Planlar, Sabit Kıymetler, Yangın Yönetmeliği
 
 - **Planlar:** Kat planları, tahliye planları ve erişilebilirlik planları PDF olarak yüklenir ve tarayıcıda görüntülenir.
@@ -198,9 +204,10 @@ flowchart LR
 | `assets/js/atolye.js` | Atölye çalışma alanı |
 | `assets/js/asistan.js` | Portal Asistanı (kayıt ve alan eşleştirmeli sohbet, komutlar) |
 | `assets/js/yetki.js` | Kişiye göre yetkiler, yetki talepleri, kullanıcı yönetimi |
+| `assets/js/kilit.js` | Kayıt kilidi ve düzenleme sırası (eşzamanlı düzenleme koruması) |
 | `manifest.webmanifest`, `sw.js`, `assets/icon*` | Çevrimdışı çalışma (PWA) ve uygulama simgeleri |
 | `assets/vendor/xlsx.full.min.js` | SheetJS Community Edition 0.20.3 (Apache 2.0) |
-| `apps-script/RaporMail.gs` | İsteğe bağlı e-posta servisi |
+| `apps-script/RaporMail.gs` | İsteğe bağlı e-posta ve kayıt kilidi servisi |
 
 ## Teknoloji
 

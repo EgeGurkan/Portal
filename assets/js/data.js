@@ -743,7 +743,7 @@
     group.ops.push(op);
   }
   function update(ds, id, patch) {
-    const r = get(ds, id); if (!r) return null;
+    const r = get(ds, id); if (!r) return null; if (!replaying && window.KILIT && KILIT.engel(ds, id)) return null; // başkasının düzenlediği kayıt
     const prev = {}; let changed = false;
     Object.keys(patch).forEach((k) => { if (sv(r[k]) !== sv(patch[k])) { prev[k] = r[k] === undefined ? null : JSON.parse(JSON.stringify(r[k])); audit(ds, id, k, r[k], patch[k]); changed = true; } });
     Object.assign(r, patch); markDirty(ds);
@@ -751,7 +751,7 @@
     return r;
   }
   function add(ds, rec0) { DS[ds].unshift(rec0); markDirty(ds); const id = rec0[KEYS[ds]]; audit(ds, id, '(kayıt)', '', 'Eklendi'); rec({ t: 'a', ds, id: String(id) }); return rec0; }
-  function remove(ds, id) { const i = DS[ds].findIndex((r) => String(r[KEYS[ds]]) === String(id)); if (i < 0) return false; const [old] = DS[ds].splice(i, 1); markDirty(ds); audit(ds, id, '(kayıt)', 'Mevcut', 'Silindi'); rec({ t: 'r', ds, id: String(id), rec: old, i }); return true; }
+  function remove(ds, id) { if (!replaying && window.KILIT && KILIT.engel(ds, id)) return false; const i = DS[ds].findIndex((r) => String(r[KEYS[ds]]) === String(id)); if (i < 0) return false; const [old] = DS[ds].splice(i, 1); markDirty(ds); audit(ds, id, '(kayıt)', 'Mevcut', 'Silindi'); rec({ t: 'r', ds, id: String(id), rec: old, i }); return true; }
   function undo() {
     const g = undoStack.pop(); if (!g) return null;
     replaying = true;

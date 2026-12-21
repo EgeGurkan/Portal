@@ -1447,3 +1447,16 @@ body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-selec
 .mk-blist li > div { flex: 1; min-width: 0; }
 .mk-blist small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1100px) { .mk-layout { grid-template-columns: minmax(0, 1fr); } .mk-basket { position: static; } }
+
+/* v2.20 · kayıt kilidi ve düzenleme sırası */
+.kl-info{display:none;align-items:center;gap:6px;font-size:12.5px;color:var(--text-2);margin-right:auto;min-width:0}
+.kl-info.on{display:inline-flex}
+.kl-info.warn{color:var(--warn,#b26a00);font-weight:600}
+.kl-q{background:var(--surface-2,#f6f7f9);border:1px solid var(--border);border-radius:10px;padding:10px 14px;font-size:13px}
+.kl-q ol{margin:6px 0 0;padding-left:20px}
+.kl-pill{position:fixed;left:16px;bottom:16px;z-index:60;display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;border:1px solid var(--border);background:var(--surface,#fff);color:var(--text);box-shadow:0 6px 20px rgba(0,0,0,.14);font:600 13px/1 inherit;cursor:pointer}
+.kl-pill:hover{border-color:var(--primary)}
+.kl-list{display:flex;flex-direction:column;gap:8px}
+.kl-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px}
+.kl-row>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+@media (max-width:640px){.kl-pill{left:10px;bottom:76px}.editbar{flex-wrap:wrap}.kl-info{flex-basis:100%}}

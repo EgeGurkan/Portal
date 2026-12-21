@@ -17,7 +17,8 @@
   const yetki = () => !window.YETKI || YETKI.can('binaSube');
   const list = () => DB.menkuller || [];
 
-  function ekleDialog(onDone, rec) {
+  function ekleDialog(onDone, rec) { if (!yetki()) { YETKI.deny('binaSube'); return; } if (rec && window.KILIT) return KILIT.sar('menkuller', rec.menkulNo, `${rec.menkulNo} · ${rec.ad}`, () => ekleDialog0(onDone, rec)); return ekleDialog0(onDone, rec); }
+  function ekleDialog0(onDone, rec) {
     if (!yetki()) { YETKI.deny('binaSube'); return; }
     const r = rec || { menkulNo: '', ad: '', kategori: 'Mobilya', depo: 'TUTOM', adet: 1, konum: '', durum: 'Depoda', not: '' };
     const foot = document.createElement('div'); foot.style.display = 'contents';
