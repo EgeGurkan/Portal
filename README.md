@@ -93,10 +93,10 @@ flowchart LR
 - **Karşılaştırma Modu:** Listede 2–4 kayıt seçilip yan yana karşılaştırılır (şubelerde m², kira/m², erişilebilirlik skoru, deprem ivmesi, açık talep sayısı); en iyi ve en zayıf değerler renklenir.
 - **Brifingi Kopyala:** Kartın özet bilgilerini, eksik veri uyarılarını, açık işlerini ve notlarını e-posta / Teams mesajına hazır metin olarak panoya kopyalar.
 - **Görev Kapanış Kontrol Listesi:** Görev onaylanırken veya hakediş girilirken kategoriye göre zorunlu maddeler ve fotoğraf / doküman bağlantısı.
-- **Kural Ayarları:** Eksik veri kuralları arayüzden pasife alınabilir, yeni zorunlu alan kuralı eklenebilir (yönetici rolleri).
+- **Kural Ayarları:** Yönetici rolleri eksik veri kurallarını düzenler (uyarı metni, sorumlu disiplin, ek koşul), pasife alır, varsayılana döndürür ve yeni kural ekler.
 - **Hızlı Rol Değiştirici:** Kullanıcı menüsünden tek tıkla Mimar / Müdür Yardımcısı / Talep Sahibi görünümü.
 - **Fatura Eşleştirme:** Gelen faturanın açıklamasındaki Kibele talep (T2026-…) veya sipariş (S2026-…) numarasıyla form bulunur, formdaki proje numarasıyla projeye bağlanır. Faturaya talep, sipariş ve proje numarası yazılır, borç kaydı projenin şube / bölümüne ayarlanır, fatura projenin sorumlusuna yönlendirilir ve sorumlunun bağlı olduğu müdür yardımcısı eklenir. Açılışta ve veri yüklendikten sonra otomatik çalışır; listede *Kibele ile Eşleştir* ve *Eşleşme Bekliyor* görünümü vardır.
-- **Otomasyonlar:** Her kural tek başına çalıştırılabilir ve sonuç ekranı tek tıkla açılır; *Şimdi Çalıştır* yalnızca açık kuralları çalıştırır.
+- **Otomasyonlar:** Her kural tek başına çalıştırılabilir ve sonuç ekranı tek tıkla açılır; *Şimdi Çalıştır* yalnızca açık kuralları çalıştırır. Yöneticiler hazır otomasyonların adını, açıklamasını ve gün ayarını (DASK, vergi) değiştirir; kayıt türü + koşul + eylem (say veya kişiye not gönder) ile yeni otomasyon ekler.
 
 ### Talep Sahipleri (Şube Kullanıcıları)
 

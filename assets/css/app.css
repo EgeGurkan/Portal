@@ -1491,4 +1491,10 @@ body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-selec
 .yt-sureli { display: flex; align-items: center; justify-content: center; gap: 2px; font-size: 10.5px; color: var(--warning); margin-top: 2px; white-space: nowrap; }
 .yt-sureli svg { width: 11px; height: 11px; }
 .yd-val { display: inline-block; max-width: 220px; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }/* Menü sonuna gelince kaydırma arkadaki sayfaya geçmez (masaüstü ve tablet) */
-.sidebar, .sidebar .nav { overscroll-behavior: contain; }
+.sidebar, .sidebar .nav { overscroll-behavior: contain; }/* v2.22 · Düzenlenebilir eksik veri kuralları ve otomasyonlar */
+.auto-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.auto-title .grow { flex: 1; }
+.auto-title .icon-btn { margin: -4px 0; }
+.kr-cond { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+@media (max-width: 600px) { .kr-cond { grid-template-columns: 1fr; } }
+.rules td small { font-size: 11.5px; }

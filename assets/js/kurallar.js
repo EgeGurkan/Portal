@@ -47,13 +47,24 @@
      Ayarlar bu tarayıcıda saklanır ve Ayarlar › Ayarları Dışa Aktar ile diğer kullanıcılara taşınır. */
   const ruleKey = (ds, x) => `${ds}.${x.f}`;
   let CFG = null; const RCACHE = {};
-  const cfg = () => CFG || (CFG = Object.assign({ off: [], custom: [] }, LS.get('kurallar', {})));
+  // cfg.edit: kodda tanımlı kuralların yönetici düzenlemeleri { "ds.alan": { l, d, kf, kop, kv } }
+  const cfg = () => CFG || (CFG = Object.assign({ off: [], custom: [], edit: {} }, LS.get('kurallar', {})));
   const saveCfg = (c) => { LS.set('kurallar', c); CFG = null; Object.keys(RCACHE).forEach((k) => delete RCACHE[k]); };
   window.addEventListener('ls:external', (e) => { if (e.detail && e.detail.key === 'kurallar') { CFG = null; Object.keys(RCACHE).forEach((k) => delete RCACHE[k]); } });
+  /* Ek koşul: kural yalnızca kayıttaki başka bir alan belirli bir durumdaysa çalışır (ör. Tip = ŞUBE) */
+  const OPS = [['=', 'eşittir'], ['≠', 'eşit değildir'], ['içerir', 'içerir'], ['dolu', 'dolu ise'], ['boş', 'boş ise']];
+  K.OPS = OPS;
+  const condOk = (x, r) => {
+    if (!x || !x.kf) return true; const v = r[x.kf]; const a = UI.norm(String(v == null ? '' : v)); const b = UI.norm(String(x.kv == null ? '' : x.kv));
+    if (x.kop === '≠') return a !== b; if (x.kop === 'içerir') return a.includes(b); if (x.kop === 'dolu') return !MISS(v); if (x.kop === 'boş') return MISS(v); return a === b;
+  };
+  K.condOk = condOk;
+  const baseRule = (ds, x) => { const e = cfg().edit[ruleKey(ds, x)]; if (!e) return x; const m = { ...x, l: e.l || x.l, d: e.d || x.d, kf: e.kf || '', kop: e.kop || '=', kv: e.kv == null ? '' : e.kv, edited: true }; m.t = (r) => (x.t ? x.t(r) : MISS(r[x.f])) && condOk(m, r); m.kodKosul = !!x.t; return m; };
+  const customRule = (x) => { const m = { f: x.f, l: x.l, d: x.d, kf: x.kf || '', kop: x.kop || '=', kv: x.kv == null ? '' : x.kv, custom: true }; if (m.kf) m.t = (r) => MISS(r[m.f]) && condOk(m, r); return m; };
   function rulesOf(ds) {
     if (RCACHE[ds]) return RCACHE[ds];
     const c = cfg(); const off = new Set(c.off);
-    return (RCACHE[ds] = (RULES[ds] || []).filter((x) => !off.has(ruleKey(ds, x))).concat(c.custom.filter((x) => x.ds === ds && x.aktif !== false).map((x) => ({ f: x.f, l: x.l, d: x.d, custom: true }))));
+    return (RCACHE[ds] = (RULES[ds] || []).filter((x) => !off.has(ruleKey(ds, x))).map((x) => baseRule(ds, x)).concat(c.custom.filter((x) => x.ds === ds && x.aktif !== false).map(customRule)));
   }
   K.rulesOf = rulesOf;
   const NAME = { subeler: (r) => r.ad, binalar: (r) => r.ad, projeler: (r) => r.ad, gayrimenkuller: (r) => r.binaAdi };
@@ -276,35 +287,78 @@
   const DS_TR = { subeler: 'Şube Kartları', binalar: 'Bina Kartları', projeler: 'Projeler', gayrimenkuller: 'Gayrimenkuller' };
   K.renderRules = (root) => {
     const yon = APP.isYonetici(); const c = cfg(); const off = new Set(c.off);
-    const row = (ds, x, custom) => { const key = custom ? x.id : ruleKey(ds, x); const on = custom ? x.aktif !== false : !off.has(key); const cnt = DB[ds].filter((r) => (x.t ? x.t(r) : MISS(r[x.f]))).length; return `<tr class="${on ? '' : 'off'}"><td><b>${esc(x.l)}</b>${custom ? ' <span class="badge violet plain">Özel</span>' : ''}</td><td><code>${esc(UI.fieldId(x.f))}</code></td><td>${esc(KISA[x.d] || x.d)}</td><td>${x.t ? '<span class="muted">Koşullu (kodda)</span>' : 'Alan boşsa'}</td><td class="right num">${fmtInt(cnt)}</td><td><label class="switch" title="${yon ? 'Aç / kapat' : 'Yalnızca yönetici rolleri değiştirebilir'}"><input type="checkbox" data-tg="${esc(key)}" data-cu="${custom ? 1 : 0}" ${on ? 'checked' : ''} ${yon ? '' : 'disabled'}><span></span></label></td><td>${custom && yon ? `<button class="icon-btn sm" data-del="${esc(x.id)}" title="Kuralı sil">${icon('trash', 'sm')}</button>` : ''}</td></tr>`; };
+    const fl = (ds, k) => fieldLabel(ds, k);
+    const condTxt = (ds, x, kod) => `${kod ? '<span class="muted">Koşullu (kodda)</span>' : 'Alan boşsa'}${x.kf ? `<br><small class="muted">ve ${esc(fl(ds, x.kf))} ${esc((OPS.find((o) => o[0] === x.kop) || OPS[0])[1])}${['dolu', 'boş'].includes(x.kop) ? '' : ` “${esc(x.kv)}”`}</small>` : ''}`;
+    const row = (ds, x0, custom) => {
+      const key = custom ? x0.id : ruleKey(ds, x0); const x = custom ? customRule(x0) : baseRule(ds, x0); const on = custom ? x0.aktif !== false : !off.has(key);
+      const cnt = DB[ds].filter((r) => (x.t ? x.t(r) : MISS(r[x.f]))).length;
+      return `<tr class="${on ? '' : 'off'}"><td><b>${esc(x.l)}</b>${custom ? ' <span class="badge violet plain">Özel</span>' : x.edited ? ' <span class="badge info plain">Düzenlendi</span>' : ''}</td><td><code>${esc(UI.fieldId(x.f))}</code></td><td>${esc(KISA[x.d] || x.d)}</td><td>${condTxt(ds, x, !custom && !!x0.t)}</td><td class="right num">${fmtInt(cnt)}</td><td><label class="switch" title="${yon ? 'Aç / kapat' : 'Yalnızca yönetici rolleri değiştirebilir'}"><input type="checkbox" data-tg="${esc(key)}" data-cu="${custom ? 1 : 0}" ${on ? 'checked' : ''} ${yon ? '' : 'disabled'}><span></span></label></td><td class="right nowrap">${yon ? `<button class="icon-btn sm" data-ed="${esc(key)}" data-ds="${esc(ds)}" data-cu="${custom ? 1 : 0}" title="Kuralı düzenle">${icon('edit', 'sm')}</button>${!custom && x.edited ? `<button class="icon-btn sm" data-rs="${esc(key)}" title="Varsayılana dön">${icon('undo', 'sm')}</button>` : ''}${custom ? `<button class="icon-btn sm" data-del="${esc(x0.id)}" title="Kuralı sil">${icon('trash', 'sm')}</button>` : ''}` : ''}</td></tr>`;
+    };
     root.innerHTML = `${PAGES.crumbs([{ label: 'Ana Sayfa', href: '#/' }, { label: 'Ayarlar', href: '#/ayarlar' }, { label: 'Kural Ayarları' }])}
-      <div class="page-head"><div><h1>Eksik Veri Kural Ayarları</h1><div class="sub">Kartlardaki uyarı panelleri, “Eksik Verilerim” ekranı, üst bardaki sayaç ve Müdür Yardımcısı bildirimleri bu kurallara göre çalışır. Bir kuralı geçici olarak pasife alabilir veya yeni bir zorunlu alan kuralı ekleyebilirsiniz.</div></div><div class="actions">${yon ? `<button class="btn btn-primary" data-new>${icon('plus', 'sm')}Yeni Kural</button>` : ''}</div></div>
-      ${yon ? '' : `<div class="notice warning" style="margin-bottom:14px">${icon('lock', 'sm')}<span>Kuralları yalnızca Yönetici, Müdür Yardımcısı, Birim Müdürü ve Bölüm Müdürü rolleri değiştirebilir. Kullanıcı menüsünden rol değiştirebilirsiniz.</span></div>`}
-      ${Object.keys(DS_TR).map((ds) => { const base = RULES[ds] || []; const cu = c.custom.filter((x) => x.ds === ds); if (!base.length && !cu.length) return ''; return `<div class="card" style="margin-bottom:14px"><div class="card-head"><h3>${esc(DS_TR[ds])}</h3><span class="count-pill">${base.length + cu.length}</span></div><div class="mini-wrap"><table class="mini rules"><thead><tr><th>Kural</th><th>Alan Kimliği</th><th>Disiplin</th><th>Koşul</th><th class="right">Eksik Kayıt</th><th>Aktif</th><th></th></tr></thead><tbody>${base.map((x) => row(ds, x, false)).join('')}${cu.map((x) => row(ds, x, true)).join('')}</tbody></table></div></div>`; }).join('')}
+      <div class="page-head"><div><h1>Eksik Veri Kural Ayarları</h1><div class="sub">Kartlardaki uyarı panelleri, “Eksik Verilerim” ekranı, üst bardaki sayaç ve Müdür Yardımcısı bildirimleri bu kurallara göre çalışır. Yöneticiler kuralları düzenleyebilir, pasife alabilir ve yeni kural ekleyebilir.</div></div><div class="actions">${yon ? `<button class="btn btn-primary" data-new>${icon('plus', 'sm')}Yeni Kural</button>` : ''}</div></div>
+      ${yon ? '' : `<div class="notice warning" style="margin-bottom:14px">${icon('lock', 'sm')}<span>Kuralları yalnızca Yönetici, Müdür Yardımcısı, Birim Müdürü ve Bölüm Müdürü rolleri değiştirebilir.</span></div>`}
+      ${Object.keys(DS_TR).map((ds) => { const base = RULES[ds] || []; const cu = c.custom.filter((x) => x.ds === ds); return `<div class="card" style="margin-bottom:14px"><div class="card-head"><h3>${esc(DS_TR[ds])}</h3><span class="count-pill">${base.length + cu.length}</span>${yon ? `<span class="grow"></span><button class="btn btn-sm" data-new="${ds}">${icon('plus', 'sm')}Kural Ekle</button>` : ''}</div>${base.length + cu.length ? `<div class="mini-wrap"><table class="mini rules"><thead><tr><th>Kural</th><th>Alan Kimliği</th><th>Disiplin</th><th>Koşul</th><th class="right">Eksik Kayıt</th><th>Aktif</th><th></th></tr></thead><tbody>${base.map((x) => row(ds, x, false)).join('')}${cu.map((x) => row(ds, x, true)).join('')}</tbody></table></div>` : '<p class="muted" style="margin:0;padding:14px 16px">Bu kayıt türü için henüz kural yok.</p>'}</div>`; }).join('')}
       <p class="muted" style="font-size:12.5px">Kural ayarları bu tarayıcıda saklanır; Ayarlar › Ayarları Dışa Aktar dosyasıyla diğer kullanıcılara taşınabilir.</p>`;
+    const after = () => { APP.refreshNav(); APP.rerender(); };
     root.addEventListener('change', (e) => {
       const t = e.target.closest('[data-tg]'); if (!t) return; const cc = cfg(); const k = t.dataset.tg;
       if (t.dataset.cu === '1') cc.custom = cc.custom.map((x) => (x.id === k ? { ...x, aktif: t.checked } : x));
       else cc.off = t.checked ? cc.off.filter((x) => x !== k) : [...new Set(cc.off.concat(k))];
-      saveCfg({ ...cc }); toast(t.checked ? 'Kural etkinleştirildi' : 'Kural pasife alındı'); APP.refreshNav(); APP.rerender();
+      saveCfg({ ...cc }); toast(t.checked ? 'Kural etkinleştirildi' : 'Kural pasife alındı'); after();
     });
     root.addEventListener('click', async (e) => {
-      const d = e.target.closest('[data-del]'); if (d) { if (!(await UI.confirmBox('Kuralı sil', 'Bu özel kural silinecek.', 'Sil', true))) return; const cc = cfg(); saveCfg({ ...cc, custom: cc.custom.filter((x) => x.id !== d.dataset.del) }); APP.rerender(); return; }
-      if (!e.target.closest('[data-new]')) return;
-      const foot = document.createElement('div'); foot.style.display = 'contents'; foot.innerHTML = '<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>Kuralı Ekle</button>';
-      const m = modal({ title: 'Yeni Eksik Veri Kuralı', icon: 'alert', body: `<div class="form-grid"><div class="field"><label for="kr_ds">Kayıt türü</label><select class="select" id="kr_ds">${Object.entries(DS_TR).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select></div><div class="field"><label for="kr_d">Sorumlu disiplin</label><select class="select" id="kr_d">${Object.values(DIS).map((d) => `<option>${esc(d)}</option>`).join('')}</select></div><div class="field span-2"><label for="kr_f">Zorunlu alan</label><div data-fhost></div></div><div class="field span-2"><label for="kr_l">Uyarı metni</label><input class="input" id="kr_l" placeholder="örn. Kasa odası bilgisi girilmemiş"></div></div><p class="muted" style="font-size:12.5px;margin:6px 0 0">Kural, seçilen alan boş veya “Veri Yok” olduğunda kayıtta uyarı üretir ve ilgili disiplinin sorumlusuna düşer.</p>`, foot });
-      let pick = null; let fIn = null; const dsSel = m.el.querySelector('#kr_ds'); const host = m.el.querySelector('[data-fhost]');
-      // Kayıt türü değişince alan kutusu yeniden oluşturulur (eski öneri listesi kendiliğinden temizlenir)
-      const bind = () => { host.innerHTML = '<input class="input" id="kr_f" placeholder="Alan adı yazın…">'; fIn = host.querySelector('input'); const items = (window.EXCEL ? EXCEL.catalog().filter((x) => x.ds === dsSel.value) : []).map((x) => ({ value: x.key, label: x.label, sub: x.id })); pick = UI.combo(fIn, items, { onPick: (it) => { const l = m.el.querySelector('#kr_l'); if (!l.value.trim()) l.value = `${it.label} girilmemiş`; } }); };
-      bind(); dsSel.onchange = bind;
-      foot.querySelector('[data-ok]').onclick = () => {
-        const f = pick && pick.value(); const l = m.el.querySelector('#kr_l').value.trim();
-        if (!f) { fIn.classList.add('invalid'); toast('Listeden bir alan seçin', { type: 'error' }); return; }
-        if (!l) { m.el.querySelector('#kr_l').classList.add('invalid'); return; }
-        const cc = cfg(); saveCfg({ ...cc, custom: cc.custom.concat([{ id: 'KR' + Date.now().toString(36), ds: dsSel.value, f, l, d: m.el.querySelector('#kr_d').value, aktif: true }]) });
-        m.close(); toast('Kural eklendi'); APP.refreshNav(); APP.rerender();
-      };
+      if (!APP.isYonetici()) return;
+      const d = e.target.closest('[data-del]'); if (d) { if (!(await UI.confirmBox('Kuralı Sil', 'Bu özel kural silinecek.', 'Sil', true))) return; const cc = cfg(); saveCfg({ ...cc, custom: cc.custom.filter((x) => x.id !== d.dataset.del) }); toast('Kural silindi'); after(); return; }
+      const rs = e.target.closest('[data-rs]'); if (rs) { const cc = cfg(); const ed = { ...cc.edit }; delete ed[rs.dataset.rs]; saveCfg({ ...cc, edit: ed }); toast('Kural varsayılan haline döndü'); after(); return; }
+      const ed = e.target.closest('[data-ed]');
+      if (ed) { const ds = ed.dataset.ds; const k = ed.dataset.ed; if (ed.dataset.cu === '1') ruleDialog({ mode: 'custom', rec: cfg().custom.find((x) => x.id === k) }, after); else { const b = (RULES[ds] || []).find((x) => ruleKey(ds, x) === k); ruleDialog({ mode: 'base', ds, base: b, rec: baseRule(ds, b) }, after); } return; }
+      const nw = e.target.closest('[data-new]'); if (nw) ruleDialog({ mode: 'new', ds: nw.dataset.new || 'subeler' }, after);
     });
   };
-  K.reloadCfg = () => { CFG = null; Object.keys(RCACHE).forEach((k) => delete RCACHE[k]); };
+  /* Kural ekle / düzenle penceresi. mode: new | custom (özel kural) | base (kodda tanımlı kural: alan ve kayıt türü sabit) */
+  function ruleDialog({ mode, ds: ds0, base, rec }, onDone) {
+    const r0 = rec || {}; const ds1 = mode === 'custom' ? r0.ds : ds0; const isBase = mode === 'base';
+    const foot = document.createElement('div'); foot.style.display = 'contents'; foot.innerHTML = `<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>${icon('save', 'sm')}${mode === 'new' ? 'Kuralı Ekle' : 'Kaydet'}</button>`;
+    const opsel = (v) => OPS.map(([k, l]) => `<option value="${esc(k)}" ${k === (v || '=') ? 'selected' : ''}>${esc(l)}</option>`).join('');
+    const m = modal({ title: mode === 'new' ? 'Yeni Eksik Veri Kuralı' : 'Kuralı Düzenle', icon: 'alert', body: `<div class="form-grid">
+        <div class="field"><label for="kr_ds">Kayıt türü</label><select class="select" id="kr_ds" ${isBase || mode === 'custom' ? 'disabled' : ''}>${Object.entries(DS_TR).map(([k, l]) => `<option value="${k}" ${k === ds1 ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+        <div class="field"><label for="kr_d">Sorumlu disiplin</label><select class="select" id="kr_d">${Object.values(DIS).map((d) => `<option ${d === r0.d ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select></div>
+        <div class="field span-2"><label for="kr_f">Zorunlu alan</label><div data-fhost></div></div>
+        <div class="field span-2"><label for="kr_l">Uyarı metni</label><input class="input" id="kr_l" value="${esc(r0.l || '')}" placeholder="örn. Kasa odası bilgisi girilmemiş"></div>
+        <div class="field span-2"><label>Ek koşul <small class="muted">(isteğe bağlı: kural yalnızca bu koşul sağlanırsa çalışır)</small></label><div class="kr-cond"><div data-khost></div><select class="select" id="kr_op">${opsel(r0.kop)}</select><input class="input" id="kr_v" value="${esc(r0.kv || '')}" placeholder="Değer, örn. ŞUBE"></div></div>
+      </div>${isBase && base && base.t ? `<p class="muted" style="font-size:12.5px;margin:6px 0 0">${icon('info', 'sm')} Bu kuralın kodda tanımlı bir koşulu var; eklediğiniz koşul onunla birlikte uygulanır.</p>` : `<p class="muted" style="font-size:12.5px;margin:6px 0 0">Kural, seçilen alan boş veya “Veri Yok” olduğunda kayıtta uyarı üretir ve ilgili disiplinin sorumlusuna düşer.</p>`}`, foot });
+    const q = (s) => m.el.querySelector(s); const dsSel = q('#kr_ds');
+    let pick = null; let kpick = null;
+    const items = () => (window.EXCEL ? EXCEL.catalog().filter((x) => x.ds === dsSel.value) : []).map((x) => ({ value: x.key, label: x.label, sub: x.id }));
+    const bind = () => {
+      const fh = q('[data-fhost]'); fh.innerHTML = `<input class="input" id="kr_f" placeholder="Alan adı yazın…" ${isBase ? 'disabled' : ''}>`;
+      const kh = q('[data-khost]'); kh.innerHTML = '<input class="input" id="kr_kf" placeholder="Koşul alanı (boş: koşul yok)">';
+      const its = items();
+      if (isBase) { fh.querySelector('input').value = fieldLabel(ds1, base.f); pick = { value: () => base.f }; }
+      else pick = UI.combo(fh.querySelector('input'), its, { onPick: (it) => { const l = q('#kr_l'); if (!l.value.trim()) l.value = `${it.label} girilmemiş`; } });
+      kpick = UI.combo(kh.querySelector('input'), its, {});
+      // Mevcut değer listede yoksa (katalog dışı alan) yazılı haliyle korunur
+      const pre = (p, inp, k) => { if (!k) return; p.set(k); if (!p.value()) { inp.value = k; p.preset = k; } };
+      if (!isBase && dsSel.value === ds1) pre(pick, fh.querySelector('input'), r0.f);
+      if (dsSel.value === ds1) pre(kpick, kh.querySelector('input'), r0.kf);
+    };
+    const valOf = (p, inp) => { const v = p && p.value && p.value(); if (v) return v; if (p && p.preset && inp.value.trim() === p.preset) return p.preset; return ''; };
+    bind(); dsSel.onchange = bind;
+    const opSync = () => { q('#kr_v').style.display = ['dolu', 'boş'].includes(q('#kr_op').value) ? 'none' : ''; }; q('#kr_op').onchange = opSync; opSync();
+    foot.querySelector('[data-ok]').onclick = () => {
+      const f = isBase ? base.f : valOf(pick, q('#kr_f')); const l = q('#kr_l').value.trim(); const kfIn = q('#kr_kf');
+      const kf = kfIn.value.trim() ? valOf(kpick, kfIn) : ''; const kop = q('#kr_op').value; const kv = q('#kr_v').value.trim();
+      if (!f) { q('#kr_f').classList.add('invalid'); toast('Listeden bir alan seçin', { type: 'error' }); return; }
+      if (!l) { q('#kr_l').classList.add('invalid'); toast('Uyarı metni yazın', { type: 'error' }); return; }
+      if (kfIn.value.trim() && !kf) { kfIn.classList.add('invalid'); toast('Koşul alanını listeden seçin veya boş bırakın', { type: 'error' }); return; }
+      if (kf && !['dolu', 'boş'].includes(kop) && !kv) { q('#kr_v').classList.add('invalid'); toast('Koşul değerini yazın', { type: 'error' }); return; }
+      const d = q('#kr_d').value; const cond = { kf, kop: kf ? kop : '', kv: kf && !['dolu', 'boş'].includes(kop) ? kv : '' };
+      const cc = cfg();
+      if (mode === 'new') saveCfg({ ...cc, custom: cc.custom.concat([{ id: 'KR' + Date.now().toString(36), ds: dsSel.value, f, l, d, ...cond, aktif: true }]) });
+      else if (mode === 'custom') saveCfg({ ...cc, custom: cc.custom.map((x) => (x.id === r0.id ? { ...x, f, l, d, ...cond } : x)) });
+      else saveCfg({ ...cc, edit: { ...cc.edit, [ruleKey(ds1, base)]: { l, d, ...cond } } });
+      m.close(); toast(mode === 'new' ? 'Kural eklendi' : 'Kural güncellendi'); onDone && onDone();
+    };
+  }
+  K.ruleDialog = ruleDialog;  K.reloadCfg = () => { CFG = null; Object.keys(RCACHE).forEach((k) => delete RCACHE[k]); };
 })();
