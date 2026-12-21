@@ -285,3 +285,12 @@ table.mini tfoot td { background: var(--surface-2); }
 .nt-panel .nt-side { background: var(--surface-2); }
 .nt-fab { background: #fff; }
 :root[data-theme="dark"] .nt-fab { background: #1c1e24; }
+
+/* Tablet ve telefon tarayıcılarında 100vh adres / araç çubuğunun arkasını da sayar; menünün altı (Menüyü Daralt) ekran dışında kalıyordu.
+   Görünür yükseklik (dvh) kullanılır, altta güvenli alan payı bırakılır. */
+@supports (height: 100dvh) {
+  .app { min-height: 100dvh; }
+  .sidebar { height: calc(100dvh - 24px); }
+  .modal { max-height: calc(100dvh - 40px); }
+}
+.side-foot { padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
