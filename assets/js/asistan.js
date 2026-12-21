@@ -419,7 +419,7 @@
         <form class="as-form"><input class="input as-in" placeholder="Bir soru yazın…" aria-label="Soru" maxlength="300" autocomplete="off"><button class="btn btn-primary" type="submit" aria-label="Gönder">${icon('send', 'sm')}</button></form>
       </section>
       <section class="nt-panel" role="dialog" aria-label="Notlarım">
-        <header class="as-head"><span class="as-logo">${icon('edit', 'sm')}</span><div><b>Notlarım</b><small>Siz silene kadar bu tarayıcıda saklanır</small></div><span class="grow"></span><button class="icon-btn sm" data-nt="new" title="Yeni not" aria-label="Yeni not">${icon('plus', 'sm')}</button><button class="icon-btn sm" data-nt="close" title="Kapat (Esc)" aria-label="Kapat">${icon('x', 'sm')}</button></header>
+        <header class="as-head"><span class="as-logo">${icon('edit', 'sm')}</span><div><b>Notlarım</b><small>Siz silene kadar bu tarayıcıda saklanır</small></div><span class="grow"></span><button class="icon-btn sm" data-nt="new" title="Yeni not" aria-label="Yeni not">${icon('plus', 'sm')}</button><button class="icon-btn sm nt-del" data-nt="del" title="Notu sil" aria-label="Notu sil">${icon('trash', 'sm')}</button><button class="icon-btn sm" data-nt="close" title="Kapat (Esc)" aria-label="Kapat">${icon('x', 'sm')}</button></header>
         <div class="nt-body"><nav class="nt-side" aria-label="Notlar"></nav><div class="nt-edit"></div></div>
       </section>`;
     document.body.appendChild(el); renderEmpty(); NT.bind();
@@ -457,13 +457,13 @@
   function ntPrune(keep) { const l = ntAll(); const k = l.filter((n) => n.id === keep || !ntEmpty(n)); if (k.length !== l.length) ntSave(k); return k; }
   function ntSide() {
     const l = ntAll(); const side = el.querySelector('.nt-side');
-    side.innerHTML = `<button class="nt-add" type="button" data-nt="new">${icon('plus', 'sm')}<span>Yeni not</span></button>${l.map((n) => `<button type="button" class="nt-item ${n.id === ntCur ? 'active' : ''}" data-nt-id="${esc(n.id)}" title="${esc(ntTitle(n))}"><b>${esc(ntTitle(n))}</b><small>${esc(ntWhen(n.zaman))}</small></button>`).join('')}`;
+    el.querySelector('.nt-del').disabled = !ntCur; side.innerHTML = `${l.map((n) => `<button type="button" class="nt-item ${n.id === ntCur ? 'active' : ''}" data-nt-id="${esc(n.id)}" title="${esc(ntTitle(n))}"><b>${esc(ntTitle(n))}</b><small>${esc(ntWhen(n.zaman))}</small></button>`).join('')}`;
   }
   function ntEdit() {
     const box = el.querySelector('.nt-edit'); const n = ntAll().find((x) => x.id === ntCur);
     if (!n) { box.innerHTML = `<div class="as-empty"><div class="as-ill">${icon('edit', 'lg')}</div><b>Henüz not yok</b><p>Yeni bir not açmak için <b>+</b> düğmesine basın.</p></div>`; return; }
-    box.innerHTML = `<input class="input nt-title" placeholder="Başlık" maxlength="80" value="${esc(n.baslik || '')}" aria-label="Not başlığı"><textarea class="textarea nt-text" placeholder="Notunuzu yazın…" aria-label="Not">${esc(n.metin || '')}</textarea><div class="nt-foot"><small class="muted nt-state">${esc(ntWhen(n.zaman))} · kaydedildi</small><span class="grow"></span><button class="btn btn-sm btn-danger" type="button" data-nt="del">${icon('trash', 'sm')}Sil</button></div>`;
-    const put = () => { clearTimeout(ntT); ntT = setTimeout(() => { const l = ntAll(); const x = l.find((y) => y.id === ntCur); if (!x) return; x.baslik = box.querySelector('.nt-title').value; x.metin = box.querySelector('.nt-text').value; x.zaman = new Date().toISOString(); l.sort((a, b) => (a.zaman < b.zaman ? 1 : -1)); ntSave(l); box.querySelector('.nt-state').textContent = `${ntWhen(x.zaman)} · kaydedildi`; ntSide(); }, 250); };
+    box.innerHTML = `<input class="input nt-title" placeholder="Başlık" maxlength="80" value="${esc(n.baslik || '')}" aria-label="Not başlığı"><textarea class="textarea nt-text" placeholder="Notunuzu yazın…" aria-label="Not">${esc(n.metin || '')}</textarea>`;
+    const put = () => { clearTimeout(ntT); ntT = setTimeout(() => { const l = ntAll(); const x = l.find((y) => y.id === ntCur); if (!x) return; x.baslik = box.querySelector('.nt-title').value; x.metin = box.querySelector('.nt-text').value; x.zaman = new Date().toISOString(); l.sort((a, b) => (a.zaman < b.zaman ? 1 : -1)); ntSave(l); ntSide(); }, 250); };
     box.querySelector('.nt-title').oninput = put; box.querySelector('.nt-text').oninput = put;
   }
   function ntNew() {

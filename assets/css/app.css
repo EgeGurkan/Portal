@@ -1471,9 +1471,7 @@ body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-selec
 .asistan.notes .nt-panel { transform: none; opacity: 1; pointer-events: auto; }
 .nt-body { flex: 1; min-height: 0; display: flex; }
 .nt-side { width: 132px; flex: none; overflow-y: auto; border-right: 1px solid var(--border); padding: 8px; display: flex; flex-direction: column; gap: 4px; background: var(--surface-2, var(--surface)); overscroll-behavior: contain; }
-.nt-add, .nt-item { width: 100%; text-align: left; border: 1px solid transparent; background: transparent; border-radius: 10px; padding: 7px 8px; cursor: pointer; color: var(--text); font: inherit; }
-.nt-add { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--primary); border: 1px dashed var(--border-strong); justify-content: center; margin-bottom: 4px; }
-.nt-add:hover { border-color: var(--accent); background: var(--primary-50); }
+.nt-item { width: 100%; text-align: left; border: 1px solid transparent; background: transparent; border-radius: 10px; padding: 7px 8px; cursor: pointer; color: var(--text); font: inherit; }
 .nt-item b { display: block; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nt-item small { display: block; font-size: 11px; color: var(--text-3); }
 .nt-item:hover { background: var(--surface-3); }
@@ -1482,8 +1480,7 @@ body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-selec
 .nt-edit .as-empty { margin: auto; padding: 0 8px; }
 .nt-title { font-weight: 600; }
 .nt-text { flex: 1; min-height: 0; resize: none; line-height: 1.5; }
-.nt-foot { display: flex; align-items: center; gap: 8px; }
-.nt-foot .grow { flex: 1; }
+.nt-del:disabled { opacity: .35; pointer-events: none; }
 @media (max-width: 900px) {
   .nt-fab { width: 40px; height: 40px; }
   .nt-panel { position: fixed; left: 8px; right: 8px; bottom: calc(76px + env(safe-area-inset-bottom)); width: auto; height: min(72vh, 560px); }
