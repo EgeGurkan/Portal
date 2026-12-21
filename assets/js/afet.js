@@ -1,6 +1,6 @@
 /* =========================================================
    Şube afet ve hava durumu takibi
-   - Deprem: Kandilli (KOERI), AFAD (api.orhanaydogdu.com.tr), EMSC, USGS, INGV
+   - Deprem: Kandilli (KOERI), AFAD (api.orhanaydogdu.com.tr), EMSC, USGS
      (hepsi tarayıcıdan anahtarsız ve CORS destekli erişilebilir)
    - Hava: Open-Meteo günlük tahmin (bugün + 7 gün), 81 il ve şubesi olan tüm ilçeler
      Model seçimi: Otomatik (En İyi Eşleşme), ECMWF, NOAA GFS, DWD ICON, MET Norway
@@ -81,7 +81,7 @@
     ['icon_seamless', 'DWD ICON', 'DWD ICON (Almanya)'],
     ['metno_seamless', 'MET Norway', 'MET Norway (Yr)'],
   ];
-  const EQ_SRCS = ['Tümü', 'Kandilli', 'AFAD', 'EMSC', 'USGS', 'INGV'];
+  const EQ_SRCS = ['Tümü', 'Kandilli', 'AFAD', 'EMSC', 'USGS'];
   const wxModelId = () => { const m = LS.get('afet.wxModel', 'auto'); return WX_MODELS.some((x) => x[0] === m) ? m : 'auto'; };
   const wxModelMeta = (id) => WX_MODELS.find((x) => x[0] === id) || WX_MODELS[0];
 
@@ -118,8 +118,9 @@
     return WX;
   }
 
-  /* ---------------- Depremler (Kandilli + AFAD + EMSC + USGS + INGV) ---------------- */
+  /* ---------------- Depremler (Kandilli + AFAD + EMSC + USGS) ---------------- */
   let EQ = LS.get('afet.eq', null);
+  if (EQ && Array.isArray(EQ.src) && EQ.src.some((x) => !EQ_SRCS.includes(x))) EQ = null; // kaldırılan kaynağın eski kaydı kullanılmaz
   function nearestPlace(lat, lng, fallback) {
     let near = null; points().forEach((pt) => { const d = km(lat, lng, pt.lat, pt.lng); if (!near || d < near.d) near = { pt, d }; });
     return near && near.d < 60 ? `${near.pt.ilceT === 'Merkez' ? near.pt.ilT : `${near.pt.ilceT} (${near.pt.ilT})`} çevresi${near.d < 8 ? '' : ` (${Math.round(near.d)} km)`}` : DB.trTitle(String(fallback || ''));
@@ -128,12 +129,11 @@
     if (!force && EQ && Array.isArray(EQ.raw) && Date.now() - EQ.ts < CFG.eqTtl) return EQ;
     const since = new Date(Date.now() - CFG.depremGun * 864e5).toISOString().slice(0, 19);
     const raw = []; const src = [];
-    const [k, af, e, us, ingv] = await Promise.allSettled([
+    const [k, af, e, us] = await Promise.allSettled([
       getJSON('https://api.orhanaydogdu.com.tr/deprem/kandilli/live?limit=500'),
       getJSON('https://api.orhanaydogdu.com.tr/deprem/afad/live?limit=500'),
       getJSON(`https://www.seismicportal.eu/fdsnws/event/1/query?format=json&limit=600&minlat=35&maxlat=43&minlon=25&maxlon=45.5&minmag=2.5&orderby=time&starttime=${since}`),
       getJSON(`https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&limit=300&minlatitude=35&maxlatitude=43&minlongitude=25&maxlongitude=45.5&minmagnitude=2.5&orderby=time&starttime=${since}`),
-      getJSON(`https://webservices.ingv.it/fdsnws/event/1/query?format=geojson&limit=200&minlat=35&maxlat=43&minlon=25&maxlon=45.5&minmag=2.5&starttime=${since}`),
     ]);
     if (k.status === 'fulfilled' && k.value && Array.isArray(k.value.result)) {
       src.push('Kandilli');
@@ -157,18 +157,11 @@
         raw.push({ id: 'u' + f.id, kaynak: 'USGS', yer: nearestPlace(+c[1], +c[0], p.place), mag: +p.mag, derinlik: +c[2] || 0, lat: +c[1], lng: +c[0], t: Number(p.time) });
       });
     }
-    if (ingv.status === 'fulfilled' && ingv.value && Array.isArray(ingv.value.features)) {
-      src.push('INGV');
-      ingv.value.features.forEach((f) => {
-        const p = f.properties || {}; const c = f.geometry && f.geometry.coordinates; if (!c) return;
-        raw.push({ id: 'i' + (p.eventId || f.id), kaynak: 'INGV', yer: nearestPlace(+c[1], +c[0], p.place), mag: +p.mag, derinlik: +c[2] || 0, lat: +c[1], lng: +c[0], t: new Date(p.time).getTime() });
-      });
-    }
     if (!src.length) throw new Error('Deprem verisi alınamadı');
     const min = Date.now() - CFG.depremGun * 864e5;
     const valid = raw.filter((q) => q.t >= min && Number.isFinite(q.mag));
-    // Tümü görünümü ve uyarılar için tekilleştirilmiş liste (öncelik: Kandilli > AFAD > EMSC > USGS > INGV)
-    const prio = { Kandilli: 1, AFAD: 2, EMSC: 3, USGS: 4, INGV: 5 };
+    // Tümü görünümü ve uyarılar için tekilleştirilmiş liste (öncelik: Kandilli > AFAD > EMSC > USGS)
+    const prio = { Kandilli: 1, AFAD: 2, EMSC: 3, USGS: 4 };
     const list = [];
     valid.slice().sort((a, b) => (prio[a.kaynak] || 9) - (prio[b.kaynak] || 9) || b.t - a.t).forEach((q) => {
       if (list.some((x) => Math.abs(x.t - q.t) < 90e3 && km(x.lat, x.lng, q.lat, q.lng) < 40)) return;
@@ -266,7 +259,7 @@
         ['pin', '', 'Son 7 Gün Afet', EQ ? fmtInt(EQ.list.length) : '—', EQ ? `${EQ.src.join(' + ')} · M2,5+` : 'veri yok'],
       ].map(([ic, tone, l, v, f]) => `<div class="afet-kpi"><span class="kpi-icon ${tone}">${icon(ic, 'sm')}</span><div><small>${l}</small><b class="num">${v}</b><small>${f}</small></div></div>`).join('');
       host.querySelector('[data-qwrap]').style.display = cur === 'hava' || cur === 'deprem' ? '' : 'none';
-      const eqNames = EQ && EQ.src && EQ.src.length ? EQ.src.join(', ') : 'Kandilli, AFAD, EMSC, USGS, INGV';
+      const eqNames = EQ && EQ.src && EQ.src.length ? EQ.src.join(', ') : 'Kandilli, AFAD, EMSC, USGS';
       srcFoot.textContent = `Kaynak: Deprem ${eqNames}, Hava Tahmini ${wm[2]}. Yağış eşikleri: ${CFG.yagisTurunc} mm/gün kuvvetli, ${CFG.yagisKirmizi} mm/gün çok kuvvetli. Deprem uyarısı M${fmtNum(CFG.depremMin, 1)} ve üzeri, son ${CFG.depremGun} gün.`;
       // Kaynak / model seçim çubuğu
       if (cur === 'deprem') {
@@ -394,9 +387,9 @@
       return `<tr><td class="nowrap">${new Date(x.t).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</td><td><span class="badge ${tone}">M${fmtNum(x.mag, 1)}</span></td><td>${esc(x.yer)}</td><td class="right num">${fmtNum(x.derinlik, 1)}</td><td>${best ? `${esc(best.p.ilceT)}/${esc(best.p.ilT)} <span class="muted">(${Math.round(best.d)} km)</span>` : '—'}</td><td class="muted">${esc(x.kaynak)}</td></tr>`;
     });
   }
-  const depremTable = (rows) => `<div class="mini-wrap"><table class="mini"><thead><tr><th>Zaman</th><th>Büyüklük</th><th>Yer</th><th class="right">Derinlik (km)</th><th>En yakın şube konumu</th><th>Kaynak</th></tr></thead><tbody>${rows.join('') || '<tr><td colspan="6" class="muted" style="text-align:center;padding:20px">Kayıt yok</td></tr>'}</tbody></table></div>`;
+  const depremTable = (rows) => `<div class="mini-wrap"><table class="mini eq-table"><colgroup><col style="width:12%"><col style="width:10%"><col style="width:31%"><col style="width:12%"><col style="width:25%"><col style="width:10%"></colgroup><thead><tr><th>Zaman</th><th>Büyüklük</th><th>Yer</th><th class="right">Derinlik (km)</th><th>En yakın şube konumu</th><th>Kaynak</th></tr></thead><tbody>${rows.join('') || '<tr><td colspan="6" class="muted" style="text-align:center;padding:20px">Kayıt yok</td></tr>'}</tbody></table></div>`;
   function wxCells(w, i) { const r = rainRisk(w.p[i], w.c[i], w.pp ? w.pp[i] : null); return `<td class="wx-d r${r}" title="${esc(wmo(w.c[i])[1])} · ${w.mn[i]}°/${w.mx[i]}° · ${fmtNum(w.p[i], 1)} mm${w.pp && w.pp[i] != null ? ` · %${w.pp[i]}` : ''} · rüzgâr ${w.g[i]} km/sa"><span class="wx-i">${wmo(w.c[i])[0]}</span><span class="wx-t num">${w.mx[i]}°<small>${w.mn[i]}°</small></span>${w.p[i] >= 1 ? `<span class="wx-p num">${fmtNum(w.p[i], 0)} mm</span>` : ''}</td>`; }
-  const havaTable = (rows) => `<div class="mini-wrap"><table class="mini wx-table"><thead><tr><th>İl / İlçe</th><th class="right">Şube</th><th>Şimdi</th>${WX.days.map((d, i) => `<th class="wx-h">${dayLbl(d, i)}</th>`).join('')}</tr></thead>${rows.join('') || `<tbody><tr><td colspan="${WX.days.length + 3}" class="muted" style="text-align:center;padding:20px">Eşleşen il/ilçe yok</td></tr></tbody>`}</table></div>`;
+  const havaTable = (rows) => `<div class="mini-wrap"><table class="mini wx-table"><colgroup><col style="width:290px"><col style="width:66px"><col style="width:88px">${WX.days.map(() => '<col>').join('')}</colgroup><thead><tr><th>İl / İlçe</th><th class="right">Şube</th><th>Şimdi</th>${WX.days.map((d, i) => `<th class="wx-h">${dayLbl(d, i)}</th>`).join('')}</tr></thead>${rows.join('') || `<tbody><tr><td colspan="${WX.days.length + 3}" class="muted" style="text-align:center;padding:20px">Eşleşen il/ilçe yok</td></tr></tbody>`}</table></div>`;
   function havaRows(q) {
     const nq = UI.norm(q.trim()); const P = points();
     const iller = DB.LOC.slice().sort((a, b) => a.ilT.localeCompare(b.ilT, 'tr'));

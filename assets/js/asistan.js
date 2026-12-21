@@ -530,40 +530,120 @@
   const ntEmpty = (n) => !(n.baslik || '').trim() && !(n.metin || '').trim();
   // Boş bırakılan notlar listede birikmez
   function ntPrune(keep) { const l = ntAll(); const k = l.filter((n) => n.id === keep || !ntEmpty(n)); if (k.length !== l.length) ntSave(k); return k; }
+  // Sıra: sabitlenenler üstte; her grupta kullanıcının sürükleyerek verdiği sıra korunur
+  const ntOrder = (l) => l.filter((n) => n.sabit).concat(l.filter((n) => !n.sabit));
+  const ntRenk = (n) => (/^#[0-9a-f]{6}$/i.test(n.renk || '') ? n.renk : '');
   function ntSide() {
-    const l = ntAll(); const side = el.querySelector('.nt-side');
-    el.querySelector('.nt-del').disabled = !ntCur; side.innerHTML = `${l.map((n) => `<button type="button" class="nt-item ${n.id === ntCur ? 'active' : ''}" data-nt-id="${esc(n.id)}" title="${esc(ntTitle(n))}"><b>${esc(ntTitle(n))}</b><small>${esc(ntWhen(n.zaman))}</small></button>`).join('')}`;
+    const l = ntOrder(ntAll()); const side = el.querySelector('.nt-side');
+    el.querySelector('.nt-del').disabled = !ntCur;
+    side.innerHTML = l.map((n) => { const r = ntRenk(n); return `<div class="nt-item ${n.id === ntCur ? 'active' : ''} ${n.sabit ? 'pinned' : ''} ${r ? 'clr' : ''}" data-nt-id="${esc(n.id)}" ${r ? `style="--nc:${r}"` : ''}><button type="button" class="nt-clr" data-nt="renk" title="Renk seç" aria-label="${esc(ntTitle(n))}: renk seç"></button><button type="button" class="nt-open" title="${esc(ntTitle(n))} · sürükleyerek sıralayın (Alt + ↑ ↓)"><b>${esc(ntTitle(n))}</b><small>${esc(ntWhen(n.zaman))}</small></button><button type="button" class="nt-star ${n.sabit ? 'on' : ''}" data-nt="sabit" aria-pressed="${!!n.sabit}" title="${n.sabit ? 'Sabitlemeyi kaldır' : 'Üste sabitle'}" aria-label="${esc(ntTitle(n))}: ${n.sabit ? 'sabitlemeyi kaldır' : 'üste sabitle'}">${icon('star', 'sm')}</button></div>`; }).join('');
+  }
+  // Yazılanı hemen kaydeder (not değiştirirken, sıralarken veya kapatırken son harfler kaybolmasın)
+  function ntFlush() {
+    clearTimeout(ntT); const t = el.querySelector('.nt-text'); if (!t) return; const b = el.querySelector('.nt-title').value;
+    const l = ntAll(); const x = l.find((y) => y.id === t.dataset.id); if (!x || (x.metin === t.value && x.baslik === b)) return;
+    x.metin = t.value; x.baslik = b; x.zaman = new Date().toISOString(); ntSave(l);
   }
   function ntEdit() {
     const box = el.querySelector('.nt-edit'); const n = ntAll().find((x) => x.id === ntCur);
     if (!n) { box.innerHTML = `<div class="as-empty"><div class="as-ill">${icon('edit', 'lg')}</div><b>Henüz not yok</b><p>Yeni bir not açmak için <b>+</b> düğmesine basın.</p></div>`; return; }
-    box.innerHTML = `<input class="input nt-title" placeholder="Başlık" maxlength="80" value="${esc(n.baslik || '')}" aria-label="Not başlığı"><textarea class="textarea nt-text" placeholder="Notunuzu yazın…" aria-label="Not">${esc(n.metin || '')}</textarea>`;
-    const put = () => { clearTimeout(ntT); ntT = setTimeout(() => { const l = ntAll(); const x = l.find((y) => y.id === ntCur); if (!x) return; x.baslik = box.querySelector('.nt-title').value; x.metin = box.querySelector('.nt-text').value; x.zaman = new Date().toISOString(); l.sort((a, b) => (a.zaman < b.zaman ? 1 : -1)); ntSave(l); ntSide(); }, 250); };
+    box.innerHTML = `<div class="nt-head"><input class="input nt-title" placeholder="Başlık" maxlength="80" value="${esc(n.baslik || '')}" aria-label="Not başlığı"><button type="button" class="nt-star ${n.sabit ? 'on' : ''}" data-nt="sabit" aria-pressed="${!!n.sabit}" title="${n.sabit ? 'Sabitlemeyi kaldır' : 'Üste sabitle'}" aria-label="${n.sabit ? 'Sabitlemeyi kaldır' : 'Üste sabitle'}">${icon('star', 'sm')}</button></div><textarea class="textarea nt-text" data-id="${esc(n.id)}" placeholder="Notunuzu yazın…" aria-label="Not">${esc(n.metin || '')}</textarea>`;
+    const put = () => { clearTimeout(ntT); ntT = setTimeout(() => { ntFlush(); if (!nd) ntSide(); }, 250); };
     box.querySelector('.nt-title').oninput = put; box.querySelector('.nt-text').oninput = put;
   }
   function ntNew() {
-    const l = ntPrune(null); const n = { id: `N${Date.now().toString(36)}`, baslik: '', metin: '', zaman: new Date().toISOString() };
+    ntFlush(); const l = ntPrune(null); const n = { id: `N${Date.now().toString(36)}`, baslik: '', metin: '', zaman: new Date().toISOString() };
     l.unshift(n); ntSave(l); ntCur = n.id; ntSide(); ntEdit(); setTimeout(() => { const t = el.querySelector('.nt-text'); if (t) t.focus(); }, 30);
   }
-  function ntPick(id) { ntPrune(id); ntCur = id; ntSide(); ntEdit(); }
+  function ntPick(id) { ntFlush(); ntPrune(id); ntCur = id; ntSide(); ntEdit(); }
+  function ntPin(id) {
+    ntFlush(); const l = ntAll(); const n = l.find((x) => x.id === id); if (!n) return; n.sabit = !n.sabit; ntSave(ntOrder(l)); ntSide();
+    const s = el.querySelector('.nt-head .nt-star'); if (s && id === ntCur) { s.classList.toggle('on', n.sabit); s.setAttribute('aria-pressed', n.sabit); s.title = n.sabit ? 'Sabitlemeyi kaldır' : 'Üste sabitle'; s.setAttribute('aria-label', s.title); }
+  }
+  // Ekrandaki sırayı kaydeder; sabitlenenler her zaman üstte kalır
+  function ntSaveOrder() { const ids = [...el.querySelectorAll('.nt-side .nt-item')].map((x) => x.dataset.ntId); const l = ntAll(); const at = (n) => { const i = ids.indexOf(n.id); return i < 0 ? 1e6 : i; }; l.sort((a, b) => at(a) - at(b)); ntSave(ntOrder(l)); }
+
+  /* Not sıralama: farede sürükleyerek, dokunmatikte 0,3 sn basılı tutup sürükleyerek */
+  let nd = null; let ntClickBlock = false;
+  function ntDragBind() {
+    const side = el.querySelector('.nt-side');
+    const yer = (x, y) => {
+      if (!nd || !nd.on) return; const its = [...side.querySelectorAll('.nt-item')].filter((i) => i !== nd.it && i.classList.contains('pinned') === nd.it.classList.contains('pinned'));
+      if (!its.length) return; const nx = its.find((i) => { const r = i.getBoundingClientRect(); return y < r.top + r.height / 2; });
+      if (nx) { if (nx.previousElementSibling !== nd.it) side.insertBefore(nd.it, nx); } else { const son = its[its.length - 1]; if (son.nextElementSibling !== nd.it) son.after(nd.it); }
+    };
+    const es = UI.edgeScroll(() => side, yer);
+    const basla = () => { ntFlush(); nd.on = true; nd.it.classList.add('dragging'); side.classList.add('sorting'); };
+    const bitir = (iptal) => { const x = nd; nd = null; if (!x) return; clearTimeout(x.hold); es.stop(); if (!x.on) return; x.it.classList.remove('dragging'); side.classList.remove('sorting'); ntClickBlock = true; setTimeout(() => { ntClickBlock = false; }, 60); if (!iptal) ntSaveOrder(); ntSide(); };
+    side.addEventListener('pointerdown', (e) => {
+      const it = e.target.closest('.nt-item'); if (!it || e.button !== 0 || e.target.closest('[data-nt]')) return;
+      nd = { it, x: e.clientX, y: e.clientY, on: false, touch: e.pointerType !== 'mouse' };
+      if (nd.touch) nd.hold = setTimeout(() => { if (nd && !nd.on) { basla(); if (navigator.vibrate) navigator.vibrate(15); } }, 300);
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!nd) return;
+      if (!nd.on) { const u = Math.hypot(e.clientX - nd.x, e.clientY - nd.y); if (nd.touch) { if (u > 8) { clearTimeout(nd.hold); nd = null; } return; } if (u < 5) return; basla(); }
+      e.preventDefault(); es.move(e.clientX, e.clientY); yer(e.clientX, e.clientY);
+    }, { passive: false });
+    window.addEventListener('pointerup', () => bitir(false)); window.addEventListener('pointercancel', () => bitir(true));
+    side.addEventListener('touchmove', (e) => { if (nd && nd.on) e.preventDefault(); }, { passive: false });
+    side.addEventListener('contextmenu', (e) => { if (nd) e.preventDefault(); });
+    side.addEventListener('keydown', (e) => {
+      if (!e.altKey || !['ArrowUp', 'ArrowDown'].includes(e.key)) return; const it = e.target.closest('.nt-item'); if (!it) return; e.preventDefault(); e.stopPropagation();
+      const k = e.key === 'ArrowUp' ? it.previousElementSibling : it.nextElementSibling; if (!k || k.classList.contains('pinned') !== it.classList.contains('pinned')) return;
+      if (e.key === 'ArrowUp') k.before(it); else k.after(it); const id = it.dataset.ntId; ntSaveOrder(); ntSide(); const o = side.querySelector(`[data-nt-id="${CSS.escape(id)}"] .nt-open`); if (o) o.focus();
+    });
+  }
+
+  /* Renk çarkı: açı = ton, merkezden uzaklık = canlılık, kaydırıcı = parlaklık */
+  const HAZIR = ['#e34948', '#eb6834', '#eda100', '#1baf7a', '#2a9d8f', '#2a78d6', '#6250d6', '#e87ba4'];
+  const hsv2hex = (h, s0, v) => { const f = (n) => { const k = (n + h / 60) % 6; return Math.round((v - v * s0 * Math.max(0, Math.min(k, 4 - k, 1))) * 255).toString(16).padStart(2, '0'); }; return `#${f(5)}${f(3)}${f(1)}`; };
+  const hex2hsv = (x) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(x.slice(i, i + 2), 16) / 255); const mx = Math.max(r, g, b), d = mx - Math.min(r, g, b); const h = !d ? 0 : mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; return [h * 60, mx ? d / mx : 0, mx]; };
+  let ntWheelOff = null;
+  const ntWheelClose = () => { if (ntWheelOff) ntWheelOff(); };
+  function ntWheel(id) {
+    ntWheelClose(); const panel = el.querySelector('.nt-panel'); const it = () => panel.querySelector(`.nt-item[data-nt-id="${CSS.escape(id)}"]`); const n0 = ntAll().find((x) => x.id === id); if (!n0 || !it()) return;
+    let [h, sa, v] = hex2hsv(ntRenk(n0) || '#3388ff');
+    const w = document.createElement('div'); w.className = 'nt-wheel'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-label', 'Not rengi');
+    w.innerHTML = `<div class="nw-c" tabindex="0" role="slider" aria-label="Renk çarkı (ok tuşlarıyla değişir)"><i class="nw-k"></i></div><label class="nw-v"><span>Parlaklık</span><input type="range" min="25" max="100" aria-label="Parlaklık"></label><div class="nw-p">${HAZIR.map((x) => `<button type="button" data-hz="${x}" style="background:${x}" aria-label="Renk ${x}"></button>`).join('')}</div><div class="nw-f"><button type="button" class="btn btn-sm btn-ghost" data-nw="sil">Rengi Kaldır</button><button type="button" class="btn btn-sm btn-primary" data-nw="tamam">Tamam</button></div>`;
+    panel.appendChild(w); const cark = w.querySelector('.nw-c'), top = w.querySelector('.nw-k'), rng = w.querySelector('input');
+    const pr = panel.getBoundingClientRect(), ir = it().getBoundingClientRect(); w.style.left = `${Math.max(8, Math.min(ir.left - pr.left + 18, panel.clientWidth - w.offsetWidth - 8))}px`; w.style.top = `${Math.max(8, Math.min(ir.top - pr.top, panel.clientHeight - w.offsetHeight - 8))}px`;
+    const ciz = () => { const a = h * Math.PI / 180; top.style.left = `${50 + Math.sin(a) * sa * 50}%`; top.style.top = `${50 - Math.cos(a) * sa * 50}%`; top.style.background = hsv2hex(h, sa, v); cark.style.setProperty('--k', 1 - v); rng.value = Math.round(v * 100); cark.setAttribute('aria-valuetext', hsv2hex(h, sa, v)); };
+    const yaz = (r) => { const l = ntAll(); const n = l.find((x) => x.id === id); if (!n) return; if (r) n.renk = r; else delete n.renk; ntSave(l); const i = it(); if (i) { i.classList.toggle('clr', !!r); if (r) i.style.setProperty('--nc', r); else i.style.removeProperty('--nc'); } };
+    const sec = (e) => { const r = cark.getBoundingClientRect(); const dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2; h = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360; sa = Math.min(1, Math.hypot(dx, dy) / (r.width / 2)); ciz(); yaz(hsv2hex(h, sa, v)); };
+    let tut = false; const mv = (e) => { if (tut) { e.preventDefault(); sec(e); } }, up = () => { tut = false; };
+    cark.addEventListener('pointerdown', (e) => { if (e.button !== 0) return; tut = true; cark.focus({ preventScroll: true }); sec(e); }); window.addEventListener('pointermove', mv, { passive: false }); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+    cark.addEventListener('keydown', (e) => { const d = { ArrowLeft: [-6, 0], ArrowRight: [6, 0], ArrowUp: [0, 0.05], ArrowDown: [0, -0.05] }[e.key]; if (!d) return; e.preventDefault(); h = (h + d[0] + 360) % 360; sa = Math.max(0, Math.min(1, sa + d[1])); ciz(); yaz(hsv2hex(h, sa, v)); });
+    rng.oninput = () => { v = rng.value / 100; ciz(); yaz(hsv2hex(h, sa, v)); };
+    w.addEventListener('click', (e) => { const z = e.target.closest('[data-hz]'); if (z) { [h, sa, v] = hex2hsv(z.dataset.hz); ciz(); yaz(z.dataset.hz); return; } const b = e.target.closest('[data-nw]'); if (b) { if (b.dataset.nw === 'sil') yaz(''); ntWheelClose(); } });
+    const dis = (e) => { if (!w.contains(e.target) && !e.target.closest('.nt-clr')) ntWheelClose(); };
+    document.addEventListener('pointerdown', dis, true); w.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); ntWheelClose(); } });
+    ntWheelOff = () => { ntWheelOff = null; document.removeEventListener('pointerdown', dis, true); window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); w.remove(); const o = it() && it().querySelector('.nt-clr'); if (o && el.classList.contains('notes')) o.focus({ preventScroll: true }); };
+    w.dataset.id = id; ciz(); cark.focus({ preventScroll: true });
+  }
   NT.open = () => {
     if (!el || el.classList.contains('notes')) return;
-    close(); const l = ntAll(); if (!l.some((n) => n.id === ntCur)) ntCur = l.length ? l[0].id : null;
+    close(); const l = ntOrder(ntAll()); if (!l.some((n) => n.id === ntCur)) ntCur = l.length ? l[0].id : null;
     el.classList.add('notes'); el.querySelector('.nt-fab').setAttribute('aria-expanded', 'true'); ntSide(); ntEdit();
     if (!ntCur) ntNew(); else setTimeout(() => { const t = el.querySelector('.nt-text'); if (t) t.focus(); }, 60);
   };
-  NT.close = () => { if (!el || !el.classList.contains('notes')) return; clearTimeout(ntT); const t = el.querySelector('.nt-text'); if (t) { const l = ntAll(); const x = l.find((y) => y.id === ntCur); if (x && (x.metin !== t.value || x.baslik !== el.querySelector('.nt-title').value)) { x.metin = t.value; x.baslik = el.querySelector('.nt-title').value; x.zaman = new Date().toISOString(); ntSave(l); } } ntPrune(null); el.classList.remove('notes'); el.querySelector('.nt-fab').setAttribute('aria-expanded', 'false'); };
+  NT.close = () => { if (!el || !el.classList.contains('notes')) return; ntWheelClose(); ntFlush(); ntPrune(null); el.classList.remove('notes'); el.querySelector('.nt-fab').setAttribute('aria-expanded', 'false'); };
   NT.list = ntAll;
   NT.bind = () => {
     el.querySelector('.nt-fab').onclick = () => (el.classList.contains('notes') ? NT.close() : NT.open());
+    ntDragBind();
     el.querySelector('.nt-panel').addEventListener('click', (e) => {
+      if (ntClickBlock) return;
       const b = e.target.closest('[data-nt]');
       if (b) {
         const a = b.dataset.nt;
         if (a === 'close') NT.close();
         if (a === 'new') ntNew();
+        const nid = (b.closest('.nt-item') || { dataset: {} }).dataset.ntId || ntCur;
+        if (a === 'sabit') ntPin(nid);
+        if (a === 'renk') { const acik = el.querySelector('.nt-wheel'); if (acik && acik.dataset.id === nid) ntWheelClose(); else ntWheel(nid); }
         if (a === 'del') {
-          const l = ntAll(); const i = l.findIndex((x) => x.id === ntCur); if (i < 0) return; const [gone] = l.splice(i, 1); ntSave(l);
+          clearTimeout(ntT); const l = ntOrder(ntAll()); const i = l.findIndex((x) => x.id === ntCur); if (i < 0) return; const [gone] = l.splice(i, 1); ntSave(l);
           ntCur = l.length ? l[Math.min(i, l.length - 1)].id : null; ntSide(); ntEdit();
           if (!ntEmpty(gone)) UI.toast(`“${esc(ntTitle(gone))}” notu silindi`, { action: 'Geri Al', ms: 8000, onAction: () => { const m = ntAll(); m.splice(Math.min(i, m.length), 0, gone); ntSave(m); if (el.classList.contains('notes')) ntPick(gone.id); } });
         }
