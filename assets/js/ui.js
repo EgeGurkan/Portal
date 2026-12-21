@@ -549,8 +549,8 @@
     root.innerHTML = `
       <div class="toolbar">
         <div class="search input-icon">${icon('search', 'sm')}<input class="input" type="search" placeholder="Bu listede ara…" aria-label="Listede ara" data-grid-search></div>
-        <div class="chips" data-chips></div>
         <div class="spacer"></div>
+        <div class="tb-tools">
         ${modes.length > 1 ? `<div class="btn-group" role="tablist">${modes.map((m) => `<button data-mode="${m}" class="${m === st.mode ? 'on' : ''}" title="${modeLabel[m]} görünümü">${icon(modeIcon[m], 'sm')}<span>${modeLabel[m]}</span></button>`).join('')}</div>` : ''}
         <button class="icon-btn ${st.showF ? 'active' : ''}" data-act="filters" title="Sütun filtreleri">${icon('filter', 'sm')}</button>
         <button class="icon-btn" data-act="cols" title="Sütunları seç">${icon('columns', 'sm')}</button>
@@ -559,6 +559,8 @@
         <button class="icon-btn" data-act="export" title="Excel'e gönder (.xlsx indir)">${icon('download', 'sm')}</button>
         ${o.onImport ? `<button class="icon-btn" data-act="import" title="Excel'den içe aktar (.xlsx)">${icon('upload', 'sm')}</button>` : ''}
         <button class="icon-btn" data-act="print" title="Yazdır">${icon('printer', 'sm')}</button>
+        </div>
+        <div class="chips" data-chips></div>
       </div>
       <div class="view-tabs" data-views></div>
       <div class="bulkbar hide" data-bulk></div>

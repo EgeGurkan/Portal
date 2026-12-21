@@ -122,7 +122,7 @@ h1, h2, h3, h4, .brand-text b, .kpi .value, .hero h1, .gauge-val { font-family: 
 .user-btn { border-radius: 99px; padding: 3px 12px 3px 3px; }
 .avatar { box-shadow: 0 0 0 2px var(--glass-edge); }
 .dot-badge { border-color: transparent; top: 3px; right: 3px; }
-.content { padding: 20px 4px 48px; }
+.content { padding: 20px 4px 104px; }
 
 /* ---------- Kartlar ---------- */
 .card { border-radius: var(--radius); transition: transform .22s cubic-bezier(.2, .8, .2, 1), box-shadow .22s ease, border-color .22s ease; }
@@ -238,7 +238,7 @@ table.mini tfoot td { background: var(--surface-2); }
   .app, .app.collapsed { padding: 8px; gap: 0; }
   .sidebar { top: 8px; left: 8px; bottom: 8px; height: auto; transform: translateX(calc(-100% - 16px)); }
   .topbar { top: 8px; height: 58px; border-radius: 18px; }
-  .content { padding: 14px 2px 104px; }
+  .content { padding: 14px 2px 156px; }
   .bottom-nav { left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); border-radius: 22px; padding: 6px 4px; }
   .bottom-nav a { border-radius: var(--r-inner); min-height: 44px; justify-content: center; }
   .bottom-nav a.active { background: var(--glass-strong); }

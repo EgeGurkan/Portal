@@ -431,6 +431,13 @@
     f.innerHTML = `${window.YETKI && YETKI.isAdmin() ? `<a class="nav-item ${rp === '#/yetkiler' ? 'active' : ''}" href="#/yetkiler" title="Kullanıcılar ve Yetkiler">${icon('key')}<span class="label">Kullanıcılar ve Yetkiler</span>${yp ? `<span class="nb warn">${yp}</span>` : ''}</a>` : ''}<button class="nav-item" data-navtour title="Hızlı Gezinti Turu">${icon('compass')}<span class="label">Hızlı Gezinti Turu</span></button><a class="nav-item ${rp === '#/kilavuz' ? 'active' : ''}" href="#/kilavuz" title="Kullanım Kılavuzu">${icon('book')}<span class="label">Kullanım Kılavuzu</span></a><a class="nav-item ${rp === '#/ayarlar' ? 'active' : ''}" href="#/ayarlar" title="Ayarlar">${icon('sliders')}<span class="label">Ayarlar</span></a>`;
   }
   APP.refreshNav = renderNav;
+  // Menü ağacının tamamını küçült: tüm modüller ve alt gruplar kapanır (menü başlığına tıklayınca veya kısayolla)
+  APP.collapseTree = () => {
+    openMods.clear(); PAGES.MODULES.forEach((m) => { closedMods.add(m.id); m.tree.forEach((n) => { if (n.group) navGroups[`${m.id}/${n.group}`] = false; }); });
+    LS.set('openMods', []); LS.set('navGroups', navGroups);
+    const f = $('#navFilter'); if (f && f.value) { f.value = ''; navQuery = ''; }
+    renderNav(); const nav = $('#nav'); if (nav) nav.scrollTop = 0;
+  };
 
   /* Proje yönetimi simgesi (kanban panosu) */
   const BRAND_ICON = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M8 7v7M12 7v4M16 7v10"/></svg>`;
@@ -439,7 +446,7 @@
   function shellHtml() {
     return `<div class="app ${LS.get('collapsed', false) ? 'collapsed' : ''}" id="app">
       <aside class="sidebar" id="sidebar" aria-label="Ana menü">
-        <div class="brand"><div class="brand-mark" aria-hidden="true">${BRAND_ICON}</div><div class="brand-text"><b>İşleyiş Portal</b><small>İnşaat & Gayrimenkul · Satın Alma</small></div></div>
+        <button type="button" class="brand" id="brandBtn" title="Menü ağacını küçült"><div class="brand-mark" aria-hidden="true">${BRAND_ICON}</div><div class="brand-text"><b>İşleyiş Portal</b><small>İnşaat & Gayrimenkul · Satın Alma</small></div></button>
         <div class="side-search"><div class="input-icon">${icon('search', 'sm')}<input class="input" id="navFilter" placeholder="Menüde ara…" aria-label="Menüde ara"></div></div>
         <nav class="nav" id="nav"></nav>
         <div class="nav-foot" id="navFoot"></div>
@@ -493,6 +500,7 @@
     sb.addEventListener('touchend', () => { if (sx == null) return; sb.style.transition = ''; sb.style.transform = ''; if (horiz && sdx < -60) closeNav(); sx = null; });
     $('#navFilter').addEventListener('input', (e) => { navQuery = e.target.value; renderNav(); });
     $('#navFilter').addEventListener('keydown', (e) => { if (e.key === 'Enter') { const a = $('#nav .nav-leaf'); a && a.click(); } if (e.key === 'Escape') { e.target.value = ''; navQuery = ''; renderNav(); } });
+    $('#brandBtn').onclick = () => { if (app.classList.contains('collapsed')) return; APP.collapseTree(); };
     $('#collapseBtn').onclick = () => { app.classList.toggle('collapsed'); LS.set('collapsed', app.classList.contains('collapsed')); };
     $('#menuBtn').onclick = openNav;
     $('#searchBtn').onclick = openPalette;
@@ -719,7 +727,24 @@
   }
   // Her kural tek başına çalışır; sonucu metin olarak döner. Sonuç ekranı AUTO_ROUTE ile açılır.
   const AUTO_ROUTE = { teklif: '#/m/satinalma/olusturdugum', dask: '#/m/emlak/dask-policeler?view=yakin', sla: '#/m/talep/acik-gorevler?view=geciken', vergi: '#/m/emlak/vergi-odemeleri?view=yakin', fatura: '#/m/insaat/tum-faturalar', isemri: '#/m/talep/acik-is-emirlerim?view=atama', atama: '#/m/talep/firmalar', afet: '#/?afet=uyari', rapor: '#/raporlar' };
+  // Hazır otomasyonların koşul karşılığı (düzenleme penceresinde başlangıç değeri)
+  const AUTO_EQ = { teklif: { ds: 'satinAlma', kf: 'durum', kop: '=', kv: 'Teklif Süresi Sona Erdi' }, dask: { ds: 'dask', kf: 'bitis', kop: 'gun' }, vergi: { ds: 'vergi', kf: 'vade', kop: 'gun' }, sla: { ds: 'gorevler', kf: 'hedef', kop: 'gecti' }, isemri: { ds: 'isEmirleri', kf: 'durum', kop: '=', kv: 'Açık' } };
+  const autoEq = (id) => { const e = AUTO_EQ[id]; if (!e) return { ds: 'subeler', kf: '', kop: '=', kv: '' }; return { kv: '', ...e, ...(AUTO_PARAM[id] ? { kv: String(autoParam(id)) } : {}) }; };
   function runRule(id) {
+    const b0 = AUTO0.find((a) => a.id === id); const e = b0 && autoCfg().edit[id];
+    if (!e) return runBase(id);
+    const t = e.t || b0.t;
+    if (e.mod === 'kosul') return runCustom({ ...autoEq(id), eylem: 'say', ...e, id, t });
+    const r = runBase(id);
+    if (e.eylem !== 'not' || !e.alici) return r;
+    const u = DB.get('kullanicilar', e.alici); if (!u) return `${r} (not gidecek kişi bulunamadı)`;
+    const metin = `${t}: ${r}`;
+    const ex = DB.notlar.find((k) => k.tur === 'otomasyon' && k.otoId === id && k.durum !== 'Tamamlandı');
+    if (ex) { DB.update('notlar', ex.id, { metin, sonTarih: DB.ahead(Number(e.gun) || 3) }); return `${r} · ${u.ad} kişisindeki açık not güncellendi`; }
+    KURAL.send(u, metin, DB.ahead(Number(e.gun) || 3), 'Normal', { tur: 'otomasyon', otoId: id });
+    return `${r} · ${u.ad} kişisine not gönderildi`;
+  }
+  function runBase(id) {
     if (id === 'teklif') return `${DB.satinAlma.filter((r) => r.durum === 'Teklif Süresi Sona Erdi').length} süresi dolan teklif için hatırlatma`;
     if (id === 'dask') { const g = autoParam('dask'); return `${DB.dask.filter((d) => d.bitis && UI.daysBetween(TODAY, d.bitis) >= 0 && UI.daysBetween(TODAY, d.bitis) <= g).length} DASK poliçesi yenileme listesine alındı (bitişine ${g} gün veya daha az kalan)`; }
     if (id === 'sla') return `${DB.gorevler.filter((g) => PAGES.sla(g)?.open && PAGES.sla(g)?.late).length} geciken görev eskale edildi`;
@@ -739,7 +764,8 @@
     const st = { ...autoDef(), ...LS.get('auto', {}) };
     const foot = document.createElement('div'); foot.style.display = 'contents';
     foot.innerHTML = `<span class="muted" style="margin-right:auto;font-size:12.5px" data-last>${LS.get('autoLast', '') ? 'Son çalışma: ' + esc(LS.get('autoLast', '')) : 'Henüz çalıştırılmadı'}</span><button class="btn" data-close>Kapat</button><button class="btn btn-primary" data-run>${icon('zap', 'sm')}Seçilenleri Çalıştır</button>`;
-    const desc = (a) => (a.custom ? `${a.d ? `${a.d} · ` : ''}${AUTO_DS[a.ds] || a.ds}${a.kf ? ` · ${autoCondTxt(a)}` : ''}${a.eylem === 'not' && a.alici ? ` · not: ${(DB.get('kullanicilar', a.alici) || {}).ad || a.alici}` : ''}` : `${a.d}${AUTO_PARAM[a.id] ? ` (${autoParam(a.id)} gün)` : ''}`);
+    const notTxt = (a) => (a.eylem === 'not' && a.alici ? ` · not: ${(DB.get('kullanicilar', a.alici) || {}).ad || a.alici}` : '');
+    const desc = (a) => { if (!a.custom && a.mod === 'kosul') a = { ...autoEq(a.id), ...a, custom: true }; return a.custom ? `${a.d ? `${a.d} · ` : ''}${AUTO_DS[a.ds] || a.ds}${a.kf ? ` · ${autoCondTxt(a)}` : ''}${notTxt(a)}` : `${a.d}${AUTO_PARAM[a.id] ? ` (${autoParam(a.id)} gün)` : ''}${notTxt(a)}`; };
     const tools = (a) => (yon ? `<button class="icon-btn sm" data-ed="${a.id}" title="Düzenle">${icon('edit', 'sm')}</button>${a.edited ? `<button class="icon-btn sm" data-rs="${a.id}" title="Varsayılana dön">${icon('undo', 'sm')}</button>` : ''}${a.custom ? `<button class="icon-btn sm" data-del="${a.id}" title="Otomasyonu sil">${icon('trash', 'sm')}</button>` : ''}` : '');
     const m = modal({ title: 'Otomasyonlar', icon: 'zap', body: `<div class="row" style="gap:10px;align-items:flex-start;margin:-4px 0 8px"><p class="muted" style="margin:0;font-size:12.5px;flex:1">Her kuralı tek başına çalıştırabilir veya ilgili ekranı açabilirsiniz. “Seçilenleri Çalıştır” yalnızca seçili (açık) kuralları çalıştırır.${yon ? ' Yöneticiler otomasyonları düzenleyebilir ve yenisini ekleyebilir.' : ''}</p>${yon ? `<button class="btn btn-sm btn-primary" data-newauto>${icon('plus', 'sm')}Yeni Otomasyon</button>` : ''}</div><ul class="list-plain auto-list" style="margin:-4px -4px">${AUTO.map((a) => `<li style="padding:12px 4px" data-row="${a.id}"><div class="li-t"><div class="auto-title"><b>${esc(a.t)}</b>${a.custom ? ' <span class="badge violet plain">Özel</span>' : a.edited ? ' <span class="badge info plain">Düzenlendi</span>' : ''}<span class="grow"></span>${tools(a)}</div><small>${esc(desc(a))}</small><div class="auto-res" data-res="${a.id}"></div><div class="auto-acts"><label class="switch" title="Seçili kurallar “Seçilenleri Çalıştır” ile ve otomatik olarak çalışır"><input type="checkbox" data-a="${a.id}" ${st[a.id] ? 'checked' : ''}><span></span></label><span class="auto-on">${st[a.id] ? 'Seçili' : 'Kapalı'}</span><span class="grow"></span><button class="btn btn-sm" data-one="${a.id}" title="Yalnızca bu kuralı şimdi çalıştır">${icon('zap', 'sm')}Çalıştır</button>${AUTO_ROUTE[a.id] ? `<button class="btn btn-sm btn-ghost" data-open="${a.id}" title="İlgili ekranı aç">${icon('arrowRight', 'sm')}Aç</button>` : ''}</div></div></li>`).join('')}</ul><div data-out></div>${window.KURAL ? KURAL.autoHtml() : ''}`, foot });
     const reopen = () => { m.close(); renderNav(); rerender(true); setTimeout(openAutomation, 30); };
@@ -776,10 +802,13 @@
   }
   const autoFieldLabel = (ds, k) => { const it = window.EXCEL ? EXCEL.catalog().find((x) => x.ds === ds && x.key === k) : null; return it ? it.label : k; };
   const autoCondTxt = (a) => { const o = AUTO_OPS().find((x) => x[0] === a.kop) || AUTO_OPS()[0]; return `${autoFieldLabel(a.ds, a.kf)} ${o[0] === 'gun' ? `tarihine ${a.kv} gün veya daha az kaldı` : o[1]}${['dolu', 'boş', 'gun', 'gecti'].includes(a.kop) ? '' : ` “${a.kv}”`}`; };
-  /* Otomasyon ekle / düzenle (yalnızca yöneticiler). a: null → yeni; a.custom → özel; diğer → hazır otomasyon (ad, açıklama, ayar) */
+  /* Otomasyon ekle / düzenle (yalnızca yöneticiler). a: null → yeni; a.custom → özel; diğer → hazır otomasyon.
+     Hazır otomasyon da aynı pencereyle düzenlenir: adı, açıklaması, gün ayarı, çalışma mantığı (hazır kural / koşul), koşulu ve eylemi. */
   function autoDialog(a, onDone) {
     if (!APP.isYonetici()) { toast('Otomasyonları yalnızca yöneticiler düzenleyebilir', { type: 'error' }); return; }
-    const isNew = !a; const isBase = a && !a.custom; const x = a || { t: '', d: '', ds: 'subeler', kf: '', kop: '=', kv: '', eylem: 'say', alici: '', gun: 3 };
+    const isNew = !a; const isBase = a && !a.custom;
+    const b0 = isBase ? AUTO0.find((y) => y.id === a.id) || {} : {};
+    const x = isBase ? { ...autoEq(a.id), eylem: 'say', alici: '', gun: 3, mod: 'hazir', ...a } : (a || { t: '', d: '', ds: 'subeler', kf: '', kop: '=', kv: '', eylem: 'say', alici: '', gun: 3 });
     const foot = document.createElement('div'); foot.style.display = 'contents';
     foot.innerHTML = `<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>${icon('save', 'sm')}${isNew ? 'Otomasyonu Ekle' : 'Kaydet'}</button>`;
     const pr = isBase && AUTO_PARAM[x.id];
@@ -787,39 +816,58 @@
     const m = modal({ title: isNew ? 'Yeni Otomasyon' : 'Otomasyonu Düzenle', icon: 'zap', body: `<div class="form-grid">
         <div class="field span-2"><label for="ao_t">Adı <span class="req">*</span></label><input class="input" id="ao_t" value="${esc(x.t)}" placeholder="örn. Ruhsatı olmayan şubeleri bildir"></div>
         <div class="field span-2"><label for="ao_d">Açıklama</label><textarea class="textarea" id="ao_d" rows="2">${esc(x.d || '')}</textarea></div>
-        ${pr ? `<div class="field"><label for="ao_p">${esc(pr.l)}</label><input class="input" type="number" min="1" max="365" id="ao_p" value="${esc(autoParam(x.id))}"></div>` : ''}
-        ${isBase ? '' : `<div class="field"><label for="ao_ds">Kayıt türü</label><select class="select" id="ao_ds">${Object.entries(AUTO_DS).map(([k, l]) => `<option value="${k}" ${k === x.ds ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+        ${isBase ? `<div class="field"><label for="ao_m">Çalışma mantığı</label><select class="select" id="ao_m"><option value="hazir" ${x.mod !== 'kosul' ? 'selected' : ''}>Portalın hazır kuralı</option><option value="kosul" ${x.mod === 'kosul' ? 'selected' : ''}>Aşağıdaki koşul</option></select></div>` : ''}
+        ${pr ? `<div class="field" data-pbox><label for="ao_p">${esc(pr.l)}</label><input class="input" type="number" min="1" max="365" id="ao_p" value="${esc(autoParam(x.id))}"></div>` : ''}
+        <div class="field"><label for="ao_ds">Kayıt türü</label><select class="select" id="ao_ds">${Object.entries(AUTO_DS).map(([k, l]) => `<option value="${k}" ${k === x.ds ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
         <div class="field"><label for="ao_op">Koşul</label><select class="select" id="ao_op">${AUTO_OPS().map(([k, l]) => `<option value="${esc(k)}" ${k === (x.kop || '=') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
         <div class="field"><label for="ao_kf">Alan</label><div data-khost></div></div>
         <div class="field" data-vbox><label for="ao_v">Değer</label><input class="input" id="ao_v" value="${esc(x.kv || '')}" placeholder="örn. Yok"></div>
         <div class="field"><label for="ao_e">Eylem</label><select class="select" id="ao_e"><option value="say" ${x.eylem !== 'not' ? 'selected' : ''}>Yalnızca say ve göster</option><option value="not" ${x.eylem === 'not' ? 'selected' : ''}>Kişiye not / görev gönder</option></select></div>
         <div class="field" data-nbox><label for="ao_u">Not gidecek kişi</label><select class="select" id="ao_u"><option value="">Seçin</option>${userOpts}</select></div>
         <div class="field" data-nbox><label for="ao_g">Notun son tarihi (gün sonra)</label><input class="input" type="number" min="1" max="90" id="ao_g" value="${esc(x.gun || 3)}"></div>
-        <div class="field span-2"><small class="muted" data-cnt></small></div>`}
-      </div>${isBase ? `<p class="muted" style="font-size:12.5px;margin:6px 0 0">Bu hazır otomasyonun çalışma mantığı sabittir; adını, açıklamasını${pr ? ' ve gün ayarını' : ''} değiştirebilirsiniz.</p>` : '<p class="muted" style="font-size:12.5px;margin:6px 0 0">Otomasyon çalışınca koşulu sağlayan kayıtları sayar. “Kişiye not gönder” seçilirse kişiye son tarihli bir not düşer; aynı otomasyonun açık notu varsa yenisi açılmaz, mevcut not güncellenir.</p>'}`, foot });
+        <div class="field span-2"><small class="muted" data-cnt></small></div>
+      </div><p class="muted" style="font-size:12.5px;margin:6px 0 0" data-notc>${isBase ? 'Hazır kural seçiliyken portalın kendi işlemi çalışır (ör. fatura eşleştirme, firma ataması); “Kişiye not gönder” seçilirse sonucu kişiye not olarak da iletilir. Koşul alanlarından birini değiştirdiğinizde otomasyon bu koşulla çalışır. “Varsayılana dön” ile eski haline getirebilirsiniz.' : 'Otomasyon çalışınca koşulu sağlayan kayıtları sayar. “Kişiye not gönder” seçilirse kişiye son tarihli bir not düşer; aynı otomasyonun açık notu varsa yenisi açılmaz, mevcut not güncellenir.'}</p>`, foot });
     const q = (s) => m.el.querySelector(s);
     let kpick = null;
+    const mode = () => (isBase ? q('#ao_m').value : 'kosul');
     const cur = () => ({ ds: q('#ao_ds').value, kf: kpick ? kpick.value() || '' : '', kop: q('#ao_op').value, kv: q('#ao_v').value.trim() });
-    const count = () => { const c = cur(); const el = q('[data-cnt]'); if (!el) return; if (!c.kf) { el.textContent = 'Alan seçilmezse türdeki tüm kayıtlar sayılır.'; return; } try { el.textContent = `Şu an ${autoMatches(c).length} kayıt bu koşulu sağlıyor.`; } catch (_) { el.textContent = ''; } };
-    if (!isBase) {
-      const bindF = (keep) => { const kh = q('[data-khost]'); kh.innerHTML = '<input class="input" id="ao_kf" placeholder="Alan adı yazın…">'; const its = (window.EXCEL ? EXCEL.catalog().filter((i) => i.ds === q('#ao_ds').value) : []).map((i) => ({ value: i.key, label: i.label, sub: i.id })); kpick = UI.combo(kh.querySelector('input'), its, { onPick: count }); if (keep && x.kf) kpick.set(x.kf); };
-      bindF(true); q('#ao_ds').onchange = () => { bindF(false); count(); };
-      const sync = () => { const op = q('#ao_op').value; q('[data-vbox]').style.display = ['dolu', 'boş', 'gecti'].includes(op) ? 'none' : ''; q('#ao_v').placeholder = op === 'gun' ? 'Gün sayısı, örn. 30' : 'örn. Yok'; m.el.querySelectorAll('[data-nbox]').forEach((b) => { b.style.display = q('#ao_e').value === 'not' ? '' : 'none'; }); count(); };
-      q('#ao_op').onchange = sync; q('#ao_e').onchange = sync; q('#ao_v').oninput = count; sync();
-    }
+    const count = () => { const c = cur(); const el = q('[data-cnt]'); if (mode() === 'hazir') { el.textContent = 'Portalın hazır kuralı kullanılıyor; koşul alanları yalnızca “Aşağıdaki koşul” seçilince geçerli olur.'; return; } if (!c.kf) { el.textContent = 'Alan seçilmezse türdeki tüm kayıtlar sayılır.'; return; } try { el.textContent = `Şu an ${autoMatches(c).length} kayıt bu koşulu sağlıyor.`; } catch (_) { el.textContent = ''; } };
+    const sync = () => {
+      const op = q('#ao_op').value; const hz = mode() === 'hazir';
+      q('[data-vbox]').style.display = ['dolu', 'boş', 'gecti'].includes(op) ? 'none' : ''; q('#ao_v').placeholder = op === 'gun' ? 'Gün sayısı, örn. 30' : 'örn. Yok';
+      m.el.querySelectorAll('[data-nbox]').forEach((b) => { b.style.display = q('#ao_e').value === 'not' ? '' : 'none'; });
+      const pb = q('[data-pbox]'); if (pb) pb.style.display = hz ? '' : 'none';
+      ['#ao_ds', '#ao_op', '[data-khost]', '[data-vbox]'].forEach((s) => { const f = q(s).closest('.field'); f.style.opacity = hz ? '.55' : ''; });
+      count();
+    };
+    const toKosul = () => { if (isBase && q('#ao_m').value !== 'kosul') { q('#ao_m').value = 'kosul'; sync(); } };
+    const bindF = (keep) => { const kh = q('[data-khost]'); kh.innerHTML = '<input class="input" id="ao_kf" placeholder="Alan adı yazın…">'; const its = (window.EXCEL ? EXCEL.catalog().filter((i) => i.ds === q('#ao_ds').value) : []).map((i) => ({ value: i.key, label: i.label, sub: i.id })); kpick = UI.combo(kh.querySelector('input'), its, { onPick: () => { toKosul(); count(); } }); if (keep && x.kf) kpick.set(x.kf); };
+    bindF(true);
+    q('#ao_ds').onchange = () => { toKosul(); bindF(false); count(); };
+    q('#ao_op').onchange = () => { toKosul(); sync(); };
+    q('#ao_v').oninput = () => { toKosul(); count(); };
+    q('#ao_e').onchange = sync; if (isBase) q('#ao_m').onchange = sync;
+    sync();
     foot.querySelector('[data-ok]').onclick = () => {
       const t = q('#ao_t').value.trim(); const d = q('#ao_d').value.trim();
       if (!t) { q('#ao_t').classList.add('invalid'); toast('Otomasyona bir ad verin', { type: 'error' }); return; }
-      const c = autoCfg();
-      if (isBase) { const p = pr ? Math.max(1, Math.min(365, Number(q('#ao_p').value) || pr.v)) : undefined; const b0 = AUTO0.find((y) => y.id === x.id) || {}; const ed = { ...(t !== b0.t ? { t } : {}), ...(d !== b0.d ? { d } : {}), ...(pr && p !== pr.v ? { p } : {}) }; if (Object.keys(ed).length) c.edit[x.id] = ed; else delete c.edit[x.id]; }
-      else {
-        const v = cur(); const kfIn = q('#ao_kf');
+      const v = cur(); const kfIn = q('#ao_kf'); const kosul = mode() === 'kosul';
+      if (kosul) {
         if (kfIn.value.trim() && !v.kf) { kfIn.classList.add('invalid'); toast('Alanı listeden seçin veya boş bırakın', { type: 'error' }); return; }
         if (v.kf && !['dolu', 'boş', 'gecti'].includes(v.kop) && !v.kv) { q('#ao_v').classList.add('invalid'); toast('Koşul değerini yazın', { type: 'error' }); return; }
         if (v.kop === 'gun' && !(Number(v.kv) >= 0)) { q('#ao_v').classList.add('invalid'); toast('Gün sayısı yazın', { type: 'error' }); return; }
-        const eylem = q('#ao_e').value; const alici = q('#ao_u').value;
-        if (eylem === 'not' && !alici) { q('#ao_u').classList.add('invalid'); toast('Notun gideceği kişiyi seçin', { type: 'error' }); return; }
-        const rec = { t, d, ...v, kv: ['dolu', 'boş', 'gecti'].includes(v.kop) ? '' : v.kv, eylem, alici: eylem === 'not' ? alici : '', gun: Math.max(1, Number(q('#ao_g').value) || 3) };
+      }
+      const eylem = q('#ao_e').value; const alici = q('#ao_u').value;
+      if (eylem === 'not' && !alici) { q('#ao_u').classList.add('invalid'); toast('Notun gideceği kişiyi seçin', { type: 'error' }); return; }
+      const gun = Math.max(1, Number(q('#ao_g').value) || 3);
+      const kural = { ...v, kv: ['dolu', 'boş', 'gecti'].includes(v.kop) ? '' : v.kv };
+      const c = autoCfg();
+      if (isBase) {
+        const p = pr ? Math.max(1, Math.min(365, Number(q('#ao_p').value) || pr.v)) : undefined;
+        const ed = { ...(t !== b0.t ? { t } : {}), ...(d !== b0.d ? { d } : {}), ...(pr && p !== pr.v ? { p } : {}), ...(kosul ? { mod: 'kosul', ...kural } : {}), ...(eylem === 'not' ? { eylem, alici, gun } : {}) };
+        if (Object.keys(ed).length) c.edit[x.id] = ed; else delete c.edit[x.id];
+      } else {
+        const rec = { t, d, ...kural, eylem, alici: eylem === 'not' ? alici : '', gun };
         if (isNew) c.custom.push({ id: `AO${Date.now().toString(36)}`, ...rec }); else c.custom = c.custom.map((y) => (y.id === x.id ? { ...y, ...rec } : y));
       }
       LS.set('autoCfg', c); m.close(); toast(isNew ? 'Otomasyon eklendi' : 'Otomasyon güncellendi'); onDone && onDone();
@@ -1324,6 +1372,7 @@
     newTalep: { l: 'Yeni bakım / onarım / arıza talebi', def: 'Alt+T', run: () => APP.newTalep(isSubeUser() ? { sube: subeOfMe()?.ad } : {}) },
     asistan: { l: 'Portal Asistanı aç / kapat', def: 'Alt+A', run: () => window.ASISTAN && ASISTAN.toggle(), anywhere: true },
     home: { l: 'Ana Sayfa', def: 'Alt+H', run: () => { location.hash = '#/'; } },
+    agac: { l: 'Menü ağacını küçült', def: 'Alt+M', run: () => APP.collapseTree() },
     ozet: { l: 'İş Özeti', def: '', run: () => { location.hash = '#/ozet'; } },
     takvim: { l: 'Vade Takvimi', def: '', run: () => { location.hash = '#/takvim'; } },
     tour: { l: 'Hızlı Gezinti Turu', def: '', run: () => startTour() },

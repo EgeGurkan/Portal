@@ -96,7 +96,8 @@ flowchart LR
 - **Kural Ayarları:** Yönetici rolleri eksik veri kurallarını düzenler (uyarı metni, sorumlu disiplin, ek koşul), pasife alır, varsayılana döndürür ve yeni kural ekler.
 - **Hızlı Rol Değiştirici:** Kullanıcı menüsünden tek tıkla Mimar / Müdür Yardımcısı / Talep Sahibi görünümü.
 - **Fatura Eşleştirme:** Gelen faturanın açıklamasındaki Kibele talep (T2026-…) veya sipariş (S2026-…) numarasıyla form bulunur, formdaki proje numarasıyla projeye bağlanır. Faturaya talep, sipariş ve proje numarası yazılır, borç kaydı projenin şube / bölümüne ayarlanır, fatura projenin sorumlusuna yönlendirilir ve sorumlunun bağlı olduğu müdür yardımcısı eklenir. Açılışta ve veri yüklendikten sonra otomatik çalışır; listede *Kibele ile Eşleştir* ve *Eşleşme Bekliyor* görünümü vardır.
-- **Otomasyonlar:** Her kural tek başına çalıştırılabilir ve sonuç ekranı tek tıkla açılır; *Şimdi Çalıştır* yalnızca açık kuralları çalıştırır. Yöneticiler hazır otomasyonların adını, açıklamasını ve gün ayarını (DASK, vergi) değiştirir; kayıt türü + koşul + eylem (say veya kişiye not gönder) ile yeni otomasyon ekler.
+- **Otomasyonlar:** Her kural tek başına çalıştırılabilir ve sonuç ekranı tek tıkla açılır; *Şimdi Çalıştır* yalnızca açık kuralları çalıştırır. Yöneticiler hazır otomasyonları da yeni otomasyon penceresinin aynısıyla düzenler: adı, açıklaması, gün ayarı (DASK, vergi), çalışma mantığı (portalın hazır kuralı veya kendi koşulu), kayıt türü + koşul ve eylem (say veya kişiye not gönder). Yeni otomasyon da aynı alanlarla eklenir.
+- **Menü ağacı:** Menünün üstündeki “İşleyiş Portal” başlığına tıklamak veya Alt+M (Ayarlar › Kısayollar'dan değiştirilebilir) tüm açık modülleri ve grupları kapatır.
 
 ### Talep Sahipleri (Şube Kullanıcıları)
 
