@@ -39,23 +39,47 @@
   }
   // Kişiye özel liste: kullanıcı kaydındaki "yetkiler" alanı (virgülle ayrılmış; "-" hiç yetki yok). Boşsa varsayılan.
   const custom = (u) => u && typeof u.yetkiler === 'string' && u.yetkiler.trim() !== '';
-  function of(u) {
+  // Kalıcı yetkiler (rol varsayılanı veya kişiye özel liste)
+  function base(u) {
     if (!u) return [];
     if (!custom(u)) return defaults(u);
     return u.yetkiler.split(/[,;\s]+/).map((x) => x.trim()).filter((x) => AREA[x]);
   }
-  Y.of = of; Y.defaults = defaults; Y.isCustom = custom;
+  /* ---------------- Süreli yetkiler ----------------
+     Talep süresiyle onaylanan yetki "bitis" tarihine kadar (dahil) geçerlidir, sonra kendiliğinden kapanır.
+     Süresiz ama değişiklikleri onaya tabi yetkiler de bu yolla tutulur (bitis = SURESIZ). */
+  const SURESIZ = '9999-12-31';
+  const SURELER = [[1, '1 gün'], [3, '3 gün'], [7, '1 hafta'], [14, '2 hafta'], [30, '1 ay'], [90, '3 ay'], [0, 'Süresiz'], [-1, 'Belirli bir tarihe kadar']];
+  const sureLbl = (g, tarih) => { g = Number(g) || 0; if (g === -1) return tarih ? `${fmtDate(tarih)} tarihine kadar` : 'Belirli bir tarihe kadar'; const s = SURELER.find((x) => x[0] === g); return s ? s[1] : `${g} gün`; };
+  const bitisLbl = (t) => (!t.bitis ? 'Süresiz' : t.bitis === SURESIZ ? 'Süresiz' : `${fmtDate(t.bitis)} tarihine kadar`);
+  const aktifSureli = (t) => t.durum === 'Onaylandı' && !!t.bitis && t.bitis >= TODAY();
+  const suresiDoldu = (t) => t.durum === 'Onaylandı' && !!t.bitis && t.bitis < TODAY();
+  const denetimVar = (t) => t.denetim === true || t.denetim === 'Evet';
+  const sureliOf = (sicil) => DB.yetkiTalepleri.filter((t) => String(t.sicil) === String(sicil) && aktifSureli(t));
+  function of(u) {
+    if (!u) return [];
+    const l = base(u); const s = u.sicil != null ? sureliOf(u.sicil).map((t) => t.alan).filter((a) => AREA[a] && !l.includes(a)) : [];
+    return s.length ? l.concat(s) : l;
+  }
+  Y.of = of; Y.base = base; Y.defaults = defaults; Y.isCustom = custom; Y.sureliOf = sureliOf;
   const meU = () => DB.kullanicilar.find((u) => String(u.sicil) === String(DB.ME.sicil)) || null;
   Y.me = meU;
   Y.isAdmin = () => DB.YONETICI_ROLLER.includes(DB.ME.rol);
   // Kullanıcı listesi yoksa (veri yüklenmemiş) kilit uygulanmaz; listede olmayan oturum kullanıcısı rolüne göre değerlendirilir
+  const meOrRole = () => meU() || { sicil: DB.ME.sicil, rol: DB.ME.rol, disiplin: DB.ME.disiplin, tip: DB.ME.tip, ekip: DB.ME.ekip, unvan: DB.ME.unvan };
   Y.can = (area) => {
     if (!area || !AREA[area]) return true;
     if (!DB.kullanicilar.length) return true;
-    const u = meU() || { rol: DB.ME.rol, disiplin: DB.ME.disiplin, tip: DB.ME.tip, ekip: DB.ME.ekip, unvan: DB.ME.unvan };
-    return of(u).includes(area);
+    return of(meOrRole()).includes(area);
   };
   Y.canDs = (ds) => Y.can(DS_AREA[ds]);
+  // Oturumdaki kişinin bu veri kümesindeki değişiklikleri yönetici onayına mı düşer? (onaya tabi süreli yetkinin numarası)
+  Y.denetimli = (ds) => {
+    const area = DS_AREA[ds]; if (!area || !DB.yetkiTalepleri || Y.isAdmin()) return null;
+    const u = meOrRole(); if (base(u).includes(area)) return null;
+    const t = sureliOf(DB.ME.sicil).find((x) => x.alan === area && denetimVar(x));
+    return t ? t.id : null;
+  };
 
   /* ---------------- Yetki iste ---------------- */
   const pendingOf = (sicil, area) => DB.yetkiTalepleri.find((t) => String(t.sicil) === String(sicil) && t.alan === area && t.durum === 'Bekliyor');
@@ -66,11 +90,23 @@
     if (ex) { toast(`“${esc(a.l)}” için yetki talebiniz ${fmtDate(ex.tarih)} tarihinden beri yönetici onayında`, { type: 'warn', ms: 6000 }); return; }
     const foot = document.createElement('div'); foot.style.display = 'contents';
     foot.innerHTML = `<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>${icon('send', 'sm')}Yetki İste</button>`;
-    const m = modal({ title: 'Yetki İste', icon: 'key', body: `<div class="notice" style="margin-bottom:12px">${icon('lock', 'sm')}<span><b>${esc(a.l)}</b> yetkiniz yok. ${esc(a.d)}.</span></div><div class="field"><label for="yt_g">Gerekçe <small class="muted">(isteğe bağlı)</small></label><textarea class="textarea" id="yt_g" placeholder="Örn. sorumlu olduğum şubelerin kira bilgilerini güncellemem gerekiyor"></textarea></div><p class="muted" style="font-size:12.5px;margin:8px 0 0">Talebiniz yöneticilerin bildirimlerine düşer; izin verildiğinde size bildirim gelir ve ekran hemen düzenlenebilir olur.</p>`, foot });
+    const m = modal({ title: 'Yetki İste', icon: 'key', body: `<div class="notice" style="margin-bottom:12px">${icon('lock', 'sm')}<span><b>${esc(a.l)}</b> yetkiniz yok. ${esc(a.d)}.</span></div>${sureFields('yt', 7, '')}<div class="field" style="margin-top:12px"><label for="yt_g">Gerekçe <small class="muted">(isteğe bağlı)</small></label><textarea class="textarea" id="yt_g" placeholder="Örn. sorumlu olduğum şubelerin kira bilgilerini güncellemem gerekiyor"></textarea></div><p class="muted" style="font-size:12.5px;margin:8px 0 0">Talebiniz yöneticilerin bildirimlerine düşer; izin verildiğinde size bildirim gelir ve ekran hemen düzenlenebilir olur. Süre dolunca yetki kendiliğinden kapanır.</p>`, foot });
+    bindSure(m.el, 'yt');
     foot.querySelector('[data-ok]').onclick = () => {
-      DB.add('yetkiTalepleri', { id: nextId(), sicil: String(DB.ME.sicil), ad: DB.ME.ad, alan: area, gerekce: m.el.querySelector('#yt_g').value.trim(), tarih: TODAY(), durum: 'Bekliyor', karar: '', kararVeren: '', kararTarihi: '' });
-      m.close(); toast(`<b>${esc(a.l)}</b> için yetki talebiniz yöneticilere iletildi`); APP.refreshNav && APP.refreshNav(); onDone && onDone();
+      const s = readSure(m.el, 'yt'); if (!s) return;
+      DB.add('yetkiTalepleri', { id: nextId(), sicil: String(DB.ME.sicil), ad: DB.ME.ad, alan: area, gerekce: m.el.querySelector('#yt_g').value.trim(), tarih: TODAY(), durum: 'Bekliyor', karar: '', kararVeren: '', kararTarihi: '', sureGun: s.sureGun, bitisIstek: s.bitisIstek, bitis: '', denetim: '' });
+      m.close(); toast(`<b>${esc(a.l)}</b> için ${esc(sureLbl(s.sureGun, s.bitisIstek).toLocaleLowerCase('tr-TR'))} yetki talebiniz yöneticilere iletildi`); APP.refreshNav && APP.refreshNav(); onDone && onDone();
     };
+  }
+  // Süre seçimi: hazır süreler + belirli bir tarihe kadar
+  function sureFields(p, g, tarih) {
+    return `<div class="form-grid"><div class="field"><label for="${p}_s">Yetki süresi <span class="req">*</span></label><select class="select" id="${p}_s">${SURELER.map(([v, l]) => `<option value="${v}" ${Number(g) === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div><div class="field" data-${p}-t ${Number(g) === -1 ? '' : 'style="display:none"'}><label for="${p}_t">Bitiş tarihi <small class="muted">(bu gün dahil)</small></label><input class="input" type="date" id="${p}_t" min="${TODAY()}" value="${esc(tarih || DB.ahead(7))}"></div></div>`;
+  }
+  function bindSure(el, p) { const s = el.querySelector(`#${p}_s`); s.onchange = () => { el.querySelector(`[data-${p}-t]`).style.display = s.value === '-1' ? '' : 'none'; }; }
+  function readSure(el, p) {
+    const g = Number(el.querySelector(`#${p}_s`).value); const ti = el.querySelector(`#${p}_t`);
+    if (g === -1 && (!ti.value || ti.value < TODAY())) { ti.classList.add('invalid'); toast('Bugün veya sonrası için bir bitiş tarihi seçin', { type: 'error' }); return null; }
+    return { sureGun: g, bitisIstek: g === -1 ? ti.value : '' };
   }
   Y.request = requestDialog;
   // Yetkisiz işlem denemesi: açıklama + Yetki İste
@@ -88,21 +124,75 @@
   document.addEventListener('click', (e) => { const b = e.target.closest('[data-yetki-iste]'); if (b) { e.preventDefault(); e.stopPropagation(); requestDialog(b.dataset.yetkiIste, () => APP.rerender && APP.rerender()); } });
 
   /* ---------------- Karar: izin ver / reddet ---------------- */
-  function decide(id, ok, not = '') {
+  // opts: { sureGun, bitisIstek, denetim } — verilmezse talepteki süre kullanılır, değişiklikler doğrudan geçerli olur
+  function decide(id, ok, not = '', opts = {}) {
     const t = DB.get('yetkiTalepleri', id); if (!t || t.durum !== 'Bekliyor') return false;
     if (!Y.isAdmin()) { toast('Yetki taleplerini yalnızca yöneticiler sonuçlandırabilir', { type: 'error' }); return false; }
-    DB.update('yetkiTalepleri', id, { durum: ok ? 'Onaylandı' : 'Reddedildi', karar: not, kararVeren: DB.ME.ad, kararTarihi: TODAY() });
-    if (ok) { const u = DB.get('kullanicilar', t.sicil); if (u) { const l = new Set(of(u)); l.add(t.alan); DB.update('kullanicilar', u.sicil, { yetkiler: [...l].join(',') }); } }
-    toast(ok ? `<b>${esc(t.ad)}</b> kişisine “${esc((AREA[t.alan] || {}).l || t.alan)}” yetkisi verildi` : `<b>${esc(t.ad)}</b> kişisinin yetki talebi reddedildi`, ok ? {} : { type: 'warn' });
+    const g = Number(opts.sureGun != null ? opts.sureGun : t.sureGun) || 0; const tarih = opts.bitisIstek != null ? opts.bitisIstek : t.bitisIstek; const den = !!opts.denetim;
+    const bitis = !ok ? '' : g > 0 ? DB.ahead(g - 1) : g === -1 ? tarih || TODAY() : den ? SURESIZ : '';
+    DB.update('yetkiTalepleri', id, { durum: ok ? 'Onaylandı' : 'Reddedildi', karar: not, kararVeren: DB.ME.ad, kararTarihi: TODAY(), ...(ok ? { sureGun: g, bitisIstek: g === -1 ? tarih : '', bitis, denetim: den ? 'Evet' : 'Hayır' } : {}) });
+    // Süresiz ve onaya tabi olmayan yetki kalıcı listeye yazılır; diğerleri talep kaydından süreli olarak okunur
+    if (ok && !bitis) { const u = DB.get('kullanicilar', t.sicil); if (u) { const l = new Set(base(u)); l.add(t.alan); DB.update('kullanicilar', u.sicil, { yetkiler: [...l].join(',') }); } }
+    toast(ok ? `<b>${esc(t.ad)}</b> kişisine “${esc((AREA[t.alan] || {}).l || t.alan)}” yetkisi verildi · ${esc(bitisLbl({ bitis }))}${den ? ' · değişiklikler onayınıza gelecek' : ''}` : `<b>${esc(t.ad)}</b> kişisinin yetki talebi reddedildi`, ok ? {} : { type: 'warn' });
     return true;
   }
   Y.decide = decide;
+  // İzin verme penceresi: süre değiştirilebilir, değişikliklerin onaya gelip gelmeyeceği seçilir
+  function approveDialog(id, onDone) {
+    const t = DB.get('yetkiTalepleri', id); if (!t || t.durum !== 'Bekliyor') return;
+    const a = AREA[t.alan] || { l: t.alan, d: '' };
+    const foot = document.createElement('div'); foot.style.display = 'contents';
+    foot.innerHTML = `<button class="btn btn-danger" data-no>${icon('x', 'sm')}Reddet</button><span class="grow"></span><button class="btn" data-close>Vazgeç</button><button class="btn btn-success" data-ok>${icon('check', 'sm')}İzin Ver</button>`;
+    const g0 = t.sureGun === '' || t.sureGun == null ? 0 : Number(t.sureGun);
+    const m = modal({ title: 'Yetki Talebi', icon: 'key', body: `<div class="notice" style="margin-bottom:12px">${icon('user', 'sm')}<span><b>${esc(t.ad)}</b> <small class="muted">(Sicil ${esc(t.sicil)})</small> · <b>${esc(a.l)}</b> yetkisini <b>${esc(sureLbl(g0, t.bitisIstek).toLocaleLowerCase('tr-TR'))}</b> istiyor${t.gerekce ? `<br><span class="muted">“${esc(t.gerekce)}”</span>` : ''}</span></div>
+      ${sureFields('ya', g0, t.bitisIstek)}
+      <div class="field" style="margin-top:12px"><label>Bu kişinin değişiklikleri</label>
+        <label class="check" data-notc style="margin:6px 0"><input type="radio" name="ya_d" value="0" checked> <span><b>Doğrudan geçerli olsun</b><br><small class="muted">Yaptığı değişiklikler hemen kaydedilir, onayınıza gelmez.</small></span></label>
+        <label class="check" data-notc style="margin:6px 0"><input type="radio" name="ya_d" value="1"> <span><b>Onayıma gelsin</b><br><small class="muted">Değişiklikler hemen görünür ama “Değişiklik Onayları”na düşer; reddederseniz eski değerine döner.</small></span></label></div>
+      <div class="field"><label for="ya_n">Not <small class="muted">(isteğe bağlı, kişiye iletilir)</small></label><input class="input" id="ya_n"></div>`, foot });
+    bindSure(m.el, 'ya');
+    const done = () => { m.close(); APP.refreshNav && APP.refreshNav(); onDone ? onDone() : APP.rerender && APP.rerender(); };
+    foot.querySelector('[data-no]').onclick = () => { decide(id, false, m.el.querySelector('#ya_n').value.trim()); done(); };
+    foot.querySelector('[data-ok]').onclick = () => { const s = readSure(m.el, 'ya'); if (!s) return; decide(id, true, m.el.querySelector('#ya_n').value.trim(), { ...s, denetim: m.el.querySelector('[name="ya_d"]:checked').value === '1' }); done(); };
+  }
+  Y.approveDialog = approveDialog;
   Y.pending = () => DB.yetkiTalepleri.filter((t) => t.durum === 'Bekliyor');
+
+  /* ---------------- Değişiklik onayları ---------------- */
+  Y.pendingChanges = () => (DB.degisiklikler || []).filter((e) => e.onay === 'Bekliyor');
+  const parseHam = (e) => { try { return JSON.parse(e.ham); } catch (_) { return e.eski; } };
+  const svv = (v) => (v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+  function judge(eid, ok) {
+    const e = (DB.degisiklikler || []).find((x) => x.id === eid); if (!e || e.onay !== 'Bekliyor') return 'yok';
+    if (!ok) {
+      const r = DB.get(e.ds, e.kayit);
+      if (e.alan === '(kayıt)' && e.yeni === 'Eklendi') { if (r && !DB.remove(e.ds, e.kayit)) return 'kilitli'; }
+      else if (e.alan === '(kayıt)' && e.yeni === 'Silindi') { if (!r) { const old = parseHam(e); if (old && typeof old === 'object') DB.add(e.ds, old); else return 'degismis'; } }
+      else { if (!r) return 'degismis'; if (svv(r[e.alan]).slice(0, 500) !== e.yeni) return 'degismis'; const v = parseHam(e); if (!DB.update(e.ds, e.kayit, { [e.alan]: v == null ? '' : v })) return 'kilitli'; }
+    }
+    DB.update('degisiklikler', eid, { onay: ok ? 'Onaylandı' : 'Reddedildi', onayVeren: DB.ME.ad, onayTarihi: TODAY() });
+    return 'ok';
+  }
+  function judgeMany(ids, ok) {
+    if (!Y.isAdmin()) { toast('Değişiklikleri yalnızca yöneticiler onaylayabilir', { type: 'error' }); return; }
+    // Reddederken yeniden eskiye doğru geri al (aynı alanın art arda değişiklikleri doğru sırayla döner)
+    const list = ids.map((i) => DB.degisiklikler.find((x) => x.id === i)).filter(Boolean).sort((a, b) => (a.zaman < b.zaman ? 1 : -1));
+    const res = list.map((e) => judge(e.id, ok)); const n = res.filter((x) => x === 'ok').length; const bad = res.length - n;
+    if (n) toast(`${n} değişiklik ${ok ? 'onaylandı' : 'reddedildi ve eski haline döndürüldü'}`, ok ? {} : { type: 'warn' });
+    if (bad) toast(`${bad} değişiklik geri alınamadı: kayıt sonradan değişmiş, silinmiş veya şu an başkası düzenliyor. Kaydı kontrol edip onaylayabilirsiniz.`, { type: 'warn', ms: 8000 });
+  }
+  Y.judgeChanges = judgeMany;
   // Bildirimler: yöneticiye bekleyen talepler (İzin Ver / Reddet); talep sahibine sonuç
   Y.notifications = () => {
     const out = [];
-    if (Y.isAdmin()) Y.pending().slice(0, 8).forEach((t) => out.push({ id: `yt-${t.id}`, tone: 'info', ic: 'key', text: `<b>${esc(t.ad)}</b> “${esc((AREA[t.alan] || {}).l || t.alan)}” yetkisi istiyor`, sub: `${t.gerekce ? `${esc(t.gerekce.slice(0, 90))} · ` : ''}${fmtDate(t.tarih)}`, route: '#/yetkiler', d: t.tarih, acts: [['ok', 'İzin Ver', 'btn-success'], ['no', 'Reddet', 'btn-danger']], act: (k) => decide(t.id, k === 'ok') }));
-    DB.yetkiTalepleri.filter((t) => String(t.sicil) === String(DB.ME.sicil) && t.durum !== 'Bekliyor' && t.kararTarihi >= DB.ahead(-14)).forEach((t) => out.push({ id: `ytk-${t.id}-${t.durum}`, tone: t.durum === 'Onaylandı' ? 'success' : 'danger', ic: t.durum === 'Onaylandı' ? 'checkCircle' : 'xCircle', text: `“${esc((AREA[t.alan] || {}).l || t.alan)}” yetki talebiniz <b>${t.durum === 'Onaylandı' ? 'onaylandı' : 'reddedildi'}</b>`, sub: `${esc(t.kararVeren)} · ${fmtDate(t.kararTarihi)}${t.karar ? ` · ${esc(t.karar)}` : ''}`, route: '#/', d: t.kararTarihi }));
+    if (Y.isAdmin()) {
+      Y.pending().slice(0, 8).forEach((t) => out.push({ id: `yt-${t.id}`, tone: 'info', ic: 'key', text: `<b>${esc(t.ad)}</b> “${esc((AREA[t.alan] || {}).l || t.alan)}” yetkisini ${esc(sureLbl(t.sureGun, t.bitisIstek).toLocaleLowerCase('tr-TR'))} istiyor`, sub: `${t.gerekce ? `${esc(t.gerekce.slice(0, 90))} · ` : ''}${fmtDate(t.tarih)}`, route: '#/yetkiler', d: t.tarih, acts: [['ok', 'İzin Ver…', 'btn-success'], ['no', 'Reddet', 'btn-danger']], act: (k) => (k === 'ok' ? approveDialog(t.id) : decide(t.id, false)) }));
+      const byP = {}; Y.pendingChanges().forEach((e) => { (byP[e.sicil] = byP[e.sicil] || []).push(e); });
+      Object.values(byP).forEach((l) => out.push({ id: `yd-${l[0].sicil}-${l.length}-${l[0].id}`, tone: 'warning', ic: 'edit', text: `<b>${esc(l[0].kim)}</b> ${l.length} değişikliği onayınızı bekliyor`, sub: `Süreli yetkiyle yapıldı · son ${fmtDate(String(l[0].zaman).slice(0, 10))}`, route: '#/yetkiler?tab=degisiklikler', d: String(l[0].zaman).slice(0, 10) }));
+    }
+    DB.yetkiTalepleri.filter((t) => String(t.sicil) === String(DB.ME.sicil) && t.durum !== 'Bekliyor' && t.kararTarihi >= DB.ahead(-14)).forEach((t) => out.push({ id: `ytk-${t.id}-${t.durum}`, tone: t.durum === 'Onaylandı' ? 'success' : 'danger', ic: t.durum === 'Onaylandı' ? 'checkCircle' : 'xCircle', text: `“${esc((AREA[t.alan] || {}).l || t.alan)}” yetki talebiniz <b>${t.durum === 'Onaylandı' ? 'onaylandı' : 'reddedildi'}</b>`, sub: `${esc(t.kararVeren)} · ${fmtDate(t.kararTarihi)}${t.durum === 'Onaylandı' ? ` · ${esc(bitisLbl(t))}${denetimVar(t) ? ' · değişiklikleriniz yönetici onayına düşer' : ''}` : ''}${t.karar ? ` · ${esc(t.karar)}` : ''}`, route: '#/', d: t.kararTarihi }));
+    const red = (DB.degisiklikler || []).filter((e) => e.onay === 'Reddedildi' && String(e.sicil) === String(DB.ME.sicil) && e.onayTarihi >= DB.ahead(-14));
+    if (red.length) out.push({ id: `ydr-${red.length}-${red[0].id}`, tone: 'danger', ic: 'xCircle', text: `${red.length} değişikliğiniz yönetici tarafından <b>reddedildi</b> ve eski haline döndürüldü`, sub: `${esc(red[0].onayVeren)} · ${fmtDate(red[0].onayTarihi)}`, route: '#/', d: red[0].onayTarihi });
     return out;
   };
 
@@ -152,14 +242,25 @@
     const users = DB.kullanicilar.filter((u) => (showSube || u.tip !== 'Şube') && (!q || UI.norm(`${u.ad} ${u.sicil} ${u.rol} ${u.unvan} ${u.ekip} ${u.disiplin}`).includes(UI.norm(q))));
     const head = `${PAGES.crumbs([{ label: 'Ana Sayfa', href: '#/' }, { label: 'Ayarlar', href: '#/ayarlar' }, { label: 'Kullanıcılar ve Yetkiler' }])}
       <div class="page-head"><div><h1>Kullanıcılar ve Yetkiler</h1><div class="sub">Kişi ekleyin, çıkarın ve her kişinin hangi alanları düzenleyebileceğini belirleyin. Yetkisi olmayanlar ilgili ekranda “Yetki İste” ile talep açar.</div></div><div class="actions"><button class="btn btn-primary" data-y="add">${icon('plus', 'sm')}Kişi Ekle</button></div></div>
-      <div class="seg" style="margin-bottom:14px" data-ytabs>${[['talepler', `Yetki Talepleri (${pend.length})`], ['kisiler', `Kişiler ve Yetkiler (${DB.kullanicilar.filter((u) => u.tip !== 'Şube').length})`], ['alanlar', 'Yetki Alanları']].map(([v, l]) => `<label><input type="radio" name="ytab" value="${v}" ${tab === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>`;
+      <div class="seg" style="margin-bottom:14px" data-ytabs>${[['talepler', `Yetki Talepleri (${pend.length})`], ['degisiklikler', `Değişiklik Onayları (${Y.pendingChanges().length})`],['kisiler', `Kişiler ve Yetkiler (${DB.kullanicilar.filter((u) => u.tip !== 'Şube').length})`], ['alanlar', 'Yetki Alanları']].map(([v, l]) => `<label><input type="radio" name="ytab" value="${v}" ${tab === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>`;
     let body = '';
     if (tab === 'talepler') {
-      body = `<div class="card" style="margin-bottom:16px"><div class="card-head"><h3>${icon('key')} Onay Bekleyen Talepler <span class="count-pill">${pend.length}</span></h3></div><div class="card-body flush">${pend.length ? `<div class="mini-wrap"><table class="mini"><thead><tr><th>Kişi</th><th>İstenen Yetki</th><th>Gerekçe</th><th>Tarih</th><th class="right"></th></tr></thead><tbody>${pend.map((t) => `<tr><td><b>${esc(t.ad)}</b><br><small class="muted">Sicil ${esc(t.sicil)}</small></td><td>${esc((AREA[t.alan] || {}).l || t.alan)}</td><td class="muted">${esc(t.gerekce || '—')}</td><td class="nowrap">${fmtDate(t.tarih)}</td><td class="right nowrap"><button class="btn btn-sm btn-danger" data-y="no" data-id="${esc(t.id)}">${icon('x', 'sm')}Reddet</button> <button class="btn btn-sm btn-success" data-y="ok" data-id="${esc(t.id)}">${icon('check', 'sm')}İzin Ver</button></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty" style="padding:28px"><div class="ill">${icon('checkCircle', 'lg')}</div><b>Bekleyen Yetki Talebi Yok</b>Kişiler yetkileri olmayan bir ekranda “Yetki İste” düğmesine bastığında talep burada ve bildirimlerinizde görünür.</div>`}</div></div>
-        <div class="card"><div class="card-head"><h3>Sonuçlanan Talepler <span class="count-pill">${done.length}</span></h3></div><div class="card-body flush">${done.length ? `<div class="mini-wrap"><table class="mini"><thead><tr><th>Kişi</th><th>Yetki</th><th>Karar</th><th>Karar Veren</th><th>Tarih</th></tr></thead><tbody>${done.slice(0, 40).map((t) => `<tr><td>${esc(t.ad)}</td><td>${esc((AREA[t.alan] || {}).l || t.alan)}</td><td>${UI.badge(t.durum, t.durum === 'Onaylandı' ? 'success' : 'danger')}</td><td>${esc(t.kararVeren)}</td><td class="nowrap">${fmtDate(t.kararTarihi)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted" style="margin:0;padding:16px">Henüz sonuçlanan talep yok.</p>'}</div></div>`;
+      body = `<div class="card" style="margin-bottom:16px"><div class="card-head"><h3>${icon('key')} Onay Bekleyen Talepler <span class="count-pill">${pend.length}</span></h3></div><div class="card-body flush">${pend.length ? `<div class="mini-wrap"><table class="mini"><thead><tr><th>Kişi</th><th>İstenen Yetki</th><th>Süre</th><th>Gerekçe</th><th>Tarih</th><th class="right"></th></tr></thead><tbody>${pend.map((t) => `<tr><td><b>${esc(t.ad)}</b><br><small class="muted">Sicil ${esc(t.sicil)}</small></td><td>${esc((AREA[t.alan] || {}).l || t.alan)}</td><td class="nowrap">${esc(sureLbl(t.sureGun, t.bitisIstek))}</td><td class="muted">${esc(t.gerekce || '—')}</td><td class="nowrap">${fmtDate(t.tarih)}</td><td class="right nowrap"><button class="btn btn-sm btn-danger" data-y="no" data-id="${esc(t.id)}">${icon('x', 'sm')}Reddet</button> <button class="btn btn-sm btn-success" data-y="ok" data-id="${esc(t.id)}">${icon('check', 'sm')}İzin Ver…</button></td></tr>`).join('')}</tbody></table></div>` : `<div class="empty" style="padding:28px"><div class="ill">${icon('checkCircle', 'lg')}</div><b>Bekleyen Yetki Talebi Yok</b>Kişiler yetkileri olmayan bir ekranda “Yetki İste” düğmesine bastığında talep burada ve bildirimlerinizde görünür.</div>`}</div></div>
+        <div class="card"><div class="card-head"><h3>Sonuçlanan Talepler <span class="count-pill">${done.length}</span></h3></div><div class="card-body flush">${done.length ? `<div class="mini-wrap"><table class="mini"><thead><tr><th>Kişi</th><th>Yetki</th><th>Karar</th><th>Süre ve Değişiklikler</th><th>Karar Veren</th><th>Tarih</th></tr></thead><tbody>${done.slice(0, 40).map((t) => `<tr><td>${esc(t.ad)}</td><td>${esc((AREA[t.alan] || {}).l || t.alan)}</td><td>${suresiDoldu(t) ? UI.badge('Süresi Doldu', 'neutral') : UI.badge(t.durum, t.durum === 'Onaylandı' ? 'success' : 'danger')}</td><td class="muted">${t.durum === 'Onaylandı' ? `${esc(bitisLbl(t))}${denetimVar(t) ? ' · onaya tabi' : t.denetim ? ' · doğrudan' : ''}` : '—'}</td><td>${esc(t.kararVeren)}</td><td class="nowrap">${fmtDate(t.kararTarihi)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted" style="margin:0;padding:16px">Henüz sonuçlanan talep yok.</p>'}</div></div>`;
+    } else if (tab === 'degisiklikler') {
+      const byP = {}; Y.pendingChanges().forEach((e) => { (byP[e.sicil] = byP[e.sicil] || []).push(e); });
+      const dsl = (e) => `${esc((AREA[DS_AREA[e.ds]] || {}).l || e.ds)}<br><small class="muted">${esc(e.ds)} · ${esc(e.kayit)}</small>`;
+      const val = (v) => `<span class="yd-val">${esc(String(v || '—').slice(0, 120))}</span>`;
+      const fl = (ds, k) => { if (k === '(kayıt)') return 'Kayıt'; const C = (window.PAGES && PAGES.COLS) || {}; const c = (C[ds] || []).find((x) => x.key === k) || Object.values(C).flat().find((x) => x.key === k); return c ? c.label : k; };
+      const zaman = (z) => esc(new Date(z).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }));
+      const recent = (DB.degisiklikler || []).filter((e) => e.onay && e.onay !== 'Bekliyor').slice(0, 30);
+      const ids = (l) => esc(l.map((e) => e.id).join(','));
+      body = (Object.keys(byP).length ? Object.values(byP).map((l) => `<div class="card" style="margin-bottom:16px"><div class="card-head" style="flex-wrap:wrap;gap:8px"><h3>${icon('edit')} ${esc(l[0].kim)} <span class="count-pill">${l.length}</span></h3><span class="grow"></span><button class="btn btn-sm btn-danger" data-y="cno" data-ids="${ids(l)}">${icon('undo', 'sm')}Tümünü Reddet</button><button class="btn btn-sm btn-success" data-y="cok" data-ids="${ids(l)}">${icon('check', 'sm')}Tümünü Onayla</button></div><div class="card-body flush"><div class="mini-wrap"><table class="mini"><thead><tr><th>Kayıt</th><th>Alan</th><th>Eski → Yeni</th><th>Zaman</th><th class="right"></th></tr></thead><tbody>${l.map((e) => `<tr><td>${dsl(e)}</td><td>${esc(fl(e.ds, e.alan))}</td><td>${val(e.eski)} → <b>${val(e.yeni)}</b></td><td class="nowrap">${zaman(e.zaman)}</td><td class="right nowrap"><button class="btn btn-sm btn-danger" data-y="cno" data-ids="${esc(e.id)}" title="Reddet ve eski değere döndür">${icon('undo', 'sm')}Reddet</button> <button class="btn btn-sm btn-success" data-y="cok" data-ids="${esc(e.id)}">${icon('check', 'sm')}Onayla</button></td></tr>`).join('')}</tbody></table></div></div></div>`).join('')
+        : `<div class="card" style="margin-bottom:16px"><div class="empty" style="padding:28px"><div class="ill">${icon('checkCircle', 'lg')}</div><b>Onay Bekleyen Değişiklik Yok</b>Yetki verirken “Onayıma gelsin” seçtiğiniz kişilerin değişiklikleri burada toplanır. Değişiklikler hemen uygulanır; reddettiğiniz değişiklik eski değerine döner.</div></div>`)
+        + `<div class="card"><div class="card-head"><h3>Son Sonuçlananlar <span class="count-pill">${recent.length}</span></h3></div><div class="card-body flush">${recent.length ? `<div class="mini-wrap"><table class="mini"><thead><tr><th>Kişi</th><th>Kayıt</th><th>Alan</th><th>Eski → Yeni</th><th>Karar</th><th>Karar Veren</th></tr></thead><tbody>${recent.map((e) => `<tr><td>${esc(e.kim)}</td><td>${dsl(e)}</td><td>${esc(fl(e.ds, e.alan))}</td><td>${val(e.eski)} → ${val(e.yeni)}</td><td>${UI.badge(e.onay, e.onay === 'Onaylandı' ? 'success' : 'danger')}</td><td class="nowrap">${esc(e.onayVeren || '')} · ${fmtDate(e.onayTarihi)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="muted" style="margin:0;padding:16px">Henüz sonuçlanan değişiklik yok.</p>'}</div></div>`;
     } else if (tab === 'kisiler') {
       body = `<div class="card"><div class="card-head" style="flex-wrap:wrap;gap:10px"><div class="input-icon" style="width:min(320px,100%)">${icon('search', 'sm')}<input class="input" data-yq placeholder="Kişi, rol, ekip ara…" value="${esc(q)}"></div><label class="check" style="margin:0"><input type="checkbox" data-ysube ${showSube ? 'checked' : ''}> Şube kullanıcılarını da göster</label><span class="grow"></span><small class="muted">İşaret değişince hemen kaydedilir · <span class="badge violet plain">Özel</span> kişiye özel ayarlanmış</small></div>
-        <div class="card-body flush"><div class="mini-wrap yetki-wrap"><table class="mini yetki-table"><thead><tr><th>Kişi</th>${AREAS.map((a) => `<th class="center" title="${esc(a.d)}">${icon(a.ic, 'sm')}<br>${esc(a.l)}</th>`).join('')}<th class="right"></th></tr></thead><tbody>${users.slice(0, 300).map((u) => { const l = of(u); const adm = isAdminRole(u); return `<tr data-sicil="${esc(u.sicil)}" class="${u.aktif === 'Pasif' ? 'muted' : ''}"><td><b>${esc(u.ad)}</b>${custom(u) ? ' <span class="badge violet plain">Özel</span>' : ''}${u.aktif === 'Pasif' ? ' <span class="badge plain">Pasif</span>' : ''}<br><small class="muted">${esc(u.sicil)} · ${esc(u.rol)}${u.unvan && u.unvan !== u.rol ? ` · ${esc(u.unvan)}` : ''}${u.ekip ? ` · ${esc(u.ekip)}` : ''}</small></td>${AREAS.map((a) => `<td class="center"><label class="switch sm" title="${adm ? 'Yönetici rolü tüm alanlarda yetkilidir' : esc(a.l)}"><input type="checkbox" data-ya="${a.id}" ${l.includes(a.id) ? 'checked' : ''} ${adm ? 'disabled' : ''}><span></span></label></td>`).join('')}<td class="right nowrap">${custom(u) && !adm ? `<button class="icon-btn sm" data-y="def" title="Rolün varsayılan yetkilerine dön">${icon('undo', 'sm')}</button>` : ''}<button class="icon-btn sm" data-y="edit" title="Kişiyi düzenle">${icon('edit', 'sm')}</button>${String(u.sicil) === String(DB.ME.sicil) ? '' : `<button class="icon-btn sm" data-y="del" title="Kişiyi çıkar">${icon('trash', 'sm')}</button>`}</td></tr>`; }).join('') || `<tr><td colspan="${AREAS.length + 2}" class="muted" style="text-align:center;padding:22px">Kişi bulunamadı</td></tr>`}</tbody></table></div>${users.length > 300 ? `<p class="muted" style="padding:10px 14px;margin:0">İlk 300 kişi gösteriliyor; aramayla daraltın.</p>` : ''}</div></div>`;
+        <div class="card-body flush"><div class="mini-wrap yetki-wrap"><table class="mini yetki-table"><thead><tr><th>Kişi</th>${AREAS.map((a) => `<th class="center" title="${esc(a.d)}">${icon(a.ic, 'sm')}<br>${esc(a.l)}</th>`).join('')}<th class="right"></th></tr></thead><tbody>${users.slice(0, 300).map((u) => { const l = of(u); const adm = isAdminRole(u); return `<tr data-sicil="${esc(u.sicil)}" class="${u.aktif === 'Pasif' ? 'muted' : ''}"><td><b>${esc(u.ad)}</b>${custom(u) ? ' <span class="badge violet plain">Özel</span>' : ''}${u.aktif === 'Pasif' ? ' <span class="badge plain">Pasif</span>' : ''}<br><small class="muted">${esc(u.sicil)} · ${esc(u.rol)}${u.unvan && u.unvan !== u.rol ? ` · ${esc(u.unvan)}` : ''}${u.ekip ? ` · ${esc(u.ekip)}` : ''}</small></td>${AREAS.map((a) => { const ts = !adm && !base(u).includes(a.id) ? sureliOf(u.sicil).find((x) => x.alan === a.id) : null; return `<td class="center"><label class="switch sm" title="${adm ? 'Yönetici rolü tüm alanlarda yetkilidir' : esc(a.l)}"><input type="checkbox" data-ya="${a.id}" ${l.includes(a.id) ? 'checked' : ''} ${adm ? 'disabled' : ''}><span></span></label>${ts ? `<small class="yt-sureli" title="Süreli yetki: ${esc(bitisLbl(ts))}${denetimVar(ts) ? ' · değişiklikleri onayınıza gelir' : ''}">${icon('clock', 'sm')}${ts.bitis === SURESIZ ? '∞' : esc(fmtDate(ts.bitis).slice(0, 5))}${denetimVar(ts) ? ' ✓' : ''}</small>` : ''}</td>`; }).join('')}<td class="right nowrap">${custom(u) && !adm ? `<button class="icon-btn sm" data-y="def" title="Rolün varsayılan yetkilerine dön">${icon('undo', 'sm')}</button>` : ''}<button class="icon-btn sm" data-y="edit" title="Kişiyi düzenle">${icon('edit', 'sm')}</button>${String(u.sicil) === String(DB.ME.sicil) ? '' : `<button class="icon-btn sm" data-y="del" title="Kişiyi çıkar">${icon('trash', 'sm')}</button>`}</td></tr>`; }).join('') || `<tr><td colspan="${AREAS.length + 2}" class="muted" style="text-align:center;padding:22px">Kişi bulunamadı</td></tr>`}</tbody></table></div>${users.length > 300 ? `<p class="muted" style="padding:10px 14px;margin:0">İlk 300 kişi gösteriliyor; aramayla daraltın.</p>` : ''}</div></div>`;
     } else {
       body = `<div class="grid g-2">${AREAS.map((a) => { const n = DB.kullanicilar.filter((u) => u.tip !== 'Şube' && u.aktif !== 'Pasif' && of(u).includes(a.id)).length; return `<div class="card"><div class="card-body row" style="gap:12px;align-items:flex-start"><span class="kpi-icon" style="width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:var(--primary-50);color:var(--primary);flex:none">${icon(a.ic)}</span><div><b>${esc(a.l)}</b><p class="muted" style="margin:4px 0 6px;font-size:13px">${esc(a.d)}</p><span class="tag">${fmtInt(n)} yetkili kişi</span></div></div></div>`; }).join('')}</div>
         <div class="card" style="margin-top:16px"><div class="card-head"><h3>Varsayılan Yetkiler</h3></div><div class="card-body"><ul class="checklist">${['Yönetici, Müdür Yardımcısı, Birim ve Bölüm Müdürleri: tüm alanlar', 'Gayrimenkul ekibi: gayrimenkul bilgileri, bina ve şube kartları, satın alma', 'Muhasebe birimi: fatura girişi ve muhasebe kontrolü', 'Mimar ve mühendisler: bina ve şube kartları, projeler, fatura ilk veri girişi, satın alma, görev işlemleri (gayrimenkul bilgileri hariç)', 'Teknikerler: görev işlemleri', 'Şube kullanıcıları: yalnızca talep açar'].map((x) => `<li class="ok">${icon('checkCircle', 'sm')}${esc(x)}</li>`).join('')}</ul><p class="muted" style="font-size:12.5px;margin:8px 0 0">Kişiye özel değişiklik yapıldığında o kişi için varsayılan yerine özel liste geçerli olur; “Varsayılana Dön” ile geri alınır.</p></div></div>`;
@@ -171,7 +272,9 @@
     const sb = root.querySelector('[data-ysube]'); if (sb) sb.onchange = () => { showSube = sb.checked; rr(); };
     root.addEventListener('change', (e) => {
       const c = e.target.closest('[data-ya]'); if (!c) return; const tr = c.closest('[data-sicil]'); const u = DB.get('kullanicilar', tr.dataset.sicil); if (!u) return;
-      const l = new Set(of(u)); if (c.checked) l.add(c.dataset.ya); else l.delete(c.dataset.ya);
+      const l = new Set(base(u)); if (c.checked) l.add(c.dataset.ya); else l.delete(c.dataset.ya);
+      // Kapatılan alandaki süreli yetkiler de dünden itibaren sona ermiş sayılır
+      if (!c.checked) sureliOf(u.sicil).filter((x) => x.alan === c.dataset.ya).forEach((x) => DB.update('yetkiTalepleri', x.id, { bitis: DB.ahead(-1), karar: `${x.karar ? `${x.karar} · ` : ''}${DB.ME.ad} tarafından sonlandırıldı` }));
       DB.update('kullanicilar', u.sicil, { yetkiler: l.size ? [...l].join(',') : '-' });
       toast(`${esc(u.ad)}: “${esc(AREA[c.dataset.ya].l)}” ${c.checked ? 'açıldı' : 'kapatıldı'}`);
       const td = tr.querySelector('td'); if (td && !td.querySelector('.badge.violet')) td.querySelector('b').insertAdjacentHTML('afterend', ' <span class="badge violet plain">Özel</span>');
@@ -179,7 +282,9 @@
     root.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-y]'); if (!b) return; const a = b.dataset.y;
       if (a === 'add') { userDialog(null, rr); return; }
-      if (a === 'ok' || a === 'no') { decide(b.dataset.id, a === 'ok'); rr(); APP.refreshNav(); return; }
+      if (a === 'ok') { approveDialog(b.dataset.id, rr); return; }
+      if (a === 'no') { decide(b.dataset.id, false); rr(); APP.refreshNav(); return; }
+      if (a === 'cok' || a === 'cno') { if (a === 'cno' && b.dataset.ids.includes(',') && !(await confirmBox('Değişiklikleri Reddet', 'Bu kişinin onay bekleyen değişikliklerinin hepsi eski değerlerine döndürülecek.', 'Tümünü Reddet', true))) return; judgeMany(b.dataset.ids.split(','), a === 'cok'); rr(); APP.refreshNav(); return; }
       const tr = b.closest('[data-sicil]'); const u = tr && DB.get('kullanicilar', tr.dataset.sicil); if (!u) return;
       if (a === 'edit') userDialog(u, rr);
       if (a === 'def') { DB.update('kullanicilar', u.sicil, { yetkiler: '' }); toast(`${esc(u.ad)} varsayılan yetkilere döndü`); rr(); }

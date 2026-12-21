@@ -1316,9 +1316,9 @@ button.nav-item { width: 100%; border: 0; background: transparent; font: inherit
 .ek-t b { word-break: break-all; }
 .ek-empty { margin: 12px 0 0; }
 /* Asistan düğmesi alttaki düzenle / kaydet düğmelerinin üstüne binmesin */
-body:has(.overlay) .asistan:not(.open) .as-fab { opacity: 0; pointer-events: none; }
-.editbar, .wizard-foot { padding-right: 150px; }
-@media (max-width: 900px) { .editbar, .wizard-foot { padding-right: 64px; } }
+body:has(.overlay) .asistan:not(.open):not(.notes) .as-fab, body:has(.overlay) .asistan:not(.open):not(.notes) .nt-fab { opacity: 0; pointer-events: none; }
+.editbar, .wizard-foot { padding-right: 200px; }
+@media (max-width: 900px) { .editbar, .wizard-foot { padding-right: 112px; } }
 .as-head small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .as-head > div { min-width: 0; }
 
@@ -1435,7 +1435,6 @@ body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-selec
 .hw.hw-ph { min-height: 110px; border: 2px dashed var(--s1); border-radius: 14px; background: color-mix(in srgb, var(--s1) 8%, transparent); display: grid; place-items: center; color: var(--s1); font-weight: 600; font-size: 13px; animation: phIn .2s ease; }
 @keyframes phIn { from { opacity: 0; transform: scale(.98); } to { opacity: 1; transform: none; } }
 .sidebar a.nav-leaf, .sidebar a.nav-item { -webkit-touch-callout: none; }
-.nav-item.nav-sub { padding-left: 30px; font-size: 13px; }
 /* Depo menkulleri */
 .mk-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
 .mk-basket { position: sticky; top: calc(var(--topbar-h) + 12px); }
@@ -1460,3 +1459,39 @@ body.nav-dragging, body.nav-dragging * { cursor: grabbing !important; user-selec
 .kl-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px}
 .kl-row>div{display:flex;flex-direction:column;gap:2px;min-width:0}
 @media (max-width:640px){.kl-pill{left:10px;bottom:76px}.editbar{flex-wrap:wrap}.kl-info{flex-basis:100%}}
+
+/* =========================================================
+   v2.21 · Notlarım (asistanın solunda), süreli yetkiler, değişiklik onayları
+   ========================================================= */
+.asistan { display: flex; align-items: center; gap: 8px; }
+.nt-fab { width: 40px; height: 40px; flex: none; border-radius: 99px; display: grid; place-items: center; border: 1px solid var(--border-strong); background: var(--surface); color: var(--primary); cursor: pointer; box-shadow: 0 8px 22px rgba(20, 40, 90, .22); transition: transform .15s, box-shadow .15s, opacity .15s; }
+.nt-fab:hover { transform: translateY(-2px); box-shadow: 0 12px 28px rgba(20, 40, 90, .3); }
+.asistan.open .nt-fab, .asistan.notes .nt-fab, .asistan.notes .as-fab { opacity: 0; pointer-events: none; transform: scale(.8); }
+.nt-panel { position: absolute; right: 0; bottom: 0; width: min(420px, calc(100vw - 40px)); height: min(620px, calc(100vh - 110px)); display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 20px; box-shadow: 0 24px 60px rgba(10, 20, 50, .3); overflow: hidden; transform-origin: bottom right; transform: scale(.92) translateY(10px); opacity: 0; pointer-events: none; transition: transform .2s cubic-bezier(.2,.8,.2,1), opacity .18s; }
+.asistan.notes .nt-panel { transform: none; opacity: 1; pointer-events: auto; }
+.nt-body { flex: 1; min-height: 0; display: flex; }
+.nt-side { width: 132px; flex: none; overflow-y: auto; border-right: 1px solid var(--border); padding: 8px; display: flex; flex-direction: column; gap: 4px; background: var(--surface-2, var(--surface)); overscroll-behavior: contain; }
+.nt-add, .nt-item { width: 100%; text-align: left; border: 1px solid transparent; background: transparent; border-radius: 10px; padding: 7px 8px; cursor: pointer; color: var(--text); font: inherit; }
+.nt-add { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: var(--primary); border: 1px dashed var(--border-strong); justify-content: center; margin-bottom: 4px; }
+.nt-add:hover { border-color: var(--accent); background: var(--primary-50); }
+.nt-item b { display: block; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nt-item small { display: block; font-size: 11px; color: var(--text-3); }
+.nt-item:hover { background: var(--surface-3); }
+.nt-item.active { background: var(--primary-50); border-color: color-mix(in srgb, var(--primary) 30%, transparent); }
+.nt-edit { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+.nt-edit .as-empty { margin: auto; padding: 0 8px; }
+.nt-title { font-weight: 600; }
+.nt-text { flex: 1; min-height: 0; resize: none; line-height: 1.5; }
+.nt-foot { display: flex; align-items: center; gap: 8px; }
+.nt-foot .grow { flex: 1; }
+@media (max-width: 900px) {
+  .nt-fab { width: 40px; height: 40px; }
+  .nt-panel { position: fixed; left: 8px; right: 8px; bottom: calc(76px + env(safe-area-inset-bottom)); width: auto; height: min(72vh, 560px); }
+  .nt-side { width: 108px; }
+}
+@media print { .nt-fab, .nt-panel { display: none !important; } }
+/* Süreli yetki işareti (Kişiler ve Yetkiler tablosu) ve değişiklik onayları */
+.yt-sureli { display: flex; align-items: center; justify-content: center; gap: 2px; font-size: 10.5px; color: var(--warning); margin-top: 2px; white-space: nowrap; }
+.yt-sureli svg { width: 11px; height: 11px; }
+.yd-val { display: inline-block; max-width: 220px; vertical-align: bottom; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }/* Menü sonuna gelince kaydırma arkadaki sayfaya geçmez (masaüstü ve tablet) */
+.sidebar, .sidebar .nav { overscroll-behavior: contain; }

@@ -106,7 +106,8 @@ flowchart LR
 ### Yetkiler ve Kullanıcı Yönetimi
 
 - **Kişiye Göre Yetki:** Gayrimenkul bilgileri, bina ve şube kartları, projeler ve zaman çizelgesi, fatura girişi, satın alma formu, iş emri ve görev işlemleri ayrı yetki alanlarıdır. Örneğin mimarlar gayrimenkul bilgilerini düzenleyemez (gayrimenkul ekibi düzenler).
-- **Yetki İste:** Yetkisi olmayan kişi kilitli ekranda *Yetki İste* düğmesine basar; talep yöneticinin bildirimlerine *İzin Ver / Reddet* olarak düşer. Onaylanınca ekran hemen düzenlenebilir olur, kişiye sonuç bildirimi gelir.
+- **Yetki İste:** Yetkisi olmayan kişi kilitli ekranda *Yetki İste* düğmesine basar; yetkinin süresini seçer (1 gün – 3 ay, belirli bir tarihe kadar veya süresiz). Talep yöneticinin bildirimlerine düşer. Yönetici izin verirken süreyi değiştirebilir ve kişinin değişikliklerinin onayına gelip gelmeyeceğini seçer. Onaylanınca ekran hemen düzenlenebilir olur, süre dolunca yetki kendiliğinden kapanır, kişiye sonuç bildirimi gelir.
+- **Değişiklik Onayları:** Onaya tabi yetkiyle yapılan değişiklikler hemen uygulanır ama *Kullanıcılar ve Yetkiler › Değişiklik Onayları* sekmesine düşer. Yönetici tek tek veya kişi bazında topluca onaylar; reddedilen değişiklik eski değerine döner.
 - **Kullanıcılar ve Yetkiler Ekranı:** Yalnızca yöneticilere açıktır (menü altı ve Ayarlar). Kişi eklenir, düzenlenir, çıkarılır; her kişinin yetkileri tek tıkla açılıp kapatılır. Kişiye özel ayar yoksa rol, ekip ve disiplinden gelen varsayılan yetkiler geçerlidir.
 
 ### Proje Zaman Çizelgesi ve Tadilat Programı

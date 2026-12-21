@@ -402,7 +402,7 @@
     box.innerHTML = `<div class="as-empty"><div class="as-ill">${icon('compass', 'lg')}</div><b>Merhaba ${esc(String(DB.ME.ad || '').split(' ')[0])}, ne öğrenmek istersiniz?</b><p>${APP.isSubeUser && APP.isSubeUser() ? 'Şubenizin taleplerini ve şube bilgilerini sorabilirsiniz.' : 'Aşağıdaki sorular sizin aktif işlerinizden hazırlandı. Şube, bina, gayrimenkul, proje, görev, form ve firma kayıtlarını sorabilirsiniz.'}</p><div class="as-chips" data-notc>${examples().map((x) => `<button class="chip" data-as-q="${esc(x)}">${esc(x)}</button>`).join('')}</div></div>`;
     syncTrash();
   }
-  function open() { if (el.classList.contains('open')) return; if (!hasChat()) renderEmpty(); el.classList.add('open'); el.querySelector('.as-fab').setAttribute('aria-expanded', 'true'); setTimeout(() => el.querySelector('.as-in').focus(), 60); }
+  function open() { if (el.classList.contains('open')) return; NT.close(); if (!hasChat()) renderEmpty(); el.classList.add('open'); el.querySelector('.as-fab').setAttribute('aria-expanded', 'true'); setTimeout(() => el.querySelector('.as-in').focus(), 60); }
   function close() { el.classList.remove('open'); el.querySelector('.as-fab').setAttribute('aria-expanded', 'false'); }
   AS.open = open; AS.close = close; AS.toggle = () => (el && el.classList.contains('open') ? close() : open());
   AS.ask = (q) => { if (!el) return null; open(); ask(q); return el.querySelector('.as-msg.bot:last-child'); };
@@ -412,13 +412,17 @@
   AS.init = () => {
     if (document.querySelector('.asistan')) { el = document.querySelector('.asistan'); return; }
     el = document.createElement('div'); el.className = 'asistan';
-    el.innerHTML = `<button class="as-fab" aria-label="Portal Asistanı" aria-expanded="false" title="Portal Asistanı (üzerinde 2 sn bekleyince açılır)">${icon('compass')}<span>Asistan</span></button>
+    el.innerHTML = `<button class="nt-fab" type="button" aria-label="Notlarım" aria-expanded="false" title="Notlarım">${icon('edit', 'sm')}</button><button class="as-fab" aria-label="Portal Asistanı" aria-expanded="false" title="Portal Asistanı (üzerinde 2 sn bekleyince açılır)">${icon('compass')}<span>Asistan</span></button>
       <section class="as-panel" role="dialog" aria-label="Portal Asistanı">
         <header class="as-head"><span class="as-logo">${icon('compass', 'sm')}</span><div><b>Portal Asistanı</b><small>Kayıt ve alan kimliğiyle eşleştirir</small></div><span class="grow"></span><button class="icon-btn sm as-trash" data-as="clear" title="Sohbeti temizle" aria-label="Sohbeti temizle">${icon('trash', 'sm')}</button><button class="icon-btn sm" data-as="close" title="Kapat (Esc)" aria-label="Kapat">${icon('x', 'sm')}</button></header>
         <div class="as-msgs" aria-live="polite"></div>
         <form class="as-form"><input class="input as-in" placeholder="Bir soru yazın…" aria-label="Soru" maxlength="300" autocomplete="off"><button class="btn btn-primary" type="submit" aria-label="Gönder">${icon('send', 'sm')}</button></form>
+      </section>
+      <section class="nt-panel" role="dialog" aria-label="Notlarım">
+        <header class="as-head"><span class="as-logo">${icon('edit', 'sm')}</span><div><b>Notlarım</b><small>Siz silene kadar bu tarayıcıda saklanır</small></div><span class="grow"></span><button class="icon-btn sm" data-nt="new" title="Yeni not" aria-label="Yeni not">${icon('plus', 'sm')}</button><button class="icon-btn sm" data-nt="close" title="Kapat (Esc)" aria-label="Kapat">${icon('x', 'sm')}</button></header>
+        <div class="nt-body"><nav class="nt-side" aria-label="Notlar"></nav><div class="nt-edit"></div></div>
       </section>`;
-    document.body.appendChild(el); renderEmpty();
+    document.body.appendChild(el); renderEmpty(); NT.bind();
     const fab = el.querySelector('.as-fab');
     fab.onclick = () => { clearTimeout(hoverT); fab.classList.remove('arming'); el.classList.contains('open') ? close() : open(); };
     // Düğmenin üzerinde 2 saniye beklenirse pencere açılır
@@ -436,7 +440,64 @@
     el.addEventListener('keydown', (e) => { if (e.key === 'Escape' && el.classList.contains('open')) { e.stopPropagation(); close(); } });
   };
   // Sayfanın herhangi bir yerine (asistan penceresi dışında) çift tıklayınca asistan kapanır
-  document.addEventListener('dblclick', (e) => { if (el && el.classList.contains('open') && !e.target.closest('.asistan')) close(); });
+  document.addEventListener('dblclick', (e) => { if (el && !e.target.closest('.asistan')) { if (el.classList.contains('open')) close(); NT.close(); } });
+
+  /* ---------------- Notlarım ----------------
+     Asistan düğmesinin solundaki küçük düğme, asistanla aynı boyutta bir not penceresi açar.
+     Solda not listesi (her not bir düğme), + ile yeni not. Notlar kişiye göre tarayıcıda, silinene kadar saklanır. */
+  const NT = {}; AS.notes = NT;
+  const ntKey = () => `notlarim.${DB.ME.sicil || 'anon'}`;
+  const ntAll = () => DB.LS.get(ntKey(), []);
+  const ntSave = (l) => DB.LS.set(ntKey(), l);
+  let ntCur = null; let ntT = null;
+  const ntTitle = (n) => (n.baslik || '').trim() || (n.metin || '').trim().split('\n')[0].slice(0, 60) || 'Yeni not';
+  const ntWhen = (z) => { const d = new Date(z); const t = new Date(); return d.toDateString() === t.toDateString() ? d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: '2-digit' }); };
+  const ntEmpty = (n) => !(n.baslik || '').trim() && !(n.metin || '').trim();
+  // Boş bırakılan notlar listede birikmez
+  function ntPrune(keep) { const l = ntAll(); const k = l.filter((n) => n.id === keep || !ntEmpty(n)); if (k.length !== l.length) ntSave(k); return k; }
+  function ntSide() {
+    const l = ntAll(); const side = el.querySelector('.nt-side');
+    side.innerHTML = `<button class="nt-add" type="button" data-nt="new">${icon('plus', 'sm')}<span>Yeni not</span></button>${l.map((n) => `<button type="button" class="nt-item ${n.id === ntCur ? 'active' : ''}" data-nt-id="${esc(n.id)}" title="${esc(ntTitle(n))}"><b>${esc(ntTitle(n))}</b><small>${esc(ntWhen(n.zaman))}</small></button>`).join('')}`;
+  }
+  function ntEdit() {
+    const box = el.querySelector('.nt-edit'); const n = ntAll().find((x) => x.id === ntCur);
+    if (!n) { box.innerHTML = `<div class="as-empty"><div class="as-ill">${icon('edit', 'lg')}</div><b>Henüz not yok</b><p>Yeni bir not açmak için <b>+</b> düğmesine basın.</p></div>`; return; }
+    box.innerHTML = `<input class="input nt-title" placeholder="Başlık" maxlength="80" value="${esc(n.baslik || '')}" aria-label="Not başlığı"><textarea class="textarea nt-text" placeholder="Notunuzu yazın…" aria-label="Not">${esc(n.metin || '')}</textarea><div class="nt-foot"><small class="muted nt-state">${esc(ntWhen(n.zaman))} · kaydedildi</small><span class="grow"></span><button class="btn btn-sm btn-danger" type="button" data-nt="del">${icon('trash', 'sm')}Sil</button></div>`;
+    const put = () => { clearTimeout(ntT); ntT = setTimeout(() => { const l = ntAll(); const x = l.find((y) => y.id === ntCur); if (!x) return; x.baslik = box.querySelector('.nt-title').value; x.metin = box.querySelector('.nt-text').value; x.zaman = new Date().toISOString(); l.sort((a, b) => (a.zaman < b.zaman ? 1 : -1)); ntSave(l); box.querySelector('.nt-state').textContent = `${ntWhen(x.zaman)} · kaydedildi`; ntSide(); }, 250); };
+    box.querySelector('.nt-title').oninput = put; box.querySelector('.nt-text').oninput = put;
+  }
+  function ntNew() {
+    const l = ntPrune(null); const n = { id: `N${Date.now().toString(36)}`, baslik: '', metin: '', zaman: new Date().toISOString() };
+    l.unshift(n); ntSave(l); ntCur = n.id; ntSide(); ntEdit(); setTimeout(() => { const t = el.querySelector('.nt-text'); if (t) t.focus(); }, 30);
+  }
+  function ntPick(id) { ntPrune(id); ntCur = id; ntSide(); ntEdit(); }
+  NT.open = () => {
+    if (!el || el.classList.contains('notes')) return;
+    close(); const l = ntAll(); if (!l.some((n) => n.id === ntCur)) ntCur = l.length ? l[0].id : null;
+    el.classList.add('notes'); el.querySelector('.nt-fab').setAttribute('aria-expanded', 'true'); ntSide(); ntEdit();
+    if (!ntCur) ntNew(); else setTimeout(() => { const t = el.querySelector('.nt-text'); if (t) t.focus(); }, 60);
+  };
+  NT.close = () => { if (!el || !el.classList.contains('notes')) return; clearTimeout(ntT); const t = el.querySelector('.nt-text'); if (t) { const l = ntAll(); const x = l.find((y) => y.id === ntCur); if (x && (x.metin !== t.value || x.baslik !== el.querySelector('.nt-title').value)) { x.metin = t.value; x.baslik = el.querySelector('.nt-title').value; x.zaman = new Date().toISOString(); ntSave(l); } } ntPrune(null); el.classList.remove('notes'); el.querySelector('.nt-fab').setAttribute('aria-expanded', 'false'); };
+  NT.list = ntAll;
+  NT.bind = () => {
+    el.querySelector('.nt-fab').onclick = () => (el.classList.contains('notes') ? NT.close() : NT.open());
+    el.querySelector('.nt-panel').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-nt]');
+      if (b) {
+        const a = b.dataset.nt;
+        if (a === 'close') NT.close();
+        if (a === 'new') ntNew();
+        if (a === 'del') {
+          const l = ntAll(); const i = l.findIndex((x) => x.id === ntCur); if (i < 0) return; const [gone] = l.splice(i, 1); ntSave(l);
+          ntCur = l.length ? l[Math.min(i, l.length - 1)].id : null; ntSide(); ntEdit();
+          if (!ntEmpty(gone)) UI.toast(`“${esc(ntTitle(gone))}” notu silindi`, { action: 'Geri Al', ms: 8000, onAction: () => { const m = ntAll(); m.splice(Math.min(i, m.length), 0, gone); ntSave(m); if (el.classList.contains('notes')) ntPick(gone.id); } });
+        }
+        return;
+      }
+      const it = e.target.closest('[data-nt-id]'); if (it) ntPick(it.dataset.ntId);
+    });
+    el.querySelector('.nt-panel').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); NT.close(); } });
+  };
   // Kullanıcı değişince örnek sorular yenilenir
-  AS.reset = () => { if (!el) return; ctx = null; if (!hasChat()) renderEmpty(); };
+  AS.reset = () => { if (!el) return; NT.close(); ntCur = null; ctx = null; if (!hasChat()) renderEmpty(); };
 })();

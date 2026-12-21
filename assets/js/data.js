@@ -573,7 +573,7 @@
   // Yetki talepleri: kişiler yetkileri olmayan ekranlar için yöneticiden yetki ister
   const yetkiTalepleri = [];
   const mimar2 = kullanicilar.find((u) => u.disiplin === 'Mimar' && u.sicil !== ME.sicil);
-  if (mimar2) yetkiTalepleri.push({ id: 'YT-1', sicil: mimar2.sicil, ad: mimar2.ad, alan: 'gayrimenkul', gerekce: 'Sorumlu olduğum şubelerin gayrimenkul kartlarındaki kira ve tapu bilgilerini güncellemem gerekiyor.', tarih: ago(1), durum: 'Bekliyor', karar: '', kararVeren: '', kararTarihi: '' });
+  if (mimar2) yetkiTalepleri.push({ id: 'YT-1', sicil: mimar2.sicil, ad: mimar2.ad, alan: 'gayrimenkul', gerekce: 'Sorumlu olduğum şubelerin gayrimenkul kartlarındaki kira ve tapu bilgilerini güncellemem gerekiyor.', tarih: ago(1), durum: 'Bekliyor', karar: '', kararVeren: '', kararTarihi: '', sureGun: 14, bitisIstek: '', bitis: '', denetim: '' });
   // Gelen faturalar: açıklamada Kibele talep veya sipariş numarası geçer; eşleştirme otomasyonu proje, borç birimi ve sorumluyu doldurur
   const saProje = satinAlma.filter((s) => s.projeKod);
   faturalar.forEach((f, i) => {
@@ -731,9 +731,13 @@
   let auditSrc = 'Elle'; let replaying = false; let auditSeq = 0;
   const undoStack = []; let group = null;
   const sv = (v) => (v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
-  function audit(ds, id, alan, eski, yeni) {
+  function audit(ds, id, alan, eski, yeni, ham) {
     if (NO_AUDIT.has(ds) || !DS.degisiklikler) return;
-    DS.degisiklikler.unshift({ id: `D${Date.now().toString(36)}${(auditSeq++).toString(36)}`, zaman: new Date().toISOString(), ds, kayit: String(id), alan, eski: sv(eski).slice(0, 500), yeni: sv(yeni).slice(0, 500), kim: ME.ad, sicil: ME.sicil, kaynak: replaying ? 'Geri Al' : auditSrc });
+    const e = { id: `D${Date.now().toString(36)}${(auditSeq++).toString(36)}`, zaman: new Date().toISOString(), ds, kayit: String(id), alan, eski: sv(eski).slice(0, 500), yeni: sv(yeni).slice(0, 500), kim: ME.ad, sicil: ME.sicil, kaynak: replaying ? 'Geri Al' : auditSrc };
+    // Süreli yetkiyi "değişiklikleri onayıma gelsin" ile alan kişinin değişiklikleri yönetici onayına düşer
+    const yt = !replaying && window.YETKI && YETKI.denetimli ? YETKI.denetimli(ds) : null;
+    if (yt) { e.onay = 'Bekliyor'; e.ytId = yt; e.ham = JSON.stringify(ham !== undefined ? ham : eski === undefined ? null : eski); }
+    DS.degisiklikler.unshift(e);
     if (DS.degisiklikler.length > AUDIT_MAX) DS.degisiklikler.length = AUDIT_MAX;
     dirty.add('degisiklikler');
   }
@@ -751,7 +755,7 @@
     return r;
   }
   function add(ds, rec0) { DS[ds].unshift(rec0); markDirty(ds); const id = rec0[KEYS[ds]]; audit(ds, id, '(kayıt)', '', 'Eklendi'); rec({ t: 'a', ds, id: String(id) }); return rec0; }
-  function remove(ds, id) { if (!replaying && window.KILIT && KILIT.engel(ds, id)) return false; const i = DS[ds].findIndex((r) => String(r[KEYS[ds]]) === String(id)); if (i < 0) return false; const [old] = DS[ds].splice(i, 1); markDirty(ds); audit(ds, id, '(kayıt)', 'Mevcut', 'Silindi'); rec({ t: 'r', ds, id: String(id), rec: old, i }); return true; }
+  function remove(ds, id) { if (!replaying && window.KILIT && KILIT.engel(ds, id)) return false; const i = DS[ds].findIndex((r) => String(r[KEYS[ds]]) === String(id)); if (i < 0) return false; const [old] = DS[ds].splice(i, 1); markDirty(ds); audit(ds, id, '(kayıt)', 'Mevcut', 'Silindi', old); rec({ t: 'r', ds, id: String(id), rec: old, i }); return true; }
   function undo() {
     const g = undoStack.pop(); if (!g) return null;
     replaying = true;
