@@ -78,7 +78,7 @@
     m.el.addEventListener('input', (e) => { if (e.target.id !== 'mm_s') mt(); });
     fill();
     const bitti = (msg) => {
-      LS.set('menkul.mail', { kime: q('#mm_k').value.trim(), bilgi: q('#mm_b').value.trim() });
+      if (window.YETKI && YETKI.isAdmin()) LS.set('menkul.mail', { kime: q('#mm_k').value.trim(), bilgi: q('#mm_b').value.trim() });
       if (q('#mm_x').checked) { xs.forEach((x) => DB.update('menkuller', x.menkulNo, { durum: 'Kayıt Talep Edildi', subeKod: sube ? sube.kod : x.subeKod || '', subeAdi: sube ? sube.ad : x.subeAdi || '', talepTarihi: DB.iso(DB.TODAY) })); setSepet([]); }
       m.close(); toast(msg); onDone();
     };

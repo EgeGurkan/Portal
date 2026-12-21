@@ -3,7 +3,7 @@
    - Veriler zaten tarayıcıda (IndexedDB) tutulduğu için çevrimdışı düzenlemeler kaybolmaz.
    - Dış servisler (deprem, hava durumu, harita, yazı tipi) önbelleğe alınmaz; bağlantı gelince yeniden denenir.
    Sürüm değişince eski önbellek silinir. */
-const VERSION = 'ip-2.20.0';
+const VERSION = 'ip-2.20.1';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest',
   'assets/css/app.css', 'assets/css/glass.css',

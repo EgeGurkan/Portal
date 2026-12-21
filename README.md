@@ -138,7 +138,8 @@ flowchart LR
 ### Kayıt Kilidi ve Düzenleme Sırası
 
 - Bir kaydı (şube, bina, proje kartı, fatura, firma, menkul, kişi, yangın envanteri, tadilat programı) *Düzenle* ile açan kişi kaydı kilitler; aynı anda başka biri düzenlemek isterse kimin düzenlediğini görür, salt okunur devam edebilir veya **Sıraya Gir** diyebilir.
-- Kayıt boşaldığında (kaydet, vazgeç, pencere veya sekme kapatma) sıradaki kişiye bildirim gelir ve kayıt 2 dakika boyunca onun için ayrılır; açmazsa sıradakine geçer. Sağ alttaki *Sırada n kayıt* düğmesinden beklenen kayıtlar görülür ve sıradan çıkılabilir.
+- Kayıt boşaldığında (kaydet, vazgeç, pencere veya sekme kapatma) sıradaki kişiye bildirim gelir ve kayıt varsayılan olarak 3 dakika boyunca onun için ayrılır (süre yöneticilerce *Ayarlar › Yönetici Varsayılan Ayarları* bölümünden değiştirilebilir); açmazsa sıradakine geçer. Sağ alttaki *Sırada n kayıt* düğmesinden beklenen kayıtlar görülür ve sıradan çıkılabilir.
+- **Yönetici Varsayılan Ayarları:** Yalnızca yöneticiler *Ayarlar* ekranından kilit rezerv süresini ve Tadilat Programı, Haftalık Tadilat Programı, Depo Menkulleri ve Otomatik Raporlama maillerinin varsayılan alıcı adreslerini düzenleyebilir.
 - Varsayılan olarak aynı tarayıcıdaki sekmeler arasında çalışır; **Ayarlar › Kayıt kilitleri** bölümünden e-posta servisi (`RaporMail.gs`) üzerinden tüm kullanıcılar arasında paylaşılacak biçimde açılabilir.
 
 ### Şube Kartı: Planlar, Sabit Kıymetler, Yangın Yönetmeliği

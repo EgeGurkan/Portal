@@ -1,6 +1,6 @@
 /* İşleyiş Portal · Kayıt kilidi ve düzenleme sırası
    Bir kayıt düzenlenirken başkası aynı kaydı düzenleyemez; isterse sıraya girer.
-   Kayıt boşalınca sıradaki kişiye 2 dakikalığına ayrılır ve kendisine haber verilir.
+   Kayıt boşalınca sıradaki kişiye varsayılan 3 dakikalığına (yönetici ayarından değiştirilebilir) ayrılır ve kendisine haber verilir.
    - "yerel": aynı tarayıcıdaki sekme ve pencereler arasında (localStorage + Web Locks)
    - "servis": e-posta servisi (Google Apps Script) üzerinden tüm kullanıcılar arasında
    Durum modeli iki tarafta da aynıdır (apps-script/RaporMail.gs › kilitAdim_). */
@@ -10,7 +10,9 @@
   const K = {};
   const TAB = Math.random().toString(36).slice(2, 10);
   const BAYAT = 150000; // kalp atışı gelmeyen kilit/sıra kaydı düşer (arka plan sekmeleri dakikada bir uyanabilir)
-  const REZ = 120000; // sıradaki kişiye ayrılan süre
+  const DEF_REZ_DK = 3; // sıradaki kişiye ayrılan varsayılan süre (dakika)
+  const rezDk = () => { const n = Number(LS.get('kilit.rezDk', DEF_REZ_DK)); return Number.isFinite(n) && n >= 1 && n <= 30 ? Math.round(n) : DEF_REZ_DK; };
+  const rezMs = () => rezDk() * 60000;
   const SKEY = 'ip.kilit';
   const me = () => ({ tab: TAB, sicil: String(DB.ME.sicil || ''), ad: DB.ME.ad || 'Bir kullanıcı' });
   const key = (ds, id) => `${ds}:${id}`;
@@ -20,7 +22,8 @@
   /* ---------- Saf durum adımı (sunucudaki kopyasıyla aynı) ---------- */
   function adim(S, op, a, now) {
     S = S && S.l ? S : { l: {}, q: {} };
-    const promote = (k) => { const q = S.q[k] || []; delete S.l[k]; const nx = q.shift(); if (!q.length) delete S.q[k]; if (nx) S.l[k] = { tab: nx.tab, sicil: nx.sicil, ad: nx.ad, et: nx.et || '', since: now, ts: now, rez: true, until: now + REZ }; };
+    const rez = Math.max(60000, Math.min(1800000, Number(a && a.rezMs) || DEF_REZ_DK * 60000));
+    const promote = (k) => { const q = S.q[k] || []; delete S.l[k]; const nx = q.shift(); if (!q.length) delete S.q[k]; if (nx) S.l[k] = { tab: nx.tab, sicil: nx.sicil, ad: nx.ad, et: nx.et || '', since: now, ts: now, rez: true, until: now + rez }; };
     Object.keys(S.q).forEach((k) => { S.q[k] = S.q[k].filter((x) => now - x.ts < BAYAT); if (!S.q[k].length) delete S.q[k]; });
     Object.keys(S.l).forEach((k) => { const c = S.l[k]; if (now - c.ts > BAYAT || (c.rez && c.until < now)) promote(k); });
     Object.keys(S.q).forEach((k) => { if (!S.l[k]) promote(k); });
@@ -53,7 +56,7 @@
     return j;
   }
   async function calistir(op, a = {}) {
-    a = { ...a, me: me() };
+    a = { ...a, me: me(), rezMs: rezMs() };
     if (mod() === 'servis') {
       try { const j = await servis(op, a); servisHata = 0; S = j.S || { l: {}, q: {} }; isle(); return j.sonuc || { ok: true }; } catch (e) {
         if (!servisHata++) toast('Kilit servisine ulaşılamadı; kilitler şimdilik yalnızca bu bilgisayarda geçerli', { type: 'warn', ms: 6000 });
@@ -89,7 +92,8 @@
     const c = S.l[k]; const q = sira(k); const benim = q.findIndex((x) => x.tab === TAB);
     const foot = document.createElement('div'); foot.style.display = 'contents';
     foot.innerHTML = `<button class="btn" data-close>Salt Okunur Devam Et</button>${benim >= 0 ? `<button class="btn" data-cik>Sıradan Çık</button>` : `<button class="btn btn-primary" data-sira>${icon('clock', 'sm')}Sıraya Gir</button>`}`;
-    const m = UI.modal({ title: 'Kayıt Şu Anda Düzenleniyor', icon: 'lock', body: `<p style="margin-top:0"><b>${esc(ad || id)}</b> kaydı ${c && c.rez ? `sıradaki kişiye ayrıldı: <b>${esc(kimYazi(c))}</b> (en geç ${saat(c.until)})` : `${c ? taraf(c) : 'başka bir kullanıcı tarafından'} düzenleniyor${c ? ` (${saat(c.since)} itibarıyla)` : ''}`}.</p><p class="muted">Aynı anda iki kişinin düzenlemesi değişikliklerin birbirinin üzerine yazılmasına yol açar. Sıraya girerseniz kayıt boşaldığında size haber verilir ve kayıt 2 dakika boyunca sizin için ayrılır.</p>${q.length ? `<div class="kl-q"><b>Sırada bekleyenler</b><ol>${q.map((x) => `<li>${esc(x.tab === TAB ? 'Siz' : x.ad)}</li>`).join('')}</ol></div>` : ''}`, foot });
+    const dk = rezDk();
+    const m = UI.modal({ title: 'Kayıt Şu Anda Düzenleniyor', icon: 'lock', body: `<p style="margin-top:0"><b>${esc(ad || id)}</b> kaydı ${c && c.rez ? `sıradaki kişiye ayrıldı: <b>${esc(kimYazi(c))}</b> (en geç ${saat(c.until)})` : `${c ? taraf(c) : 'başka bir kullanıcı tarafından'} düzenleniyor${c ? ` (${saat(c.since)} itibarıyla)` : ''}`}.</p><p class="muted">Aynı anda iki kişinin düzenlemesi değişikliklerin birbirinin üzerine yazılmasına yol açar. Sıraya girerseniz kayıt boşaldığında size haber verilir ve kayıt ${dk} dakika boyunca sizin için ayrılır.</p>${q.length ? `<div class="kl-q"><b>Sırada bekleyenler</b><ol>${q.map((x) => `<li>${esc(x.tab === TAB ? 'Siz' : x.ad)}</li>`).join('')}</ol></div>` : ''}`, foot });
     const sb = foot.querySelector('[data-sira]');
     if (sb) sb.onclick = async () => {
       bekleyen.set(k, { ad: ad || String(id), route: location.hash, reopen, haber: false });
@@ -125,6 +129,7 @@
   K.kimde = (ds, id) => kimde(key(ds, id));
   K.ciz = () => ciz();
   K.durum = () => JSON.parse(JSON.stringify(S));
+  K.rezDk = rezDk;
   K.TAB = TAB;
 
   /* ---------- Durum değişince: haber ver, göstergeleri güncelle ---------- */
@@ -138,9 +143,11 @@
       const c = S.l[k];
       if (c && c.tab === TAB && c.rez && !b.haber) {
         b.haber = true; baslikUyar(true);
+        const kalanMs = Math.max(15000, (c.until || Date.now() + rezMs()) - Date.now());
+        const dk = Math.max(1, Math.round(kalanMs / 60000));
         const ac = () => { baslikUyar(false); const git = b.route && location.hash !== b.route; if (git) location.hash = b.route; setTimeout(() => { if (b.reopen) b.reopen(); }, git ? 500 : 0); };
-        toast(`${icon('bell', 'sm')} <b>${esc(b.ad)}</b> artık müsait. 2 dakika boyunca sizin için ayrıldı.`, { ms: REZ, action: 'Düzenlemeyi Aç', onAction: ac });
-        try { if (window.Notification && Notification.permission === 'granted' && document.visibilityState !== 'visible') { const n = new Notification('İşleyiş Portal · Kayıt müsait', { body: `${b.ad} artık düzenlenebilir (2 dakika sizin için ayrıldı).`, tag: 'kilit-' + k }); n.onclick = () => { window.focus(); ac(); n.close(); }; } } catch (e) { /* yok say */ }
+        toast(`${icon('bell', 'sm')} <b>${esc(b.ad)}</b> artık müsait. ${dk} dakika boyunca sizin için ayrıldı.`, { ms: kalanMs, action: 'Düzenlemeyi Aç', onAction: ac });
+        try { if (window.Notification && Notification.permission === 'granted' && document.visibilityState !== 'visible') { const n = new Notification('İşleyiş Portal · Kayıt müsait', { body: `${b.ad} artık düzenlenebilir (${dk} dakika sizin için ayrıldı).`, tag: 'kilit-' + k }); n.onclick = () => { window.focus(); ac(); n.close(); }; } } catch (e) { /* yok say */ }
       }
       // ayrılan süre doldu ya da sıradan çıkarıldı: artık beklemiyoruz
       if (!(c && c.tab === TAB) && !sira(k).some((x) => x.tab === TAB)) { if (b.haber) toast(`<b>${esc(b.ad)}</b> için ayrılan süre doldu, kayıt sıradakine geçti`, { type: 'warn', ms: 6000 }); bekleyen.delete(k); }
@@ -178,7 +185,7 @@
   window.addEventListener('storage', (e) => { if (e.key === SKEY && mod() === 'yerel') { S = okuLS(); isle(); } });
   window.addEventListener('pagehide', () => {
     if (!tutulan.size && !bekleyen.size) return;
-    const a = { me: me() };
+    const a = { me: me(), rezMs: rezMs() };
     try { const r = adim(okuLS(), 'hepsi', a, Date.now()); localStorage.setItem(SKEY, JSON.stringify(r.S)); } catch (e) { /* yok say */ }
     if (mod() === 'servis' && navigator.sendBeacon) { const c = servisCfg(); try { navigator.sendBeacon(c.url, new Blob([JSON.stringify({ token: c.token || '', action: 'kilit', op: 'hepsi', a })], { type: 'text/plain;charset=utf-8' })); } catch (e) { /* yok say */ } }
   });

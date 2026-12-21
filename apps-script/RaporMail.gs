@@ -48,7 +48,7 @@ function doGet() { return out_({ ok: true, service: 'isleyis-portal-rapor-mail' 
 /* ---------------- Kayıt kilidi ve düzenleme sırası (portal › Ayarlar › Kayıt kilitleri) ----------------
    Durum küçük bir JSON olarak betik önbelleğinde tutulur; LockService eşzamanlı istekleri sıraya koyar.
    Adım mantığı portaldaki assets/js/kilit.js › adim ile aynıdır. */
-var KILIT_BAYAT = 150000, KILIT_REZ = 120000;
+var KILIT_BAYAT = 150000, KILIT_REZ = 180000;
 function kilit_(b) {
   var lock = LockService.getScriptLock(); lock.waitLock(8000);
   try {
@@ -61,7 +61,8 @@ function kilit_(b) {
 }
 function kilitAdim_(S, op, a, now) {
   if (!S || !S.l) S = { l: {}, q: {} };
-  function promote(k) { var q = S.q[k] || []; delete S.l[k]; var nx = q.shift(); if (!q.length) delete S.q[k]; if (nx) S.l[k] = { tab: nx.tab, sicil: nx.sicil, ad: nx.ad, et: nx.et || '', since: now, ts: now, rez: true, until: now + KILIT_REZ }; }
+  var rez = Math.max(60000, Math.min(1800000, Number(a && a.rezMs) || KILIT_REZ));
+  function promote(k) { var q = S.q[k] || []; delete S.l[k]; var nx = q.shift(); if (!q.length) delete S.q[k]; if (nx) S.l[k] = { tab: nx.tab, sicil: nx.sicil, ad: nx.ad, et: nx.et || '', since: now, ts: now, rez: true, until: now + rez }; }
   Object.keys(S.q).forEach(function (k) { S.q[k] = S.q[k].filter(function (x) { return now - x.ts < KILIT_BAYAT; }); if (!S.q[k].length) delete S.q[k]; });
   Object.keys(S.l).forEach(function (k) { var c = S.l[k]; if (now - c.ts > KILIT_BAYAT || (c.rez && c.until < now)) promote(k); });
   Object.keys(S.q).forEach(function (k) { if (!S.l[k]) promote(k); });

@@ -256,7 +256,7 @@
   const validEmails = (s) => String(s || '').split(/[,;\s]+/).filter(Boolean);
   const emailOk = (s) => validEmails(s).length > 0 && validEmails(s).every((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
   function planDialog(p0, onDone, preset = {}) {
-    const p = p0 || { id: 'P' + Date.now().toString(36), ad: '', sayfa: '', siklik: 'haftalik', gun: 1, saat: '08:00', basla: TODAY, donem: false, indir: true, eposta: false, alicilar: '', aktif: true, ...preset };
+    const p = p0 || { id: 'P' + Date.now().toString(36), ad: '', sayfa: '', siklik: 'haftalik', gun: 1, saat: '08:00', basla: TODAY, donem: false, indir: true, eposta: false, alicilar: LS.get('rapor.varsayilanAlicilar', ''), aktif: true, ...preset };
     const filtre0 = p.filtre || null; const filtreSayfa = p.sayfa;
     const groups = new Map(); leaves().forEach((x) => { const g = x.mod.label; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(x); });
     const atl = window.ATOLYE ? ATOLYE.list() : [];

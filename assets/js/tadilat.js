@@ -152,16 +152,16 @@
     };
   };
   function settingsDialog(onDone) {
-    const c = cfg(); const foot = document.createElement('div'); foot.style.display = 'contents';
+    const c = cfg(); const isAdm = !window.YETKI || YETKI.isAdmin(); const foot = document.createElement('div'); foot.style.display = 'contents';
     foot.innerHTML = `<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>${icon('save', 'sm')}Kaydet</button>`;
     const m = modal({ title: 'Tadilat Programı Zamanlaması', icon: 'calendar', body: `<label class="row" style="justify-content:space-between;margin-bottom:12px"><span><b>Otomatik hazırla</b><br><small class="muted">Belirlenen gün ve saatte görüntü alınır, karşılaştırılır ve mail hazırlanır.</small></span><span class="switch"><input type="checkbox" id="tp_a" ${c.aktif ? 'checked' : ''}><span></span></span></label>
       <div class="form-grid"><div class="field"><label for="tp_g">Gün</label><select class="select" id="tp_g">${GUN.map((g, i) => `<option value="${i}" ${+c.gun === i ? 'selected' : ''}>${g}</option>`).join('')}</select></div><div class="field"><label for="tp_s">Saat</label><input class="input" type="time" id="tp_s" value="${esc(c.saat)}"></div>
       <div class="field"><label for="tp_h">Saklanacak hafta sayısı</label><input class="input" type="number" min="2" max="52" id="tp_h" value="${esc(c.hafta)}"><small class="muted">Daha eski görüntüler otomatik silinir (en az 2).</small></div><div class="field"></div>
-      <div class="field span-2"><label for="tp_k">Kime</label><textarea class="textarea" id="tp_k" rows="2" placeholder="adres1@kurum.example; adres2@kurum.example">${esc(c.kime)}</textarea></div>
-      <div class="field span-2"><label for="tp_b">Bilgi (CC)</label><textarea class="textarea" id="tp_b" rows="2">${esc(c.bilgi)}</textarea></div></div>
+      <div class="field span-2"><label for="tp_k">Kime (varsayılan)</label><textarea class="textarea" id="tp_k" rows="2" placeholder="adres1@kurum.example; adres2@kurum.example" ${isAdm ? '' : 'disabled'}>${esc(c.kime)}</textarea>${isAdm ? '' : '<small class="muted">Varsayılan alıcılar yalnızca yöneticiler tarafından Ayarlar’dan düzenlenebilir.</small>'}</div>
+      <div class="field span-2"><label for="tp_b">Bilgi (CC · varsayılan)</label><textarea class="textarea" id="tp_b" rows="2" ${isAdm ? '' : 'disabled'}>${esc(c.bilgi)}</textarea></div></div>
       <label class="check" style="margin-top:6px"><input type="checkbox" id="tp_o" ${c.otoGonder ? 'checked' : ''}> Hazırlanınca e-posta servisiyle otomatik gönder <small class="muted">(Otomatik Raporlama › E-posta servisi tanımlı olmalı)</small></label>`, foot });
     const q = (s) => m.el.querySelector(s);
-    foot.querySelector('[data-ok]').onclick = () => { LS.set('tadilat.program', { aktif: q('#tp_a').checked, gun: +q('#tp_g').value, saat: q('#tp_s').value || '12:30', hafta: Math.max(2, Math.min(52, +q('#tp_h').value || 2)), kime: q('#tp_k').value.trim(), bilgi: q('#tp_b').value.trim(), otoGonder: q('#tp_o').checked }); m.close(); toast('Zamanlama kaydedildi'); onDone && onDone(); };
+    foot.querySelector('[data-ok]').onclick = () => { LS.set('tadilat.program', { aktif: q('#tp_a').checked, gun: +q('#tp_g').value, saat: q('#tp_s').value || '12:30', hafta: Math.max(2, Math.min(52, +q('#tp_h').value || 2)), kime: isAdm ? q('#tp_k').value.trim() : c.kime, bilgi: isAdm ? q('#tp_b').value.trim() : c.bilgi, otoGonder: q('#tp_o').checked }); m.close(); toast('Zamanlama kaydedildi'); onDone && onDone(); };
   }
   function mailDialog(rows) {
     if (!canSend()) { YETKI.deny('insaat'); return; }
