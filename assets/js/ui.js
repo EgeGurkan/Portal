@@ -793,6 +793,23 @@
     return { refresh: () => { renderChips(); renderViews(); if (st.mode === 'table') { buildHead(); } refresh(); }, focusSearch: () => search.focus(), state: st, snapshot, apply: applyState, rows: filtered, summaryText, count: () => filtered().length };
   }
 
+  /* ---------- sürüklerken kenarda kaydırma ----------
+     İmleç / parmak kabın (box yoksa sayfanın) kenarına yaklaşınca kap kayar; dokunmatikte ekran dışındaki hedefe ulaşılır. */
+  function edgeScroll(getBox, after) {
+    let x = 0, y = 0, t = null;
+    const hiz = (p, a, b) => (p < a ? -Math.min(24, (a - p) / 3 + 5) : p > b ? Math.min(24, (p - b) / 3 + 5) : 0);
+    const tick = () => {
+      const box = getBox(); const r = box ? box.getBoundingClientRect() : { top: 0, bottom: window.innerHeight, left: 0, right: window.innerWidth };
+      const dy = hiz(y, Math.max(r.top, 0) + (box ? 48 : 90), Math.min(r.bottom, window.innerHeight) - (box ? 48 : 100));
+      const dx = box && box.scrollWidth > box.clientWidth + 1 ? hiz(x, Math.max(r.left, 0) + 40, Math.min(r.right, window.innerWidth) - 40) : 0;
+      if (!dx && !dy) return;
+      const el = box || document.scrollingElement; const t0 = el.scrollTop, l0 = el.scrollLeft;
+      (box || window).scrollBy({ left: dx, top: dy, behavior: 'instant' });
+      if (after && (el.scrollTop !== t0 || el.scrollLeft !== l0)) after(x, y);
+    };
+    return { move(a, b) { x = a; y = b; if (!t) t = setInterval(tick, 30); }, stop() { clearInterval(t); t = null; } };
+  }
+
   /* ---------- Tur (Hızlı Gezinti Turu) ---------- */
   // Aynı anda tek tur: tur açıkken düğmeye tekrar basılırsa hiçbir şey olmaz, mevcut tur etkilenmez
   let activeTour = null;
@@ -955,5 +972,5 @@
   if (document.body) startDate(); else document.addEventListener('DOMContentLoaded', startDate);
   window.addEventListener('resize', () => closeDp()); document.addEventListener('scroll', (e) => { if (dpOpen && !dpOpen.el.contains(e.target)) closeDp(); }, true);
 
-  window.UI = { icon, esc, copyText, countdown, capsLabel, fmtDate, fmtNum, fmtInt, fmtMoney, fmtCompact, relDate, daysBetween, norm, initials, tone, badge, toast, modal, drawer, confirmBox, dropdown, closeDropdown, vbar, hbar, donut, line, renderMap, exportCSV, exportXLSX: exportCSV, readXlsxRows, fieldId, toCSV, download, parseCSV, readFile, cellText, Grid, filterRows, combo, tour, tourActive: () => !!activeTour, SER, layers: stack, toTrDate: toTr, parseTrDate: parseTr };
+  window.UI = { icon, esc, copyText, countdown, capsLabel, fmtDate, fmtNum, fmtInt, fmtMoney, fmtCompact, relDate, daysBetween, norm, initials, tone, badge, toast, modal, drawer, confirmBox, dropdown, closeDropdown, vbar, hbar, donut, line, renderMap, exportCSV, exportXLSX: exportCSV, readXlsxRows, fieldId, toCSV, download, parseCSV, readFile, cellText, Grid, filterRows, combo, edgeScroll, tour, tourActive: () => !!activeTour, SER, layers: stack, toTrDate: toTr, parseTrDate: parseTr };
 })();

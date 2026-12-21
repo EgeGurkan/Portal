@@ -150,9 +150,10 @@
             tip.textContent = `${shortG(na)}${nb > na ? ` → ${shortG(nb)}` : ''}${dd ? `  (${dd > 0 ? '+' : ''}${dd} gün)` : ''}`;
             tip.style.left = `${el.offsetLeft}px`;
           };
-          const up = () => {
+          const up = (ue) => {
             document.removeEventListener('pointermove', move); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
             tip.remove(); el.classList.remove('dragging'); root.classList.remove('gt-dragging');
+            if (ue && ue.type === 'pointercancel') { draw(); return; } // sistem sürüklemeyi iptal etti: kaydetme
             if (!moved) { // tıklama: kaydı aç
               if (z && window.PAGES && PAGES.zamanDialog) PAGES.zamanDialog(p, z, {}, () => (ctx.onChange ? ctx.onChange() : draw())); else if (!z && ctx.onRow) ctx.onRow(p);
               return;

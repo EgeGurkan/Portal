@@ -88,12 +88,13 @@
     const info = (a) => ({ route: a.getAttribute('href'), title: ((a.querySelector('.nl, .label') || a).textContent || '').trim(), icon: a.dataset.ic || 'file', mid: a.dataset.mid || '', lid: a.dataset.lid || '' });
     function begin() {
       d.on = true; d.t0 = Date.now(); clearTimeout(d.holdT);
+      d.es = UI.edgeScroll(() => (d && d.lx != null && $('.sidebar') && d.lx < $('.sidebar').getBoundingClientRect().right ? $('#nav') : null), (x, y) => d && place(x, y));
       d.gh = document.createElement('div'); d.gh.className = 'pin-ghost'; d.gh.innerHTML = `${icon(d.p.icon, 'sm')}<b>${esc(d.p.title)}</b><small data-ght>Ana sayfaya veya menüdeki Ana Sayfa’ya sürükleyin</small>`; document.body.appendChild(d.gh);
       d.ph = document.createElement('div'); d.ph.className = 'hw hw-ph'; d.ph.style.gridColumn = 'span 6'; d.ph.innerHTML = `<div>${icon('pin', 'sm')} ${esc(d.p.title)} buraya eklenecek</div>`;
       document.body.classList.add('nav-dragging'); d.tick = setInterval(() => d && d.lx != null && place(d.lx, d.ly), 250);
     }
     function place(x, y) {
-      d.lx = x; d.ly = y; d.gh.style.transform = `translate(${x + 14}px, ${y + 12}px)`;
+      d.lx = x; d.ly = y; d.es.move(x, y); d.gh.style.transform = `translate(${x + 14}px, ${y + 12}px)`;
       const t = document.elementFromPoint(x, y); const g = $('[data-hgrid]');
       const homeLink = t && t.closest('.sidebar a[href="#/"]');
       const inHome = g && t && (g.contains(t) || (t.closest('#content') && !t.closest('.hero')));
@@ -112,7 +113,7 @@
       }
     }
     function end(drop) {
-      const x = d; d = null; clearTimeout(x.holdT); clearTimeout(x.hoverT); clearInterval(x.tick); document.body.classList.remove('nav-dragging'); document.querySelectorAll('.pin-target').forEach((e) => e.classList.remove('pin-target'));
+      const x = d; d = null; clearTimeout(x.holdT); clearTimeout(x.hoverT); clearInterval(x.tick); if (x.es) x.es.stop(); document.body.classList.remove('nav-dragging'); document.querySelectorAll('.pin-target').forEach((e) => e.classList.remove('pin-target'));
       if (!x.on) return; suppressClick = true; setTimeout(() => { suppressClick = false; }, 50); if (x.gh) x.gh.remove();
       if (!drop || !x.target) { if (x.ph) x.ph.remove(); return; }
       let before = null; if (x.ph && x.ph.parentNode) { let n = x.ph.nextElementSibling; while (n && !n.dataset.w) n = n.nextElementSibling; before = n ? n.dataset.w : null; x.ph.remove(); }
@@ -217,15 +218,18 @@
       if (grip) {
         enableDense();
         w.classList.add('dragging');
-        const mv = (ev) => {
-          const t = document.elementFromPoint(ev.clientX, ev.clientY); const tw = t && t.closest('.hw');
+        const eski = w.nextSibling;
+        const yerlestir = (x, y) => {
+          const t = document.elementFromPoint(x, y); const tw = t && t.closest('.hw');
           if (!tw || tw === w || tw.parentNode !== grid) return;
           const r = tw.getBoundingClientRect(); const wide = r.width > grid.clientWidth * 0.7;
-          const before = wide ? ev.clientY < r.top + r.height / 2 : (ev.clientY < r.top + r.height * 0.45 && ev.clientX < r.left + r.width / 2);
+          const before = wide ? y < r.top + r.height / 2 : (y < r.top + r.height * 0.45 && x < r.left + r.width / 2);
           grid.insertBefore(w, before ? tw : tw.nextSibling);
         };
-        const up = () => { document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); w.classList.remove('dragging'); save(() => {}); };
-        document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up);
+        const es = UI.edgeScroll(() => null, yerlestir);
+        const mv = (ev) => { es.move(ev.clientX, ev.clientY); yerlestir(ev.clientX, ev.clientY); };
+        const up = (ue) => { es.stop(); document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up); w.classList.remove('dragging'); if (ue.type === 'pointercancel') { grid.insertBefore(w, eski); return; } save(() => {}); };
+        document.addEventListener('pointermove', mv); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
         return;
       }
       // boyutlandırma
@@ -244,8 +248,10 @@
         h = Math.max(minH, Math.round((r0.height + (ev.clientY - y0)) / 10) * 10);
         w.style.gridColumn = `span ${sp}`; w.style.height = `${h}px`; w.classList.add('sized'); pack(w); show();
       };
-      const up = () => {
+      const ilk = { col: w.style.gridColumn, h: w.style.height, sized: w.classList.contains('sized') };
+      const up = (ue) => {
         document.removeEventListener('pointermove', mv); document.removeEventListener('pointerup', up); document.removeEventListener('pointercancel', up);
+        if (ue.type === 'pointercancel') { w.style.gridColumn = ilk.col; w.style.height = ilk.h; w.classList.toggle('sized', ilk.sized); tag.remove(); w.classList.remove('resizing'); pack(w); return; }
         tag.remove(); w.classList.remove('resizing'); pack(w);
         const id = w.dataset.w; save((l) => { l.span[id] = sp; l.h[id] = h; });
       };

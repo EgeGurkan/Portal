@@ -1053,16 +1053,21 @@
       const grip = e.target.closest('.pb-grip'); if (e.pointerType !== 'mouse' && !grip) return;
       pd = { id: it.dataset.item, el: it, x: e.clientX, y: e.clientY, on: false }; if (grip) e.preventDefault();
     });
+    const hedefle = (x, y) => {
+      if (!pd || !pd.on) return;
+      pd.gh.style.transform = `translate(${x - 24}px, ${y - 18}px)`;
+      const t = document.elementFromPoint(x, y); const c = t && t.closest('.pb-col');
+      board.querySelectorAll('.pb-col.over').forEach((o) => { if (o !== c) o.classList.remove('over'); });
+      pd.col = c && board.contains(c) ? c.dataset.day : null; if (pd.col) c.classList.add('over');
+    };
+    const esDikey = UI.edgeScroll(() => board.closest('.modal-body'), hedefle); const esYatay = UI.edgeScroll(() => board, hedefle);
     const pmove = (e) => {
       if (!board.isConnected) { off(); return; } if (!pd) return;
       if (!pd.on) { if (Math.hypot(e.clientX - pd.x, e.clientY - pd.y) < 5) return; pd.on = true; pd.gh = pd.el.cloneNode(true); pd.gh.classList.add('pb-ghost'); pd.gh.style.width = `${pd.el.offsetWidth}px`; document.body.appendChild(pd.gh); pd.el.classList.add('pb-src'); }
-      e.preventDefault(); pd.gh.style.transform = `translate(${e.clientX - 24}px, ${e.clientY - 18}px)`;
-      const t = document.elementFromPoint(e.clientX, e.clientY); const c = t && t.closest('.pb-col');
-      board.querySelectorAll('.pb-col.over').forEach((x) => { if (x !== c) x.classList.remove('over'); });
-      pd.col = c && board.contains(c) ? c.dataset.day : null; if (pd.col) c.classList.add('over');
+      e.preventDefault(); esDikey.move(e.clientX, e.clientY); esYatay.move(e.clientX, e.clientY); hedefle(e.clientX, e.clientY);
     };
-    const pup = () => { if (!pd) return; const p = pd; pd = null; if (!p.on) return; p.gh.remove(); p.el.classList.remove('pb-src'); board.querySelectorAll('.pb-col.over').forEach((x) => x.classList.remove('over')); if (p.col) { const it = items.find((x) => x.id === p.id); if (it.day !== p.col) { it.day = p.col; draw(); } } };
-    const off = () => { window.removeEventListener('pointermove', pmove); window.removeEventListener('pointerup', pup); window.removeEventListener('pointercancel', pup); };
+    const pup = (ue) => { esDikey.stop(); esYatay.stop(); if (!pd) return; const p = pd; pd = null; if (!p.on) return; if (ue && ue.type === 'pointercancel') p.col = null; p.gh.remove(); p.el.classList.remove('pb-src'); board.querySelectorAll('.pb-col.over').forEach((x) => x.classList.remove('over')); if (p.col) { const it = items.find((x) => x.id === p.id); if (it.day !== p.col) { it.day = p.col; draw(); } } };
+    const off = () => { esDikey.stop(); esYatay.stop(); window.removeEventListener('pointermove', pmove); window.removeEventListener('pointerup', pup); window.removeEventListener('pointercancel', pup); };
     window.addEventListener('pointermove', pmove, { passive: false }); window.addEventListener('pointerup', pup); window.addEventListener('pointercancel', pup);
     q('[data-addday]').onclick = () => { const last = days.map((g) => g.tarih).filter(Boolean).sort().pop(); const t = last ? addD(last, 7) : ''; days.push({ id: uid(), ad: `${days.filter((g) => !g.std).length + 2}. Etap`, tarih: t, auto: false }); draw(); board.lastElementChild.scrollIntoView({ block: 'nearest', inline: 'end', behavior: 'smooth' }); };
     q('#pg_hb').onchange = () => { hb = q('#pg_hb').value; q('[data-g="hb"]').textContent = gunAdi(hb); const nd = programDays(hb); if (nd) days.forEach((g) => { if (g.std) { g.tarih = nd[g.std]; relabel(g); } }); draw(); };
