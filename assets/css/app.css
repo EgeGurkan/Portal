@@ -1348,3 +1348,73 @@ html.layer-lock, html.layer-lock body { overflow: hidden; }
 .tp-new { display: block; font-size: 10.5px; font-weight: 600; opacity: .7; text-transform: uppercase; letter-spacing: .03em; }
 .plan-card .ek-t { cursor: pointer; }
 .plan-card .ek-t:hover b { text-decoration: underline; }
+
+/* ---------- v2.18: üst bar tek satır, tablet / telefon düzeltmeleri ---------- */
+.topbar .radar-pill, .topbar .save-state, .topbar .save-state span, .clock, .user-btn .meta b, .user-btn .meta small, .vekalet-pill { white-space: nowrap; }
+.topbar .radar-pill, .topbar .save-state, .user-btn, .top-actions > * { flex-shrink: 0; }
+.search-trigger { min-width: 0; flex: 1 1 auto; max-width: 420px; }
+.top-actions { flex-shrink: 0; }
+.search-trigger { flex-basis: 120px; }
+.save-state { flex-direction: row; align-items: center; gap: 8px; }
+@media (max-width: 1680px) { .user-btn .meta { display: none; } .user-btn { padding: 2px; } }
+@media (max-width: 1560px) { .clock { display: none; } }
+@media (max-width: 1440px) { .radar-pill .rl { display: none; } .save-state .ss-2 { display: none; } }
+@media (max-width: 1100px) { .search-trigger .kbd-wrap { display: none; } }
+/* Kart başlıklarında sayı rozeti başlıkla aynı satırda kalır */
+.card-head { flex-wrap: wrap; row-gap: 8px; }
+.card-head h3 { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: nowrap; }
+.card-head h3 .count-pill { flex: none; }
+.card-head h3 > svg { flex: none; }
+.plan-card .card-head h3 { flex: 1 1 auto; }
+.plan-card .card-head .actions { margin-left: auto; }
+/* Sekmeler, tablolar ve formlar dar ekranda taşmaz */
+.tabs { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.tabs::-webkit-scrollbar { display: none; }
+.tabs button, .tabs .tab { white-space: nowrap; flex-shrink: 0; }
+/* Tablet ve masaüstünde sekmeler sığmazsa alt satıra geçer (gizli kalmaz); telefonda kaydırılır */
+@media (min-width: 641px) { .tabs { flex-wrap: wrap; overflow-x: visible; row-gap: 2px; } }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+.content { min-width: 0; }
+img, svg, iframe { max-width: 100%; }
+@media (max-width: 1100px) { .grid.g-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .grid.g-4, .grid.g-3, .grid.g-2 { grid-template-columns: minmax(0, 1fr); } .page-head { flex-wrap: wrap; gap: 10px; } .page-head .actions { flex-wrap: wrap; } }
+/* Tadilat programı panosu */
+.pb-top { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.pb-top .field { margin: 0; min-width: 200px; }
+.pb-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
+.pb-col { border: 1px solid var(--border); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; background: var(--surface); min-width: 0; }
+.pb-col.over { border-color: var(--primary, var(--s1)); box-shadow: 0 0 0 2px color-mix(in srgb, var(--s1) 30%, transparent); }
+.pb-head { display: flex; gap: 6px; align-items: center; }
+.pb-name { font-weight: 700; height: 34px; }
+.pb-items { display: flex; flex-direction: column; gap: 6px; min-height: 40px; }
+.pb-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: center; padding: 6px 6px 6px 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); cursor: grab; }
+.pb-item.off { opacity: .5; }
+.pb-item .check { min-width: 0; }
+.pb-item .check span { overflow: hidden; text-overflow: ellipsis; }
+.pb-item .select { max-width: 120px; height: 30px; font-size: 12px; padding: 0 6px; }
+.pb-add .select { width: 100%; height: 32px; font-size: 12.5px; }
+.pb-empty { margin: 4px 0; font-size: 12.5px; }
+@media (max-width: 640px) { .pb-board { grid-template-columns: minmax(0, 1fr); } .pb-item .select { max-width: 104px; } }
+/* Performans ve iş yükü */
+.pf-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.pf-filters .field { margin: 0; }
+.pf-legend { margin-left: auto; font-size: 12px; flex-wrap: wrap; }
+.pf-bar { display: flex; height: 12px; border-radius: 99px; overflow: hidden; background: var(--surface-3); min-width: 6px; }
+.pf-bar i { display: block; height: 100%; }
+.pf-table td { vertical-align: middle; }
+.row-field { display: grid; grid-template-columns: minmax(0, 1fr) 110px; align-items: center; gap: 10px; margin: 6px 0; }
+.row-field label { margin: 0; font-weight: 500; }
+.search-trigger .grow { min-width: 0; flex: 1 1 auto; }
+.search-trigger > svg { flex: none; }
+.chip-row { flex-wrap: wrap; min-width: 0; }
+.chip-link { max-width: 100%; min-width: 0; }
+.chip-link > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+@media (max-width: 1180px) { .topbar { gap: 6px; padding: 0 12px; } .top-actions { gap: 2px; } .save-state { padding: 0 6px; } }.plan-grid.grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); }
+.plan-card .ek-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto auto; align-items: center; gap: 8px; }
+.plan-card .ek-t { min-width: 0; }
+.plan-card .ek-t b, .plan-card .ek-t small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }.pb-item { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "chk rm" "mv mv"; row-gap: 6px; }
+.pb-item .check { grid-area: chk; font-weight: 600; }
+.pb-item .check span { white-space: normal; overflow: visible; }
+.pb-item [data-move] { grid-area: mv; max-width: none !important; width: 100%; }
+.pb-item [data-rm] { grid-area: rm; }
+.pb-item .badge { font-size: 10.5px; padding: 1px 6px; font-weight: 600; }

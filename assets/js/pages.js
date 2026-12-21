@@ -447,8 +447,8 @@
           L('devam-eden-projeler', 'Devam Eden Projeler', { ds: 'projeler', filter: (r) => r.statu === 'Devam Ediyor', chips: { key: 'tur' } }),
           L('tamamlanan-projeler', 'Tamamlanan Projeler', { ds: 'projeler', filter: (r) => r.statu === 'Proje Tamamlandı', chips: { key: 'tur' } }),
           L('tum-projeler', 'Tüm Projeler', { ds: 'projeler', chips: { key: 'statu' }, modes: ['table', 'board'], board: boardProje }),
-          L('tadilat-programi', 'Haftalık Tadilat Programı', { href: '#/tadilat-programi', isNew: true, kw: 'haftalık program pazartesi eklenen değişen tarih tadilat mail' }),
           L('proje-tarihleri', 'Proje Tarihleri', { ds: 'projeler', kw: 'takvim etap hedef bitiş geçici kabul', cols: [C('kod', 'Proje Kodu', 'link'), C('ad', 'Proje Adı', 'strong', { w: 280 }), C('statu', 'Statü', 'badge'), C('baslangic', 'Başlangıç', 'date'), C('etapTarihi', 'Etap Tarihi', 'date'), C('hedefBitis', 'Hedef Bitiş', 'date'), C('sonStatu', 'Son Statü', 'date'), C('hizmeteBaslama', 'Hizmete Başlama', 'date'), C('gecici', 'Geçici Kabul', 'date'), C('sure', 'Süre (gün)', 'int', { value: (r) => daysBetween(r.baslangic, r.sonStatu) })] }),
+          L('tadilat-programi', 'Haftalık Tadilat Programı', { href: '#/tadilat-programi', isNew: true, kw: 'haftalık program pazartesi eklenen değişen tarih tadilat mail' }),
         ]),
         G('Faturalar', 'receipt', [
           L('aksiyon-bekleyen-faturalarim', 'Aksiyon Bekleyen Faturalarım', { kw: 'onay ödeme kontrol', ds: 'faturalar', filter: (r) => !!faCan(r), desc: 'Kontrolünüzü veya onayınızı bekleyen faturalar: bilgileri kontrol edin, gönderilecek yeri seçip gönderin.', bulk: [faBulk('Gönder', 'send')] }),
@@ -458,6 +458,7 @@
         G('İnşaat Raporları', 'chart', [
           L('butce-raporu', 'Bütçe Raporu', { report: 'butce' }),
           L('proje-durum-raporu', 'Proje Durum Raporu', { report: 'projeDurum' }),
+          L('performans', 'Performans ve İş Yükü', { href: '#/performans', yonetici: true, isNew: true, kw: 'performans iş yükü m2 tadilat çalışan kapasite doluluk takip yönetici' }),
           L('gayrimenkul-kullanim', 'Gayrimenkul Kullanım Bilgileri', { report: 'gmKullanim' }),
           L('fatura-gider-raporu', 'Fatura Gider Raporu', { report: 'faturaGider' }),
         ]),
@@ -959,33 +960,73 @@
       saveZ(p, list, z0 ? 'Zaman çizelgesi kaydı güncellendi' : `<b>${esc(rec.baslik)}</b> ${fmtGun(rec.tarih)} tarihine eklendi`); m.close(); onDone && onDone();
     };
   }
-  // Hizmete başlama tarihine göre tadilat programı (Cuma / Cumartesi / Pazar) oluşturur; aynı türdeki kayıtların tarihini günceller
+  // Tadilat programı panosu: varsayılan Cuma / Cumartesi / Pazar; günler yeniden adlandırılır, eklenir (etaplı işler için özel tarih), silinir;
+  // her iş başka güne taşınır (seçim kutusu veya sürükle-bırak) ya da programdan çıkarılır. Aynı türdeki yakın kayıtların tarihi güncellenir.
   function programDialog(p, onDone) {
     if (!can('insaat')) { YETKI.deny('insaat'); return; }
-    let hb = p.hizmeteBaslama || ''; let d = programDays(hb) || { cuma: '', cmt: '', pazar: '' };
-    // Yalnızca programın kendi kayıtları veya hizmete başlamaya yakın, tamamlanmamış aynı türdeki kayıtlar güncellenir (ör. eski söküm kaydı taşınmaz)
-    const match = (list, tur, h) => list.find((x) => x.tur === tur && !['İptal', 'Tamamlandı'].includes(x.durum) && (x.prog || (h && x.tarih >= addD(h, -10))));
-    const has = (tur) => match(zList(p), tur, hb);
+    let hb = p.hizmeteBaslama || '';
+    const match = (list, tur, h, used) => list.find((x) => !used.has(x) && x.tur === tur && !['İptal', 'Tamamlandı'].includes(x.durum) && (x.prog || (h && x.tarih >= addD(h, -10))));
+    const has = (tur) => match(zList(p), tur, hb, new Set());
+    const uid = () => 'g' + Math.random().toString(36).slice(2, 8);
+    const d0 = programDays(hb) || { cuma: '', cmt: '', pazar: '' };
+    const saved = DB.LS.get(`program.${p.kod}`, null);
+    let days, items;
+    if (saved && saved.hb === hb && Array.isArray(saved.days)) { days = saved.days; items = saved.items; } else {
+      days = Object.entries(PGUN).map(([k, l]) => ({ id: k, ad: l, tarih: d0[k], std: k, auto: true }));
+      items = PROGRAM.map(([tur, gun, baslik]) => ({ id: uid(), tur, baslik, day: gun, on: true, saat: tur === 'Temizlik' ? 'Akşam' : '' }));
+    }
     const foot = document.createElement('div'); foot.style.display = 'contents';
-    foot.innerHTML = `<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>${icon('zap', 'sm')}Programı Oluştur</button>`;
-    const m = modal({ title: 'Tadilat Programı Oluştur', icon: 'zap', wide: true, body: `<p class="muted" style="margin-top:0">Hizmete başlamadan önceki son hafta sonu: <b>Cuma</b> mobilya, reklam, folyo, perde · <b>Cumartesi</b> elektrik, mekanik, kiralık kasa · <b>Pazar</b> BT ve inşaat ekibi (son gün) · <b>Pazar akşamı</b> temizlik. Tarihleri değiştirebilirsiniz; aynı türde kayıt varsa tarihi güncellenir.</p>
-      <div class="form-grid" style="grid-template-columns:repeat(4,minmax(0,1fr))"><div class="field"><label for="pg_hb">Hizmete Başlama <span class="req">*</span></label><input class="input" type="date" id="pg_hb" value="${esc(hb)}"><small class="muted" data-g="hb">${esc(gunAdi(hb))}</small></div>${Object.entries(PGUN).map(([k, l]) => `<div class="field"><label for="pg_${k}">${l}</label><input class="input" type="date" id="pg_${k}" value="${esc(d[k])}"><small class="muted" data-g="${k}">${esc(gunAdi(d[k]))}</small></div>`).join('')}</div>
-      <div class="prog-pick">${Object.entries(PGUN).map(([k, l]) => `<div class="prog-col"><b>${l}</b>${PROGRAM.filter((x) => x[1] === k).map(([tur]) => `<label class="check"><input type="checkbox" data-pt="${esc(tur)}" checked> ${esc(tur)}${tur === 'Temizlik' ? ' <small class="muted">(akşam)</small>' : ''}${has(tur) ? ' <span class="badge info plain">güncellenir</span>' : ''}</label>`).join('')}</div>`).join('')}</div>`, foot });
-    const q = (s) => m.el.querySelector(s);
-    const syncG = () => ['hb', 'cuma', 'cmt', 'pazar'].forEach((k) => { q(`[data-g="${k}"]`).textContent = gunAdi(q(`#pg_${k}`).value); });
-    q('#pg_hb').onchange = () => { const nd = programDays(q('#pg_hb').value); if (nd) Object.keys(PGUN).forEach((k) => { q(`#pg_${k}`).value = nd[k]; }); syncG(); };
-    m.el.addEventListener('input', syncG);
+    foot.innerHTML = `<button class="btn btn-ghost" data-reset style="margin-right:auto">${icon('refresh', 'sm')}Varsayılana Dön</button><button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>${icon('zap', 'sm')}Programı Oluştur</button>`;
+    const m = modal({ title: 'Tadilat Programı Oluştur', icon: 'zap', wide: true, body: `<p class="muted" style="margin-top:0">Varsayılan: hizmete başlamadan önceki son hafta sonu (<b>Cuma</b> mobilya, reklam, folyo, perde · <b>Cumartesi</b> elektrik, mekanik, kiralık kasa · <b>Pazar</b> BT, inşaat, akşam temizlik). Gün adlarını değiştirebilir, etaplı işler için <b>özel tarihli gün</b> ekleyebilir, işleri başka güne taşıyabilir veya kaldırabilirsiniz.</p>
+      <div class="pb-top"><div class="field"><label for="pg_hb">Hizmete Başlama <span class="req">*</span></label><input class="input" type="date" id="pg_hb" value="${esc(hb)}"><small class="muted" data-g="hb">${esc(gunAdi(hb))}</small></div><button class="btn" type="button" data-addday>${icon('plus', 'sm')}Gün Ekle</button></div>
+      <div class="pb-board" data-board></div>`, foot });
+    const q = (x) => m.el.querySelector(x); const board = q('[data-board]');
+    const dayOpts = (cur) => days.map((g) => `<option value="${g.id}" ${g.id === cur ? 'selected' : ''}>${esc(g.ad || 'Gün')}${g.tarih ? ` · ${fmtDate(g.tarih)}` : ''}</option>`).join('');
+    function draw() {
+      board.innerHTML = days.map((g) => { const xs = items.filter((x) => x.day === g.id); return `<div class="pb-col" data-day="${g.id}">
+        <div class="pb-head"><input class="input pb-name" data-dname="${g.id}" value="${esc(g.ad)}" placeholder="Gün adı (ör. 2. Etap)" aria-label="Gün adı">${days.length > 1 ? `<button class="icon-btn sm" type="button" data-delday="${g.id}" title="Günü kaldır (işleri ilk güne taşınır)">${icon('x', 'sm')}</button>` : ''}</div>
+        <div class="field" style="margin:0"><input class="input" type="date" data-ddate="${g.id}" value="${esc(g.tarih)}"><small class="muted">${esc(gunAdi(g.tarih)) || 'Tarih seçin'}</small></div>
+        <div class="pb-items">${xs.map((x) => `<div class="pb-item ${x.on ? '' : 'off'}" draggable="true" data-item="${x.id}"><label class="check"><input type="checkbox" data-on="${x.id}" ${x.on ? 'checked' : ''}> <span>${esc(x.tur)}${x.saat ? ` <small class="muted">(${esc(x.saat.toLowerCase())})</small>` : ''}${has(x.tur) ? ' <span class="badge info plain">güncellenir</span>' : ''}</span></label><select class="select select-sm" data-move="${x.id}" title="Başka güne taşı" aria-label="Gün">${dayOpts(g.id)}</select><button class="icon-btn sm" type="button" data-rm="${x.id}" title="Programdan kaldır">${icon('trash', 'sm')}</button></div>`).join('') || '<p class="muted pb-empty">İş yok. Başka günden taşıyın veya ekleyin.</p>'}</div>
+        <div class="pb-add"><select class="select select-sm" data-addsel="${g.id}"><option value="">+ İş ekle…</option>${ZTUR.filter((t) => t !== 'Kibele Sipariş').map((t) => `<option>${esc(t)}</option>`).join('')}</select></div></div>`; }).join('');
+    }
+    const persist = () => DB.LS.set(`program.${p.kod}`, { hb, days, items });
+    const relabel = (g) => { if (g.auto && g.tarih) g.ad = gunAdi(g.tarih); };
+    board.addEventListener('change', (e) => {
+      const t = e.target; const ds = t.dataset;
+      if (ds.ddate) { const g = days.find((x) => x.id === ds.ddate); g.tarih = t.value; relabel(g); draw(); }
+      else if (ds.on) { items.find((x) => x.id === ds.on).on = t.checked; draw(); }
+      else if (ds.move) { items.find((x) => x.id === ds.move).day = t.value; draw(); }
+      else if (ds.addsel && t.value) { const tur = t.value; const pr = PROGRAM.find((x) => x[0] === tur); items.push({ id: uid(), tur, baslik: pr ? pr[2] : tur, day: ds.addsel, on: true, saat: '' }); draw(); }
+    });
+    board.addEventListener('input', (e) => { const id = e.target.dataset.dname; if (id) { const g = days.find((x) => x.id === id); g.ad = e.target.value; g.auto = false; board.querySelectorAll('[data-move] option').forEach((o) => { if (o.value === id) o.textContent = `${g.ad || 'Gün'}${g.tarih ? ` · ${fmtDate(g.tarih)}` : ''}`; }); } });
+    board.addEventListener('click', (e) => {
+      const rm = e.target.closest('[data-rm]'); if (rm) { items = items.filter((x) => x.id !== rm.dataset.rm); draw(); return; }
+      const dd = e.target.closest('[data-delday]'); if (dd) { const id = dd.dataset.delday; days = days.filter((x) => x.id !== id); items.forEach((x) => { if (x.day === id) x.day = days[0].id; }); draw(); }
+    });
+    // Sürükle-bırak (masaüstü); dokunmatik ekranda gün seçim kutusu kullanılır
+    let dragId = null;
+    board.addEventListener('dragstart', (e) => { const it = e.target.closest('[data-item]'); if (it) { dragId = it.dataset.item; e.dataTransfer.effectAllowed = 'move'; } });
+    board.addEventListener('dragover', (e) => { const c = e.target.closest('[data-day]'); if (c && dragId) { e.preventDefault(); c.classList.add('over'); } });
+    board.addEventListener('dragleave', (e) => { const c = e.target.closest('[data-day]'); if (c && !c.contains(e.relatedTarget)) c.classList.remove('over'); });
+    board.addEventListener('drop', (e) => { const c = e.target.closest('[data-day]'); if (!c || !dragId) return; e.preventDefault(); items.find((x) => x.id === dragId).day = c.dataset.day; dragId = null; draw(); });
+    q('[data-addday]').onclick = () => { const last = days.map((g) => g.tarih).filter(Boolean).sort().pop(); const t = last ? addD(last, 7) : ''; days.push({ id: uid(), ad: `${days.filter((g) => !g.std).length + 2}. Etap`, tarih: t, auto: false }); draw(); board.lastElementChild.scrollIntoView({ block: 'nearest', inline: 'end', behavior: 'smooth' }); };
+    q('#pg_hb').onchange = () => { hb = q('#pg_hb').value; q('[data-g="hb"]').textContent = gunAdi(hb); const nd = programDays(hb); if (nd) days.forEach((g) => { if (g.std) { g.tarih = nd[g.std]; relabel(g); } }); draw(); };
+    foot.querySelector('[data-reset]').onclick = () => { DB.LS.del(`program.${p.kod}`); const nd = programDays(hb) || d0; days = Object.entries(PGUN).map(([k, l]) => ({ id: k, ad: l, tarih: nd[k], std: k, auto: true })); items = PROGRAM.map(([tur, gun, baslik]) => ({ id: uid(), tur, baslik, day: gun, on: true, saat: tur === 'Temizlik' ? 'Akşam' : '' })); draw(); };
+    draw();
     foot.querySelector('[data-ok]').onclick = () => {
-      hb = q('#pg_hb').value; if (!hb) { q('#pg_hb').classList.add('invalid'); toast('Hizmete başlama tarihini girin', { type: 'error' }); return; }
-      d = { cuma: q('#pg_cuma').value, cmt: q('#pg_cmt').value, pazar: q('#pg_pazar').value };
-      const list = zList(p).map((x) => ({ ...x })); const forms = kibeleOf(p); let yeni = 0, guncel = 0;
-      PROGRAM.forEach(([tur, gun, baslik]) => {
-        if (!q(`[data-pt="${tur}"]`).checked || !d[gun]) return;
-        const ex = match(list, tur, hb);
-        if (ex) { ex.tarih = d[gun]; ex.prog = true; if (tur === 'Temizlik') ex.saat = ex.saat || 'Akşam'; guncel++; return; }
-        const f = forms.find((s) => turOf(s.konu) === tur && !list.some((x) => x.talNo === s.talNo));
-        list.push({ id: 'Z' + Date.now().toString(36) + yeni, tur, baslik, tarih: d[gun], saat: tur === 'Temizlik' ? 'Akşam' : '', firma: '', eposta: '', talNo: f ? f.talNo : '', not: '', durum: 'Planlandı', prog: true }); yeni++;
+      if (!hb) { q('#pg_hb').classList.add('invalid'); toast('Hizmete başlama tarihini girin', { type: 'error' }); return; }
+      const act = items.filter((x) => x.on); const noDate = act.filter((x) => !(days.find((g) => g.id === x.day) || {}).tarih);
+      if (noDate.length) { toast(`Tarihi seçilmemiş gün var: ${noDate.map((x) => esc(x.tur)).join(', ')}`, { type: 'error' }); return; }
+      const list = zList(p).map((x) => ({ ...x })); const forms = kibeleOf(p); const used = new Set(); let yeni = 0, guncel = 0;
+      act.forEach((x) => {
+        const g = days.find((y) => y.id === x.day); const gun = g.ad && g.ad !== gunAdi(g.tarih) ? g.ad : '';
+        const ex = match(list, x.tur, hb, used);
+        if (ex) { used.add(ex); ex.tarih = g.tarih; ex.prog = true; ex.gun = gun; if (x.saat) ex.saat = ex.saat || x.saat; guncel++; return; }
+        const f = forms.find((s) => turOf(s.konu) === x.tur && !list.some((z) => z.talNo === s.talNo));
+        const rec = { id: 'Z' + Date.now().toString(36) + yeni, tur: x.tur, baslik: x.baslik + (gun ? ` (${gun})` : ''), tarih: g.tarih, saat: x.saat, firma: '', eposta: '', talNo: f ? f.talNo : '', not: '', durum: 'Planlandı', prog: true, gun };
+        list.push(rec); used.add(rec); yeni++;
       });
+      persist();
       DB.update('projeler', p.kod, { zaman: list, ...(hb !== p.hizmeteBaslama ? { hizmeteBaslama: hb } : {}) });
       m.close(); APP.undoToast(`Tadilat programı oluşturuldu: ${yeni} yeni kayıt, ${guncel} kayıt güncellendi`, () => APP.rerender()); onDone && onDone();
     };
@@ -1003,8 +1044,11 @@
     L.push(`●Şube: Şubenin ${d.cuma ? fmtGun(d.cuma) : '…'} günü mesai bitiminden itibaren açık tutulması, emniyet birimlerine ve alarm firmasına bilgi verilmesi, çalışma izninin alınması, kişisel eşyaların kaldırılması ve Pazar günü akşamı için temizlik organize edilmesi,`);
     // [etiket, zaman çizelgesi türü, program günü (her zaman yazılır) veya null (yalnızca kayıt varsa), ek not]
     [['Elektrik', 'Elektrik', 'cmt'], ['Mekanik', 'Mekanik', 'cmt'], ['BT', 'BT', 'pazar', " (NOT: Bu işlemler sebebiyle diğer alanlar etkileniyorsa BT'ye açıklayıcı şekilde revizyon bulutu ile bilgi verilmelidir.)"], ['Bankamatik', 'Bankamatik', null], ['DHB', 'DHB', null], ['Reklam', 'Reklam', null], ['Mobilya', 'Mobilya', null], ['Folyo', 'Folyo', null], ['Perde', 'Perde', null], ['Kasa', 'Kiralık Kasa', null], ['Yüklenici', 'İnşaat', 'pazar']].forEach(([lab, tur, gun, ek]) => {
-      const t = gun ? dt(tur, gun) : (of(tur) || {}).tarih; if (!t) return;
-      L.push(`●${lab}: ${fmtGun(t)} tarihinde projeye göre işlemlerin tamamlanması,${ek || ''}`);
+      // Programdaki tüm kayıtlar (etaplı işlerde birden fazla tarih); yoksa en son kayıt veya varsayılan program günü
+      const xs = zs.filter((x) => x.tur === tur && x.tarih); const px = xs.filter((x) => x.prog);
+      const sec = px.length ? px : xs.length ? [xs.sort((a, b) => (a.tarih < b.tarih ? 1 : -1))[0]] : gun && d[gun] ? [{ tarih: d[gun] }] : [];
+      const ts = [...new Set(sec.sort((a, b) => (a.tarih < b.tarih ? -1 : 1)).map((x) => `${fmtGun(x.tarih)}${x.gun && x.gun !== gunAdi(x.tarih) ? ` (${x.gun})` : ''}`))]; if (!ts.length) return;
+      L.push(`●${lab}: ${ts.join(' ve ')} ${ts.length > 1 ? 'tarihlerinde' : 'tarihinde'} projeye göre işlemlerin tamamlanması,${ek || ''}`);
     });
     L.push('Konusunda bilgi edinilmesi ve gereği rica olunur.', '', 'İletişim');
     const kisi = (l, ad) => { const u = ad ? uOf(ad) : null; L.push(`${l}: ${ad || '—'}${u && u.telefon ? ` · ${u.telefon}` : ''}`); };
