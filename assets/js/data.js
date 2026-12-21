@@ -378,7 +378,7 @@
 
   /* ---------------- Satın Alma (Kibele) ---------------- */
   const SA_DURUM = [
-    ['Taslak olarak kaydedildi', 'Taslak'], ['Onayda bekliyor', 'Onay'], ['Satın Alma Kararı Onayda', 'Onay'], ['İhale Onayı Bekleniyor', 'Onay'],
+    ['Taslak olarak kaydedildi', 'Taslak'], ['Revizyon Bekleniyor', 'Taslak'], ['Onayda bekliyor', 'Onay'], ['Satın Alma Kararı Onayda', 'Onay'], ['İhale Onayı Bekleniyor', 'Onay'],
     ['Teklif Bekleniyor', 'Teklif'], ['Teklif Süresi Sona Erdi', 'Teklif'], ['Satın Almacı Atandı', 'Satın Alma'], ['Doğrudan Alım Yetkisi Onaylandı', 'Satın Alma'],
     ['Sipariş Taslağı Oluşturuldu', 'Sipariş'], ['Sipariş Onaylandı', 'Sipariş'], ['Satın Alma Tamamlandı - Otomatik Sipariş Verildi', 'Tamamlandı'],
     ['Geri çekildi', 'İptal'], ['İptal Edildi', 'İptal'],
@@ -663,9 +663,21 @@
   // Eksik alanlı (içe aktarılmış) kayıtların ekranları bozmaması için zorunlu alanları tamamla
   const ARR_FIELDS = { subeler: ['reklamlar'], binalar: ['katlar'], gayrimenkuller: ['malikler'], satinAlma: ['kalemler', 'tarihce'], gorevler: ['yorumlar'], projeler: ['zaman'] };
   // Hesaplanan alanlar (ör. yangın 2007 / 2026 sonucu): modüller kendi hesaplayıcısını ekler; yükleme, ekleme ve güncellemede çalışır
+  let DEMO = null;
   const COMPUTED = {};
   const compute = (ds, r) => { if (COMPUTED[ds] && r) { try { COMPUTED[ds](r); } catch (e) { /* hesap hatası kaydı bozmaz */ } } return r; };
+  // Kayıt numaraları, kodlar ve sayı alanları ekranda bağlantı / ölçü olarak da kullanılır: Excel'den gelen dosyada
+  // bu alanlara işaretleme (< > " ` ) yazılmışsa temizlenir. Ad, açıklama gibi serbest metinler aynen kalır.
+  const KOD_ALAN = /^(no|id|kod|sicil)$|(No|Id|Kod|Kodu|Sicil)$/;
+  let sayiAlan = null;
+  function temizle(r, d = 0) {
+    if (!r || typeof r !== 'object' || d > 3) return r;
+    if (!sayiAlan && DEMO) { const n = new Set(), m = new Set(); const gez = (o) => Object.entries(o).forEach(([k, v]) => { if (typeof v === 'number') n.add(k); else if (typeof v === 'string' && v) m.add(k); else if (v && typeof v === 'object') gez(v); }); Object.values(DEMO).forEach((rows) => rows.slice(0, 60).forEach(gez)); m.forEach((k) => n.delete(k)); sayiAlan = n; }
+    Object.keys(r).forEach((k) => { const v = r[k]; if (typeof v === 'string') { if ((KOD_ALAN.test(k) || (sayiAlan && sayiAlan.has(k))) && /[<>"`]/.test(v)) r[k] = v.replace(/[<>"`]/g, ''); } else if (v && typeof v === 'object') temizle(v, d + 1); });
+    return r;
+  }
   function normalize(ds, r) {
+    temizle(r);
     if (ds === 'projeler' && PROJE_TUR_ESKI[r.tur]) r.tur = PROJE_TUR_ESKI[r.tur];
     compute(ds, r);
     (ARR_FIELDS[ds] || []).forEach((f) => { if (!Array.isArray(r[f])) r[f] = []; });
@@ -683,7 +695,7 @@
      İleride SQL/REST'e geçişte yalnızca bu bölüm (STORE) değiştirilir. */
   const DATA_VER = 5;
   if (LS.get('dataVer', 0) !== DATA_VER) { ['added', 'edits', 'recent', 'read', 'snapshot'].forEach(LS.del); LS.set('dataVer', DATA_VER); }
-  const DEMO = JSON.parse(JSON.stringify(DS));
+  DEMO = JSON.parse(JSON.stringify(DS));
   Object.keys(DS).forEach((k) => { DS[k].length = 0; });
 
   const IDB_NAME = 'isleyis-portal', IDB_STORE = 'veri';
@@ -806,7 +818,7 @@
     if (ex) {
       const patch = {}; Object.keys(rec).forEach((k) => { if (k !== key && !(skipEmpty && (rec[k] === '' || rec[k] == null))) patch[k] = rec[k]; });
       if (ds === 'satinAlma' && patch.durum) patch.phase = SA_PHASE[patch.durum] || ex.phase;
-      if (Object.keys(patch).length) update(ds, id, patch);
+      if (Object.keys(patch).length) update(ds, id, temizle(patch));
       return 'guncellendi';
     }
     rec[key] = id; add(ds, normalize(ds, rec)); return 'eklendi';

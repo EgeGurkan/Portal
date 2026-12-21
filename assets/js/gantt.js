@@ -8,7 +8,8 @@
   const { esc, icon, toast, fmtDate } = UI;
   const LS = DB.LS;
   const DAY = 864e5;
-  const dn = (s) => (s && /^\d{4}-\d{2}-\d{2}/.test(String(s)) ? Math.round(new Date(`${String(s).slice(0, 10)}T12:00`).getTime() / DAY) : null);
+  // Geçersiz tarih (ör. Excel'den gelen 2026-13-45) yok sayılır; NaN döngüleri kilitlemesin
+  const dn = (s) => { if (!s || !/^\d{4}-\d{2}-\d{2}/.test(String(s))) return null; const n = Math.round(new Date(`${String(s).slice(0, 10)}T12:00`).getTime() / DAY); return Number.isFinite(n) ? n : null; };
   const ds = (n) => DB.iso(new Date(n * DAY + 12 * 36e5));
   const AY = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
   const GUN = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
@@ -20,8 +21,8 @@
   const AVC = ['#f2c4b5', '#c8d6f5', '#cde8d6', '#f5e3a8', '#e9c8e6', '#d5d0f2', '#c4e6ea', '#f0d0c0'];
   const avc = (s) => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return AVC[h % AVC.length]; };
   const today = () => dn(DB.TODAY ? DB.iso(DB.TODAY) : DB.iso(new Date()));
-  const mondayOf = (n) => { let m = n; while (new Date(m * DAY + 12 * 36e5).getDay() !== 1) m--; return m; };
-  const items = (p) => (Array.isArray(p.zaman) ? p.zaman : []).filter((z) => z.tarih && z.durum !== 'İptal');
+  const mondayOf = (n) => { let m = n; if (!Number.isFinite(m)) return today(); while (new Date(m * DAY + 12 * 36e5).getDay() !== 1) m--; return m; };
+  const items = (p) => (Array.isArray(p.zaman) ? p.zaman : []).filter((z) => dn(z.tarih) != null && z.durum !== 'İptal');
   const endOf = (z) => Math.max(dn(z.tarih), dn(z.bitis) || dn(z.tarih));
   const pEnd = (p) => Math.max(dn(p.hedefBitis) || dn(p.baslangic) || 0, ...items(p).map(endOf));
   const pStart = (p) => Math.min(dn(p.baslangic) || Infinity, ...items(p).map((z) => dn(z.tarih)));
@@ -102,9 +103,9 @@
     function apply(el, dd, mode) {
       const p = DB.get('projeler', el.dataset.p); if (!p || !dd) return;
       if (el.dataset.drag === 'p') {
-        const a = dn(p.baslangic), b = dn(p.hedefBitis) ?? a;
+        const a = dn(p.baslangic) ?? pStart(p), b = dn(p.hedefBitis) ?? pEnd(p); if (!Number.isFinite(a) || !Number.isFinite(b)) return;
         if (mode === 'move') {
-          const z = (Array.isArray(p.zaman) ? p.zaman : []).map((x) => ({ ...x, tarih: x.tarih ? ds(dn(x.tarih) + dd) : x.tarih, bitis: x.bitis ? ds(dn(x.bitis) + dd) : x.bitis }));
+          const z = (Array.isArray(p.zaman) ? p.zaman : []).map((x) => ({ ...x, tarih: dn(x.tarih) != null ? ds(dn(x.tarih) + dd) : x.tarih, bitis: dn(x.bitis) != null ? ds(dn(x.bitis) + dd) : x.bitis }));
           commit(p, { baslangic: ds(a + dd), hedefBitis: ds(b + dd), zaman: z }, `<b>${esc(p.ad)}</b> ve işleri ${Math.abs(dd)} gün ${dd > 0 ? 'ileri' : 'geri'} alındı`);
         } else if (mode === 'l') { const na = Math.min(b, a + dd); commit(p, { baslangic: ds(na) }, `Proje başlangıcı ${fmtDate(ds(na))} oldu`); }
         else { const nb = Math.max(a, b + dd); commit(p, { hedefBitis: ds(nb) }, `Hedef bitiş ${fmtDate(ds(nb))} oldu`); }

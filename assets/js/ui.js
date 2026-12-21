@@ -341,8 +341,8 @@
     if (window.L) return Promise.resolve(window.L);
     if (leafletP) return leafletP;
     leafletP = new Promise((res, rej) => {
-      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; document.head.appendChild(css);
-      const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js';
+      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; css.integrity = 'sha512-h9FcoyWjHcOcmEVkxOfTLnmZFWIH0iZhZT1H2TbOq55xssQGEJHEaIm+PgoUaZbRvQTNTluNOEfb1ZRy6D3BOw=='; css.crossOrigin = 'anonymous'; document.head.appendChild(css);
+      const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'; s.integrity = 'sha512-puJW3E/qXDqYp9IfhAI54BJEaWIfloJ7JWs7OeD5i6ruC9JZL1gERT1wjtwXFlh7CjE7ZJ+/vcRZRkIYIb6p4g=='; s.crossOrigin = 'anonymous';
       s.onload = () => res(window.L); s.onerror = () => { leafletP = null; rej(new Error('Harita kütüphanesi yüklenemedi')); };
       document.head.appendChild(s);
       setTimeout(() => { if (!window.L) { leafletP = null; rej(new Error('zaman aşımı')); } }, 9000);
@@ -655,7 +655,7 @@
         const cb = e.target.closest('input[type=checkbox]');
         const tr = e.target.closest('tr[data-id]'); if (!tr) return;
         if (cb) { e.stopPropagation(); cb.checked ? st.sel.add(tr.dataset.id) : st.sel.delete(tr.dataset.id); tr.classList.toggle('selected', cb.checked); renderBulk(); syncAll(); return; }
-        if (e.target.closest('td.cb')) return;
+        if (e.target.closest('td.cb') || e.target.closest('a[href]')) return; // hücredeki bağlantı kendi sayfasına gider
         const r = o.rows().find((x) => keyOf(x) === tr.dataset.id); if (r && o.onRow) o.onRow(r);
       });
       tb.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('tr[data-id]')) e.target.click(); });
