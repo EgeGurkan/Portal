@@ -677,13 +677,13 @@
     let lastRows = [];
     function currentPage() { const s = (st.page - 1) * st.size; return lastRows.slice(s, s + st.size); }
     /* Alt toplam satırı: kayıt seçiliyse seçilenlerin, değilse ekrandaki filtreye uyan tüm kayıtların toplamı.
-       o.summary(rows) varsa (ör. projeler) tür / statü dağılımı ve m² gibi özet bilgiler de yanında gösterilir. */
+       o.summary(rows) varsa (ör. projeler) yalnızca seçili kayıtların tür / statü dağılımı ve m² özeti yanında gösterilir. */
     function renderTotals() {
       const tf = host.querySelector('tfoot'); if (!tf) return;
       const cs = cols(); const sums = cs.filter((c) => c.sum);
       const selRows = st.sel.size ? lastRows.filter((r) => st.sel.has(keyOf(r))) : [];
       const rows = selRows.length ? selRows : lastRows;
-      let extra = ''; try { extra = o.summary && rows.length ? o.summary(rows) : ''; } catch (e) { extra = ''; }
+      let extra = ''; try { extra = o.summary && selRows.length ? o.summary(selRows) : ''; } catch (e) { extra = ''; }
       if (!rows.length || (!sums.length && !extra)) { tf.innerHTML = ''; return; }
       const fi = cs.findIndex((c) => c.sum); const lead = fi < 0 ? cs.length : Math.max(1, fi);
       const tot = (c) => rows.reduce((s0, r) => s0 + (Number(rawVal(c, r)) || 0), 0);
