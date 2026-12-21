@@ -279,6 +279,11 @@
     card: (r) => { const s = sla(r); return `<div class="k-title">${esc(r.konu)}</div><div class="k-meta"><span>${esc(r.gorevNo)}</span>${badge(r.oncelik)}</div><div class="k-meta">${icon('store', 'sm')}${esc(r.servis)}</div><div class="k-meta">${icon('clock', 'sm')}${s ? `<span style="color:${s.late ? 'var(--danger)' : 'inherit'}">${esc(s.label)}</span>` : 'İptal'}</div>`; },
   };
   const ganttProje = (host, rows, ctx) => GANTT.projects(host, rows, ctx);
+  /* Liste alt toplamında özet: alan değerlerine göre adetler (çoktan aza) ve toplam m² */
+  const sumTags = (rows, k, short = (v) => v) => { const m = new Map(); rows.forEach((r) => { const v = r[k] || '—'; m.set(v, (m.get(v) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]).map(([v, n]) => `<span class="tot-tag">${esc(short(v))} <b>${fmtInt(n)}</b></span>`).join(''); };
+  const SUMMARY = {
+    projeler: (rows) => { const m2 = rows.reduce((s, r) => s + (Number(r.m2) || 0), 0); return `<span class="tot-grp">${sumTags(rows, 'tur', (v) => String(v).replace('Yeni Yer İnceleme / Değerlendirme', 'Yeni Yer İnc./Değ.'))}</span><span class="tot-grp">${sumTags(rows, 'statu', (v) => String(v).replace(/^Proje /, ''))}</span><span class="tot-grp"><span class="tot-tag">Toplam m² <b>${fmtNum(m2, 0)}</b></span></span>`; },
+  };
   const boardProje = {
     lanes: ['Proje Tanımlandı', 'Devam Ediyor', 'Beklemede', 'Proje Tamamlandı', 'Proje İptal'].map((k, i) => ({ key: k, label: k, color: [LANE_COL[0], LANE_COL[1], LANE_COL[2], LANE_COL[4], LANE_COL[5]][i] })),
     laneOf: (r) => r.statu,
@@ -679,7 +684,7 @@
       id: `${mid}.${lid}`, title: leaf.label, key: leaf.key || DB.KEYS[ds], keyLabel: KEY_LABEL[ds],
       onImport: canImport ? () => (!can(YETKI_DS(ds)) ? YETKI.deny(YETKI_DS(ds)) : importDialog(ds, leaf.cols || COLS[ds], leaf.label, () => { g.refresh(); APP.refreshNav(); })) : null,
       rows: leaf.rows || (() => (leaf.filter ? DB[ds].filter(leaf.filter) : DB[ds])),
-      columns: leaf.cols || COLS[ds], sort: leaf.sort, chips: leaf.chips, modes: leaf.modes, board: leaf.board, map: leaf.map, gantt: leaf.gantt,
+      columns: leaf.cols || COLS[ds], sort: leaf.sort, chips: leaf.chips, modes: leaf.modes, board: leaf.board, map: leaf.map, gantt: leaf.gantt, summary: leaf.summary || SUMMARY[ds],
       rowClass: leaf.rowClass, emptyText: leaf.emptyText,
       bulk: (leaf.bulk || []).concat(ds === 'faturalar' ? [{ label: 'Kibele ile Eşleştir', icon: 'link', fn: (sel, done) => { if (!can('fatura')) { YETKI.deny('fatura'); return; } const r = matchInvoices(sel, { force: true }); toast(r.n ? `${r.n} fatura Kibele formu ve projesiyle eşleştirildi` : 'Eşleştirilecek fatura bulunamadı (açıklamada talep / sipariş numarası yok veya zaten eşleşmiş)', { type: r.n ? '' : 'warn', ms: 6000 }); done(); } }] : []).concat(OZET_DS.includes(ds) ? [{ label: 'İş Özetine Ekle', icon: 'printer', fn: (sel, done) => { APP.addToOzet(ds, sel); done(); } }] : []),
       presets: leaf.rows ? [] : presetsFor(ds), initialPreset: params.view, lateFirst: leaf.rows ? null : LATE[ds], compare: COMPARE[ds],

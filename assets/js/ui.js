@@ -676,7 +676,20 @@
     }
     let lastRows = [];
     function currentPage() { const s = (st.page - 1) * st.size; return lastRows.slice(s, s + st.size); }
-    function syncAll() { const all = host.querySelector('[data-all]'); if (!all) return; const pr = currentPage(); all.checked = pr.length > 0 && pr.every((r) => st.sel.has(keyOf(r))); all.indeterminate = !all.checked && pr.some((r) => st.sel.has(keyOf(r))); }
+    /* Alt toplam satırı: kayıt seçiliyse seçilenlerin, değilse ekrandaki filtreye uyan tüm kayıtların toplamı.
+       o.summary(rows) varsa (ör. projeler) tür / statü dağılımı ve m² gibi özet bilgiler de yanında gösterilir. */
+    function renderTotals() {
+      const tf = host.querySelector('tfoot'); if (!tf) return;
+      const cs = cols(); const sums = cs.filter((c) => c.sum);
+      const selRows = st.sel.size ? lastRows.filter((r) => st.sel.has(keyOf(r))) : [];
+      const rows = selRows.length ? selRows : lastRows;
+      let extra = ''; try { extra = o.summary && rows.length ? o.summary(rows) : ''; } catch (e) { extra = ''; }
+      if (!rows.length || (!sums.length && !extra)) { tf.innerHTML = ''; return; }
+      const fi = cs.findIndex((c) => c.sum); const lead = fi < 0 ? cs.length : Math.max(1, fi);
+      const tot = (c) => rows.reduce((s0, r) => s0 + (Number(rawVal(c, r)) || 0), 0);
+      tf.innerHTML = `<tr><td class="cb"></td><td class="tot-l" colspan="${lead}" title="${selRows.length ? 'Seçili kayıtların toplamı' : 'Ekrandaki filtreye uyan tüm kayıtların toplamı (yalnızca bu sayfa değil)'}"><div class="tot-row"><span class="tot-n">${selRows.length ? 'Seçili' : 'Toplam'} · ${fmtInt(rows.length)} Kayıt</span>${extra}</div></td>${cs.slice(lead).map((c) => (c.sum ? `<td class="right num">${c.type === 'money' ? fmtNum(tot(c)) : fmtNum(tot(c), c.dec ?? 2)}</td>` : '<td></td>')).join('')}</tr>`;
+    }
+    function syncAll() { renderTotals(); const all = host.querySelector('[data-all]'); if (!all) return; const pr = currentPage(); all.checked = pr.length > 0 && pr.every((r) => st.sel.has(keyOf(r))); all.indeterminate = !all.checked && pr.some((r) => st.sel.has(keyOf(r))); }
     function renderBody() {
       const tb = host.querySelector('tbody'); if (!tb) return;
       lastRows = filtered();
@@ -685,8 +698,7 @@
       if (!pr.length) tb.innerHTML = `<tr class="empty-row"><td colspan="${cs.length + 1}" style="height:auto;max-width:none"><div class="empty"><div class="ill">${icon('inbox', 'lg')}</div><b>Kayıt bulunamadı</b>${st.q || Object.values(st.f).some(Boolean) ? 'Arama veya filtreleri temizlemeyi deneyin.' : (o.emptyText || 'Bu görünümde henüz kayıt yok.')}</div></td></tr>`;
       else tb.innerHTML = pr.map((r) => { const id = keyOf(r); const rc = o.rowClass ? o.rowClass(r) : ''; return `<tr data-id="${esc(id)}" tabindex="0" class="${st.sel.has(id) ? 'selected' : ''} ${rc}"><td class="cb"><input type="checkbox" ${st.sel.has(id) ? 'checked' : ''} aria-label="Seç"></td>${cs.map((c) => `<td data-label="${esc(c.label)}" class="${['num', 'money', 'int'].includes(c.type) ? 'right num' : ''}" title="${esc(cellText(c, r))}">${cellHtml(c, r)}</td>`).join('')}</tr>`; }).join('');
       // toplamlar
-      const tf = host.querySelector('tfoot'); const sums = cs.filter((c) => c.sum);
-      tf.innerHTML = sums.length && lastRows.length ? `<tr><td class="cb"></td>${cs.map((c, i) => (c.sum ? `<td class="right num">${c.type === 'money' ? fmtNum(lastRows.reduce((s, r) => s + (Number(rawVal(c, r)) || 0), 0)) : fmtNum(lastRows.reduce((s, r) => s + (Number(rawVal(c, r)) || 0), 0), c.dec ?? 2)}</td>` : `<td class="tot-l" title="Ekrandaki filtreye uyan tüm kayıtların toplamı (yalnızca bu sayfa değil)">${i === 0 ? `Toplam · ${fmtInt(lastRows.length)} Kayıt` : ''}</td>`)).join('')}</tr>` : '';
+      renderTotals();
       renderFoot(pages); syncAll();
       if (o.onCount) o.onCount(lastRows.length);
     }
