@@ -544,7 +544,7 @@
     // dışa aktarımda kayıt anahtarı her zaman bulunur (içe aktarırken eşleştirme için)
     const exportCols = () => { const cs = cols(); if (o.key && !cs.some((c) => c.key === o.key)) cs.unshift({ key: o.key, label: o.keyLabel || 'Kayıt No' }); return cs; };
     const modes = o.modes || ['table'];
-    const modeIcon = { table: 'table', board: 'kanban', map: 'map' }; const modeLabel = { table: 'Tablo', board: 'Pano', map: 'Harita' };
+    const modeIcon = { table: 'table', board: 'kanban', map: 'map', gantt: 'calendar' }; const modeLabel = { table: 'Tablo', board: 'Pano', map: 'Harita', gantt: 'Zaman' };
 
     root.innerHTML = `
       <div class="toolbar">
@@ -742,6 +742,7 @@
     function refresh() {
       if (st.mode === 'table') { if (!host.querySelector('table.dt')) buildTable(); renderBody(); }
       else if (st.mode === 'board') renderBoard();
+      else if (st.mode === 'gantt') { const rows = filtered(); if (o.onCount) o.onCount(rows.length); o.gantt(host, rows, { onRow: o.onRow }); }
       else renderMapMode();
       root.querySelectorAll('[data-act=filters],[data-act=cols],[data-act=dense],[data-act=print]').forEach((b) => (b.style.display = st.mode === 'table' ? '' : 'none'));
     }

@@ -107,7 +107,8 @@
     } catch (e) { console.error(e); } finally { busy = false; }
   }
   setTimeout(tick, 4000); setInterval(tick, 60e3);
-  T.notifications = () => { const o = LS.get('tadilat.sonOzet', null); if (!o || LS.get('tadilat.ozetGoruldu', '') === o.tarih) return []; return [{ id: `tp-${o.tarih}`, tone: 'info', ic: 'calendar', text: `Haftalık tadilat programı hazır: <b>${o.eklenen}</b> eklenen, <b>${o.degisen}</b> değişen tarih`, sub: `${new Date(o.tarih).toLocaleString('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}${o.gonderildi ? ` · e-posta ${esc(o.gonderildi)}` : ' · mail gönderilmeyi bekliyor'}`, route: '#/tadilat-programi', d: o.tarih.slice(0, 10) }]; };
+  // Veri yokken veya programda hiç değişiklik yokken (0 eklenen, 0 değişen) bildirim gösterilmez
+  T.notifications = () => { const o = LS.get('tadilat.sonOzet', null); if (!o || LS.get('tadilat.ozetGoruldu', '') === o.tarih) return []; if (!DB.hasData() || !DB.projeler.length || !(Number(o.eklenen) + Number(o.degisen))) return []; return [{ id: `tp-${o.tarih}`, tone: 'info', ic: 'calendar', text: `Haftalık tadilat programı hazır: <b>${o.eklenen}</b> eklenen, <b>${o.degisen}</b> değişen tarih`, sub: `${new Date(o.tarih).toLocaleString('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}${o.gonderildi ? ` · e-posta ${esc(o.gonderildi)}` : ' · mail gönderilmeyi bekliyor'}`, route: '#/tadilat-programi', d: o.tarih.slice(0, 10) }]; };
 
   /* ---------------- Deneme verisi: geçen ve bu Pazartesi görüntüleri ---------------- */
   T.seedDemo = async () => {

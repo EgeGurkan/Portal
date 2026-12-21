@@ -1,0 +1,138 @@
+/* =========================================================
+   Sıvı cam (Liquid Glass) katmanı: seçim merceği, yaylı geçişler, cam kenar ışığı
+   ve proje zaman çizelgesi (Gantt). glass.css'ten sonra yüklenir.
+   ========================================================= */
+:root {
+  --lg-spring: cubic-bezier(.34, 1.42, .64, 1);   /* hafif taşan yay */
+  --lg-ease: cubic-bezier(.22, .9, .3, 1);
+  --lg-rim: inset 0 1px 0 rgba(255, 255, 255, .95), inset 0 -1px 1px rgba(15, 23, 42, .06), inset 1px 0 0 rgba(255, 255, 255, .35), inset -1px 0 0 rgba(255, 255, 255, .35);
+  --lg-glass: rgba(255, 255, 255, .72);
+  --lg-glass-move: rgba(255, 255, 255, .22);
+  --lg-shadow: 0 1px 2px rgba(15, 23, 42, .08), 0 6px 18px rgba(15, 23, 42, .10);
+}
+[data-theme="dark"] {
+  --lg-rim: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 -1px 1px rgba(0, 0, 0, .35), inset 1px 0 0 rgba(255, 255, 255, .08), inset -1px 0 0 rgba(255, 255, 255, .08);
+  --lg-glass: rgba(255, 255, 255, .14);
+  --lg-glass-move: rgba(255, 255, 255, .06);
+  --lg-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 22px rgba(0, 0, 0, .35);
+}
+
+/* ---------- Seçim merceği ---------- */
+:where(.lg-host) { position: relative; isolation: isolate; }
+:where(.lg-host) > :not(.lg-lens) { position: relative; z-index: 1; }
+.lg-lens {
+  position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; border-radius: 999px;
+  transform-origin: 50% 50%; will-change: transform, width, height;
+  background: var(--lg-glass); box-shadow: var(--lg-rim), var(--lg-shadow);
+  -webkit-backdrop-filter: blur(8px) saturate(180%); backdrop-filter: blur(8px) saturate(180%);
+  transition: background .25s var(--lg-ease), box-shadow .25s var(--lg-ease), opacity .2s, border-radius .25s;
+}
+/* Hareket halinde: berrak cam, altındaki yazıları büker ve büyütür gibi parlar */
+.lg-lens.lg-moving { background: var(--lg-glass-move); box-shadow: var(--lg-rim), 0 10px 28px rgba(15, 23, 42, .16); -webkit-backdrop-filter: blur(1.5px) saturate(210%) brightness(1.08) contrast(1.06); backdrop-filter: blur(1.5px) saturate(210%) brightness(1.08) contrast(1.06); }
+html.lg-refract .lg-lens.lg-moving { backdrop-filter: url(#lg-refract) blur(.6px) saturate(210%) brightness(1.08); }
+.lg-lens.lg-press { background: var(--lg-glass-move); box-shadow: var(--lg-rim), 0 0 0 4px color-mix(in srgb, var(--primary) 12%, transparent), 0 12px 30px rgba(15, 23, 42, .16); }
+/* Tonlar */
+.lg-lens.lg-nav { border-radius: var(--r-inner, 12px); background: color-mix(in srgb, var(--primary) 11%, var(--lg-glass)); box-shadow: var(--lg-rim), inset 3px 0 0 var(--primary), var(--lg-shadow); }
+.lg-lens.lg-nav.lg-moving { background: color-mix(in srgb, var(--primary) 6%, var(--lg-glass-move)); box-shadow: var(--lg-rim), 0 10px 26px rgba(15, 23, 42, .14); }
+.lg-lens.lg-glass { border-radius: 10px; }
+.btn-group .lg-lens, .tabs .lg-lens { border-radius: calc(var(--radius-sm, 10px) - 2px); }
+.lg-lens.lg-tint { background: color-mix(in srgb, var(--primary) 12%, var(--lg-glass)); box-shadow: var(--lg-rim), 0 0 0 1px color-mix(in srgb, var(--primary) 55%, transparent), var(--lg-shadow); }
+.lg-lens.lg-solid { background: var(--primary); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -1px 1px rgba(0, 0, 0, .15), 0 6px 18px color-mix(in srgb, var(--primary) 35%, transparent); }
+.lg-lens.lg-solid.lg-moving { background: color-mix(in srgb, var(--primary) 55%, transparent); }
+.lg-lens.lg-ink { background: #111318; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 6px 16px rgba(0, 0, 0, .22); }
+[data-theme="dark"] .lg-lens.lg-ink { background: #f4f4f2; }
+.lg-lens.lg-ink.lg-moving { background: rgba(17, 19, 24, .45); }
+/* Seçili öğenin kendi zemini merceğe bırakılır */
+.lg-host .lg-sel, .lg-host .lg-sel > span, .lg-host label.lg-sel input:checked + span { background: transparent !important; box-shadow: none !important; border-color: transparent !important; }
+.lg-host .lg-sel { transition: color .2s var(--lg-ease); }
+.lg-host[data-glass-moving] .lg-sel { transition: none; }
+.gt-who.lg-host .gt-pp.lg-sel { color: #fff; }
+[data-theme="dark"] .gt-who.lg-host .gt-pp.lg-sel { color: #111318; }
+@media (prefers-reduced-motion: reduce) { .lg-lens { transition: none; } }
+
+/* ---------- Yaylı etkileşimler ---------- */
+.btn, .icon-btn, .chip, .vtab, .gt-pp { transition: transform .35s var(--lg-spring), background .2s, box-shadow .2s, color .2s, border-color .2s; }
+.btn:hover:not(:disabled), .icon-btn:hover:not(:disabled) { transform: translateY(-1px) scale(1.02); }
+.btn:active:not(:disabled), .icon-btn:active:not(:disabled), .chip:active, .vtab:active, .gt-pp:active { transform: scale(.96); transition-duration: .12s; }
+.btn-primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 4px 14px color-mix(in srgb, var(--primary) 28%, transparent); }
+.dropdown, .combo-list.combo-float { animation: lgDrop .26s var(--lg-spring) both; transform-origin: top center; }
+@keyframes lgDrop { from { opacity: 0; transform: translateY(-6px) scale(.96); } to { opacity: 1; transform: none; } }
+.modal:not(.drawer) { animation-timing-function: var(--lg-spring); animation-duration: .32s; }
+/* Cam yüzeylerde kenar ışığı */
+.card, .topbar, .sidebar, .modal, .dropdown { box-shadow: var(--lg-rim), var(--shadow-sm); }
+
+/* ---------- Proje zaman çizelgesi (Gantt) ---------- */
+.gt { padding: 14px 0 8px; overflow: hidden; }
+.gt-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 0 16px 12px; }
+.gt-ttl { display: flex; flex-direction: column; line-height: 1.25; }
+.gt-ttl b { font-family: var(--font-display); font-size: 16px; }
+.gt-ttl small { color: var(--text-3); font-size: 12px; }
+.gt-who { display: flex; gap: 6px; flex-wrap: wrap; padding: 3px; border-radius: 999px; background: var(--surface-3); }
+.gt-pp { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px 0 6px; border: 0; border-radius: 999px; background: transparent; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--text-2); cursor: pointer; }
+.gt-pp:first-child { padding-left: 14px; }
+.gt-pp.on { background: #111318; color: #fff; }
+.gt-av { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: 9.5px; font-weight: 700; color: #3a3530; flex: none; letter-spacing: .02em; }
+.gt-nav { display: flex; align-items: center; gap: 4px; }
+.gt-zoom button { padding: 0 10px; }
+.gt-scroll { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.gt-body { position: relative; min-width: 100%; }
+.gt-row { display: grid; grid-template-columns: var(--lw) 1fr; align-items: center; min-height: 34px; }
+.gt-lab { position: sticky; left: 0; z-index: 3; display: flex; align-items: center; gap: 8px; min-width: 0; height: 100%; padding: 0 12px 0 16px; background: linear-gradient(90deg, var(--bg-solid, #fff) 86%, transparent); }
+.card.gt .gt-lab { background: linear-gradient(90deg, color-mix(in srgb, var(--bg-solid) 92%, #fff) 88%, transparent); }
+[data-theme="dark"] .card.gt .gt-lab { background: linear-gradient(90deg, color-mix(in srgb, var(--bg-solid) 88%, #2a2c33) 88%, transparent); }
+.gt-tt { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.gt-tt > *, .gt-tt a { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gt-tt small { color: var(--text-3); font-size: 11px; }
+.gt-grp .gt-tt a { color: var(--text); font-weight: 700; font-size: 13px; text-decoration: none; }
+.gt-grp .gt-tt a:hover { color: var(--primary); }
+.gt-it .gt-tt { padding-left: 18px; font-size: 12.5px; color: var(--text-2); }
+.gt-grp { min-height: 46px; margin-top: 6px; }
+.gt-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 0%, transparent); }
+.gt-trk { position: relative; height: 100%; min-height: inherit; }
+/* hafta sonu gölgesi ve hafta çizgileri (pencere hep Pazartesi başlar) */
+.gt-rows { position: relative; background-image: repeating-linear-gradient(90deg, transparent 0 calc(var(--dw) * 5), color-mix(in srgb, var(--text) 3.5%, transparent) calc(var(--dw) * 5) calc(var(--dw) * 7)), repeating-linear-gradient(90deg, color-mix(in srgb, var(--text) 7%, transparent) 0 1px, transparent 1px calc(var(--dw) * 7)); background-position: var(--lw) 0, var(--lw) 0; background-size: var(--W) 100%, var(--W) 100%; background-repeat: no-repeat; padding-bottom: 8px; }
+.gt-scale { min-height: 30px; position: sticky; top: 0; z-index: 4; }
+.gt-scale .gt-trk span { position: absolute; top: 50%; transform: translateY(-50%); font-size: 11.5px; font-weight: 600; color: var(--text-2); white-space: nowrap; padding-left: 4px; }
+.gt-tday { position: absolute; top: 50%; transform: translate(-50%, -50%); z-index: 2; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 999px; background: #111318; color: #fff; font-size: 11px; display: grid; place-items: center; box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
+[data-theme="dark"] .gt-tday { background: #f4f4f2; color: #111318; }
+.gt-tline { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #111318; opacity: .85; z-index: 2; pointer-events: none; }
+[data-theme="dark"] .gt-tline { background: #f4f4f2; }
+.gt-bar { position: absolute; top: 50%; transform: translateY(-50%); height: 24px; border-radius: 999px; display: flex; align-items: center; gap: 6px; padding: 0 10px 0 3px; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: grab; touch-action: none; user-select: none; z-index: 1;
+  background: color-mix(in srgb, var(--c) 22%, transparent); color: color-mix(in srgb, var(--c) 70%, var(--text));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5); transition: box-shadow .2s, transform .3s var(--lg-spring), left .18s var(--lg-ease), width .18s var(--lg-ease); }
+.gt-bar:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 4px 14px color-mix(in srgb, var(--c) 30%, transparent); }
+.gt-bar:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
+.gt-bar.dragging { cursor: grabbing; transform: translateY(-50%) scale(1.04); box-shadow: var(--lg-rim), 0 10px 26px color-mix(in srgb, var(--c) 35%, transparent); z-index: 5; transition: box-shadow .2s, transform .3s var(--lg-spring); }
+.gt-dragging { cursor: grabbing; user-select: none; }
+.gt-ibar.done { background: var(--c); color: #fff; }
+.gt-ibar.hold { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 22%, transparent) 0 6px, transparent 6px 11px); }
+.gt-ibar.late { background: color-mix(in srgb, var(--danger, #e5484d) 8%, transparent); color: var(--danger, #e5484d); box-shadow: inset 0 0 0 2px var(--danger, #e5484d); }
+.gt-bt { overflow: hidden; text-overflow: ellipsis; }
+.gt-ibar .gt-av { width: 18px; height: 18px; font-size: 8.5px; }
+.gt-pbar { height: 22px; padding-left: 12px; background: color-mix(in srgb, var(--c) 14%, transparent); color: color-mix(in srgb, var(--c) 75%, var(--text)); font-size: 11.5px; }
+.gt-pbar.late { box-shadow: inset 0 0 0 1.5px var(--danger, #e5484d); }
+.gt-h { position: absolute; top: 0; bottom: 0; width: 9px; cursor: ew-resize; z-index: 2; }
+.gt-h.l { left: 0; border-radius: 999px 0 0 999px; }
+.gt-h.r { right: 0; border-radius: 0 999px 999px 0; }
+.gt-bar:hover .gt-h { background: color-mix(in srgb, var(--c) 30%, transparent); }
+.gt-dia { position: absolute; top: 50%; width: 12px; height: 12px; background: var(--c); transform: translate(-50%, -50%) rotate(45deg); border-radius: 2px; box-shadow: 0 0 0 2px var(--bg-solid, #fff); z-index: 2; pointer-events: auto; }
+.gt-late { position: absolute; top: 50%; transform: translateY(-50%); font-size: 11.5px; font-weight: 700; color: var(--danger, #e5484d); white-space: nowrap; }
+.gt-tip { position: absolute; top: -6px; transform: translateY(-100%); z-index: 6; padding: 4px 8px; border-radius: 8px; background: #111318; color: #fff; font-size: 11.5px; font-weight: 600; white-space: pre; pointer-events: none; box-shadow: 0 6px 16px rgba(0, 0, 0, .2); }
+.gt-empty { display: grid; justify-items: center; gap: 4px; padding: 40px 16px; color: var(--text-3); position: sticky; left: 0; width: min(100%, 100cqw); }
+.gt-empty b { color: var(--text); }
+.gt-more { display: flex; justify-content: center; padding: 8px 0 4px; }
+.gt-ro { padding: 6px 16px 0; font-size: 12px; }
+.gt.single { margin-bottom: 14px; }
+.gt-host { margin-bottom: 14px; }
+@media (max-width: 720px) {
+  .gt { --lw: 150px !important; }
+  .gt-top { padding: 0 12px 10px; }
+  .gt-who { order: 5; width: 100%; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; }
+  .gt-pp { flex: none; }
+}
+@media print { .gt-bar { box-shadow: none !important; } .lg-lens { display: none; } }
+.gt-bar { overflow: hidden; min-width: 6px; }
+.gt-bar.cutl { border-top-left-radius: 3px; border-bottom-left-radius: 3px; }
+.gt-bar.cutr { border-top-right-radius: 3px; border-bottom-right-radius: 3px; }
+.gt.compact .gt-rows { background-image: repeating-linear-gradient(90deg, color-mix(in srgb, var(--text) 6%, transparent) 0 1px, transparent 1px calc(var(--dw) * 28)); background-size: var(--W) 100%; }
+.gt.compact .gt-ibar .gt-av { display: none; }

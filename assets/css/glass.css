@@ -277,7 +277,7 @@ table.mini tfoot td { background: var(--surface-2); }
 .nav-group-items .nav-leaf.active::before { content: ''; position: absolute; left: -12px; top: 50%; width: 9px; height: 2px; background: var(--primary); }
 :root[data-theme="dark"] .nav-item.active, :root[data-theme="dark"] .nav-leaf.active { background: color-mix(in srgb, var(--primary) 22%, transparent); color: #fff; }
 :root[data-theme="dark"] .nav-item.active svg, :root[data-theme="dark"] .nav-leaf.active svg { color: var(--primary); }
-.nav-foot { padding: 8px var(--pad-shell) 0; }
+.nav-foot { padding: 8px var(--pad-shell) 10px; }
 
 /* Notlarım penceresi saydam olmasın: düz zemin */
 .nt-panel { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }

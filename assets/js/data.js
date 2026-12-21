@@ -271,9 +271,9 @@
   const PROJE_STATU = [['Proje Tamamlandı', 48], ['Devam Ediyor', 24], ['Proje Tanımlandı', 10], ['Beklemede', 8], ['Proje İptal', 10]];
   const projeler = [];
   const usedP = new Set();
-  for (let i = 0; i < 210; i++) {
+  for (let i = 0; i < 340; i++) {
     const yr = wpick([[Y, 35], [Y - 1, 30], [Y - 2, 20], [Y - 3, 15]]);
-    let kod; do { kod = `${yr}-${pad(ri(1, 1400)).padStart(4, '0')}`; } while (usedP.has(kod)); usedP.add(kod);
+    let kod; do { kod = `${yr}-${pad(ri(1, 2400)).padStart(4, '0')}`; } while (usedP.has(kod)); usedP.add(kod);
     const b = pick(binalar); const s = subeler.find((x) => x.binaId === b.id);
     const tur = wpick([['Yeni Yer Değerlendirme', 20], ['Satın Alma', 30], ['Arge', 8], ['İnceleme/Değerlendirme', 10], ['Tadilat', 17], ['Bakım-Onarım', 15]]);
     const sn = s ? s.ad : b.ad;
@@ -304,7 +304,7 @@
 
   const faturalar = [];
   const FAT_DURUM = [['Ödendi', 55], ['Ödemeler Servisinde', 18], ['Aksiyon Bekliyor', 17], ['Reddedildi', 10]];
-  for (let i = 0; i < 180; i++) {
+  for (let i = 0; i < 320; i++) {
     const p = pick(projeler.filter((x) => x.statu !== 'Proje Tanımlandı'));
     const from = Math.max(new Date(p.baslangic).getTime(), addDays(TODAY, -700).getTime());
     let t = new Date(from + rnd() * Math.max(0, TODAY.getTime() - from)); if (t > TODAY) t = new Date(TODAY);
@@ -321,9 +321,9 @@
   const talepler = [], isEmirleri = [], gorevler = [];
   let tNo = 23660, eNo = 23240, gNo = 195880;
   const subeOnly = subeler.filter((s) => s.tip !== 'GM BİRİMİ');
-  const tAges = Array.from({ length: 300 }, () => Math.floor(Math.pow(rnd(), 1.6) * 200)).sort((a, b) => a - b);
+  const tAges = Array.from({ length: 520 }, () => Math.floor(Math.pow(rnd(), 1.6) * 200)).sort((a, b) => a - b);
   let gCur = gNo;
-  for (let i = 0; i < 300; i++) {
+  for (let i = 0; i < 520; i++) {
     const age = tAges[i];
     const tarih = addDays(TODAY, -age);
     const s = chance(0.1) ? pick(subeler.filter((x) => x.tip === 'GM BİRİMİ')) : pick(subeOnly);
@@ -394,9 +394,9 @@
   }
   const satinAlma = [];
   let saNo = 6172;
-  const saAges = Array.from({ length: 260 }, () => Math.floor(Math.pow(rnd(), 1.3) * 330)).sort((a, b) => a - b);
-  for (let i = 0; i < 260; i++) {
-    saNo -= ri(1, 6);
+  const saAges = Array.from({ length: 420 }, () => Math.floor(Math.pow(rnd(), 1.3) * 330)).sort((a, b) => a - b);
+  for (let i = 0; i < 420; i++) {
+    saNo -= ri(1, 4);
     const age = saAges[i];
     const tarih = addDays(TODAY, -age);
     const mine = chance(0.15);
@@ -458,7 +458,7 @@
     }));
   });
   const tedarikciler = FIRMS.map((f, i) => ({ id: String(5000 + i * 7), ad: `${f} ${pick(['Ltd. Şti.', 'A.Ş.', 'San. Tic. Ltd. Şti.'])}`, kisa: f, kategori: /Mobilya/.test(f) ? 'Mobilya' : /Elektrik|Aydınlatma/.test(f) ? 'Elektrik' : /Isı|Klima|Mekanik|Tesisat/.test(f) ? 'Mekanik' : /Folyo|Tabela|Reklam|Grafik/.test(f) ? 'Reklam/Tabela' : /Peyzaj|Tesis Yönetimi|Teknik Servis/.test(f) ? 'Hizmet' : /Asansör|Yangın|Kilit/.test(f) ? 'Güvenlik/Sistem' : 'İnşaat', vergiNo: String(ri(1000000000, 9999999999)), il: pick(LOC).il, yetkili: person(), telefon: `0 000 ${ri(100, 999)} ${pad(ri(10, 99))} ${pad(ri(10, 99))}`, eposta: `info@${f.toLocaleLowerCase('tr-TR').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c').replace(/\s+/g, '')}.example`, puan: rf(2.8, 5, 1), aktifIs: ri(0, 18), ciro: ri(80, 9000) * 1000, durum: wpick([['Onaylı', 80], ['Değerlendirmede', 12], ['Askıda', 8]]), sonDegerlendirme: ago(ri(5, 300)) }));
-  const tasinmaz = Array.from({ length: 90 }, (_, i) => { const g = pick(gayrimenkuller); const yr = ri(2010, 2020); return { id: String(i + 1), yil: yr, tarih: iso(new Date(yr, ri(0, 11), ri(1, 28))), gayrimenkulNo: g.no, binaAdi: g.binaAdi, il: g.il, islem: wpick([['Alım', 25], ['Satış', 25], ['Kiralama', 35], ['Tahliye', 15]]), tutar: ri(20, 4000) * 1000, girisYapan: pick(PEOPLE) }; }).sort((a, b) => (a.tarih < b.tarih ? 1 : -1));
+  const tasinmaz = Array.from({ length: 160 }, (_, i) => { const g = pick(gayrimenkuller); const yr = ri(2010, 2020); return { id: String(i + 1), yil: yr, tarih: iso(new Date(yr, ri(0, 11), ri(1, 28))), gayrimenkulNo: g.no, binaAdi: g.binaAdi, il: g.il, islem: wpick([['Alım', 25], ['Satış', 25], ['Kiralama', 35], ['Tahliye', 15]]), tutar: ri(20, 4000) * 1000, girisYapan: pick(PEOPLE) }; }).sort((a, b) => (a.tarih < b.tarih ? 1 : -1));
   const reklam = []; subeler.forEach((s) => s.reklamlar.forEach((r, i) => reklam.push({ id: `${s.kod}-${i}`, subeKod: s.kod, subeAdi: s.ad, ...r })));
   const lokasyon = subeler.map((s) => ({ kod: s.kod, ad: s.ad, tip: s.tip, il: s.il, acilis: s.acilis, kapanis: s.kapanis, durum: s.aktif ? 'Açık' : 'Kapalı' }));
 
@@ -495,10 +495,10 @@
   const atl = (id, ad, aciklama, u, paylasim, ds, cols, f = {}, extra = {}) => {
     const C2 = cols.map(([key, title], i) => ({ id: `c${i + 1}`, type: 'field', title, ds, key, mode: 'list' }));
     const fmap = Object.fromEntries(Object.entries(f).map(([k, v]) => [C2.find((c) => c.key === k).id, v]));
-    const tanim = { cols: C2, rows: DS0()[ds].map((r) => ({ ref: { ds, key: String(r[ds === 'subeler' ? 'kod' : ds === 'binalar' ? 'id' : 'kod']) }, v: {}, c: {} })), f: fmap, page: 1, cmp: null, onlyDiff: false, seq: C2.length + 1, colColor: extra.colColor || {} };
+    const tanim = { cols: C2, rows: DS0(ds).map((r) => ({ ref: { ds, key: String(r[ds === 'yangin' ? 'subeKod' : ds === 'binalar' ? 'id' : 'kod']) }, v: {}, c: {} })), f: fmap, page: 1, cmp: null, onlyDiff: false, seq: C2.length + 1, colColor: extra.colColor || {} };
     atolyeler.push({ id, ad, aciklama, olusturan: u.ad, olusturanSicil: u.sicil, paylasim, olusturma: ago(ri(3, 40)), guncelleme: ago(ri(0, 3)), tanim: JSON.stringify(tanim) });
   };
-  const DS0 = () => ({ subeler, binalar, projeler });
+  const DS0 = (ds) => (ds === 'yangin' ? yangin : { subeler, binalar, projeler }[ds] || []);
   const uBy = (rol, d) => kullanicilar.find((u) => (rol ? u.rol === rol : true) && (d ? u.disiplin === d : true)) || kullanicilar[1];
   atl('ATL-1', 'Ruhsatı Eksik Şubeler', 'Çalışma ruhsatı “Veri Yok” olan şubeler ve sorumlu inşaat mühendisleri. Haftalık takip için.', uBy(null, 'İnşaat Mühendisi'), 'Paylaşıldı', 'subeler', [['kod', 'Şube Kodu'], ['ad', 'Şube Adı'], ['il', 'İl'], ['calismaRuhsati', 'Çalışma Ruhsatı'], ['sorumluInsaat', 'Sorumlu İnşaat Mühendisi']], { calismaRuhsati: 'veri yok' }, { colColor: { c4: 'kirmizi' } });
   atl('ATL-2', 'Engelli Erişimi Kontrol Listesi', 'Şubelerin görme ve ortopedik engelli erişim bilgileri; eksikler mimarlara iletilecek.', kullanicilar.find((u) => u.disiplin === 'Mimar' && u.sicil !== ME.sicil), 'Paylaşıldı', 'subeler', [['ad', 'Şube Adı'], ['gormeEngelliErisimi', 'Görme Engelli Erişimi'], ['ortopedikEngelliErisimi', 'Ortopedik Engelli Erişimi'], ['hissedilebilirYuzey', 'Hissedilebilir Yüzey'], ['sorumluMimar', 'Sorumlu Mimar']]);
@@ -570,6 +570,19 @@
     z('İnşaat', 'İnşaat işlerinin tamamlanması', sun, { firma: f.ad, eposta: f.eposta });
     z('Temizlik', 'İnşaat sonrası temizlik', sun, { saat: 'Akşam' });
   });
+  // Devam eden ve planlanan projelerin iş aşamaları (başlangıç–bitiş aralıklı); zaman çizelgesinde çubuk olarak görünür
+  const FAZ = [['Diğer', 'Keşif ve proje çizimi', 0, 0.18], ['İnşaat', 'Söküm ve kırım', 0.15, 0.32], ['İnşaat', 'İnşaat ve şap', 0.3, 0.62], ['Elektrik', 'Elektrik ve aydınlatma', 0.5, 0.78], ['Mekanik', 'Mekanik ve klima', 0.55, 0.82], ['Mobilya', 'Mobilya ve reklam montajı', 0.8, 0.96], ['Temizlik', 'Teslim ve temizlik', 0.95, 1]];
+  const tadSet = new Set(tadCand.map((p) => p.kod));
+  projeler.filter((p) => ['Devam Ediyor', 'Proje Tanımlandı', 'Beklemede'].includes(p.statu) && !tadSet.has(p.kod)).forEach((p) => {
+    const b0 = new Date(`${p.baslangic}T12:00`); const top = Math.max(14, Math.round((new Date(`${p.hedefBitis}T12:00`) - b0) / 864e5));
+    const fazlar = FAZ.filter((f, i) => i === 0 || i === FAZ.length - 1 || chance(p.tur === 'Tadilat' || p.tur === 'Yeni Yer Değerlendirme' ? 0.95 : 0.55));
+    fazlar.forEach(([tur, baslik, a, z]) => {
+      const t1 = iso(addDays(b0, Math.round(top * a))); const t2 = iso(addDays(b0, Math.max(Math.round(top * a) + 1, Math.round(top * z))));
+      const f = tur === 'Diğer' ? null : pick(insFirma.length && tur === 'İnşaat' ? insFirma : tedarikciler);
+      const bitti = t2 < iso(TODAY);
+      p.zaman.push({ id: `Z${zId++}`, tur, baslik, tarih: t1, bitis: t2, saat: '', firma: f ? f.ad : '', eposta: f ? f.eposta : '', talNo: '', not: '', durum: p.statu === 'Beklemede' && !bitti ? 'Ertelendi' : bitti ? (chance(0.82) ? 'Tamamlandı' : 'Planlandı') : t1 <= iso(TODAY) && chance(0.15) ? 'Tamamlandı' : 'Planlandı', sorumlu: tur === 'Diğer' ? p.mimar : '' });
+    });
+  });
   // Yetki talepleri: kişiler yetkileri olmayan ekranlar için yöneticiden yetki ister
   const yetkiTalepleri = [];
   const mimar2 = kullanicilar.find((u) => u.disiplin === 'Mimar' && u.sicil !== ME.sicil);
@@ -632,6 +645,8 @@
       elkOdasiGazli: chance(0.3) ? 'Mevcut' : 'Mevcut Değil', panoSondurme: vy(0.35), evSarj: wpick([['Şarj İstasyonu Yok', 80], ['Var - Yönetmeliğe Uygun', 12], ['Var - Eksik (Acil Kesme / Algılama Yok)', 8]]), evAcilKesme: 'Uygulanmaz', ges: wpick([['GES Yok', 85], ['Var - Yönetmeliğe Uygun', 10], ['Var - Eksik (Acil Kesici / Plan / Sprinkler Yok)', 5]]), gesKonum: 'Yok', ekipTatbikat: vy(0.7), notlar: '',
     };
   }).map((r) => (chance(0.22) ? { ...r, cikisSayisi: 2, kacisMesafe: ri(10, 25), cikmazKoridor: ri(3, 9), merdivenGen: ri(120, 140), koridorGen: ri(120, 160), koridorYuk: ri(230, 300), kapiGen: ri(90, 120), kapiYuk: ri(210, 230), rampaEgim: 0, guvenlikHolu: 'Var', yanginKapilari: 'Var', kapiDisari: 'Evet', panikBar: 'Evet', tahliyeProjesi: 'Var', katTahliyePlani: 'Var', geriGirisKapisi: 'Var', tupYerlesim: 'Evet', tupAski: 'Askıda <=90 cm', sprinkler: 'Var', yanginDolabi: 'Var', itfaiyeSuAlma: 'Var', itfaiyeSuVerme: 'Var', basinclandirma: 'Var', dumanTahliye: 'Var', siginakDuman: 'Var', kazanDogalgaz: r.kazanAlan ? 'Uygun' : 'Kazan / Doğalgaz Yok', algilama: 'Var', ihbarButon: 'Var', acilAnons: 'Var', acilAydinlatma: 'Var', acilYonlendirme: 'Var', acilAsansor: 'Var', santral112: 'Var', panelBagli: 'Evet', elkOdasiGazli: 'Mevcut', panoSondurme: 'Var', evSarj: 'Şarj İstasyonu Yok', ges: 'GES Yok', ekipTatbikat: 'Var' } : r));
+  // Paylaşılan örnek çalışma: yangın kontrolü (algılama, söndürme ve tahliye donanımı eksik şubeler)
+  atl('ATL-5', 'Yangın Kontrolü: Eksik Donanım', 'Yangın algılama sistemi olmayan şubeler; sprinkler, acil aydınlatma, yangın kapısı, panik bar, söndürücü ve tatbikat durumu. Bakım ekipleri ve mimarlar için aylık kontrol listesi.', uBy('Müdür Yardımcısı'), 'Paylaşıldı', 'yangin', [['subeKod', 'Şube Kodu'], ['subeAdi', 'Şube Adı'], ['algilama', 'Yangın Algılama'], ['sprinkler', 'Sprinkler'], ['acilAydinlatma', 'Acil Aydınlatma'], ['yanginKapilari', 'Yangın Kapıları'], ['panikBar', 'Panik Bar'], ['sondurucuSayisi', 'Söndürücü Sayısı'], ['ekipTatbikat', 'Ekip / Tatbikat']], { algilama: 'yok' }, { colColor: { c3: 'kirmizi' } });
   // Depo menkulleri (TUTOM, ATOM, Kule depoları)
   const MK = [['Gişe Bankosu', 'Mobilya'], ["3'lü Bekleme Koltuğu", 'Mobilya'], ['Çalışma Masası', 'Mobilya'], ['Dosya Dolabı', 'Mobilya'], ['Masaüstü Bilgisayar', 'Bilgi İşlem'], ['Monitör 24"', 'Bilgi İşlem'], ['Yazıcı', 'Bilgi İşlem'], ['Sıra Matik Cihazı', 'Bilgi İşlem'], ['Para Sayma Makinesi', 'Bankacılık Ekipmanı'], ['Bankamatik Kabini', 'Bankacılık Ekipmanı'], ['Güvenlik Kamerası', 'Güvenlik'], ['Alarm Paneli', 'Güvenlik'], ['UPS 3 kVA', 'Elektrik'], ['LED Panel Armatür', 'Elektrik'], ['Split Klima İç Ünite', 'Mekanik'], ['Cephe Tabelası', 'Reklam / Tabela'], ['Totem', 'Reklam / Tabela']];
   const menkuller = []; let mkNo = 2026000100; const mkSube = subeler.filter((x) => x.tip === 'ŞUBE');
