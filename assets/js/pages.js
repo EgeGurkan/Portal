@@ -209,6 +209,7 @@
   function presetsFor(ds) {
     const out = [];
     if (ds === 'faturalar') out.push({ id: 'eslesme', label: 'Eşleşme Bekliyor', icon: 'link', desc: 'Açıklamasında Kibele talep / sipariş numarası olan ama henüz eşleşmemiş faturalar', test: (r) => !r.talepNo && (TAL_RE.test(r.aciklama || '') || SIP_RE.test(r.aciklama || '')) });
+    if (ds === 'isEmirleri') out.push({ id: 'atama', label: 'Görev Ataması Bekleyen', icon: 'send', desc: 'Firmaya henüz görev atanmamış, atama yetkiniz olan açık iş emirleri', test: (r) => canAssign(r) && atamaBekliyor(r) });
     if (LATE[ds]) out.push({ id: 'geciken', label: 'Geciken İşler', icon: 'alert', desc: 'Son tarihi geçmiş, hâlâ açık kayıtlar', test: LATE[ds] });
     if (SOON[ds]) { const [k, open] = SOON[ds]; out.push({ id: 'yakin', label: 'Son 30 Gün', icon: 'clock', desc: 'Önümüzdeki 30 gün içinde son tarihi dolacak açık kayıtlar', test: (r) => open(r) && !!r[k] && r[k] >= TODAY && r[k] <= DB.ahead(30) }); }
     if (window.KURAL && KURAL.RULES[ds] && KURAL.rulesOf(ds).length) {
@@ -432,6 +433,32 @@
   }
   const atamaBekliyor = (r) => r.durum === 'Açık' && !openTaskOf(r.isEmriNo);
 
+  /* ---------------- Yeni tedarikçi (Satın Alma › Tedarikçi Listesi) ---------------- */
+  const TED_KAT = ['İnşaat', 'Mobilya', 'Elektrik', 'Mekanik', 'Reklam/Tabela', 'Hizmet', 'Güvenlik/Sistem'];
+  function tedarikciDialog(onDone) {
+    if (!can('tedarikci')) { YETKI.deny('tedarikci'); return; }
+    const foot = document.createElement('div'); foot.style.display = 'contents';
+    foot.innerHTML = `<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>${icon('plus', 'sm')}Tedarikçiyi Ekle</button>`;
+    const m = modal({ title: 'Yeni Tedarikçi', icon: 'truck', wide: true, body: `<div class="form-grid">
+      <div class="field span-2"><label for="td_ad">Tedarikçi unvanı <span class="req">*</span></label><input class="input" id="td_ad" placeholder="örn. Örnek Yapı Ltd. Şti."></div>
+      <div class="field"><label for="td_kat">Kategori</label><select class="select" id="td_kat">${TED_KAT.map((k) => `<option>${esc(k)}</option>`).join('')}</select></div>
+      <div class="field"><label for="td_vn">Vergi numarası</label><input class="input" id="td_vn" inputmode="numeric" maxlength="11"></div>
+      <div class="field"><label for="td_il">İl</label><input class="input" id="td_il" list="td_ill"><datalist id="td_ill">${[...new Set(DB.LOC.map((x) => x.il))].map((x) => `<option value="${esc(x)}">`).join('')}</datalist></div>
+      <div class="field"><label for="td_y">Yetkili</label><input class="input" id="td_y"></div>
+      <div class="field"><label for="td_t">Telefon</label><input class="input" id="td_t" placeholder="0 5xx xxx xx xx"></div>
+      <div class="field"><label for="td_e">E-posta</label><input class="input" id="td_e" type="email"></div>
+    </div>`, foot });
+    const q = (s) => m.el.querySelector(s);
+    foot.querySelector('[data-ok]').onclick = () => {
+      const ad = q('#td_ad').value.trim();
+      if (ad.length < 2) { q('#td_ad').classList.add('invalid'); toast('Tedarikçi unvanı zorunludur', { type: 'error' }); return; }
+      if (DB.tedarikciler.some((x) => UI.norm(x.ad) === UI.norm(ad))) { q('#td_ad').classList.add('invalid'); toast('Bu adla bir tedarikçi zaten var', { type: 'error' }); return; }
+      const id = String(DB.tedarikciler.reduce((mx, x) => Math.max(mx, Number(x.id) || 0), 5000) + 7);
+      DB.add('tedarikciler', { id, ad, kisa: ad.split(' ')[0], kategori: q('#td_kat').value, vergiNo: q('#td_vn').value.trim(), il: q('#td_il').value.trim(), yetkili: q('#td_y').value.trim(), telefon: q('#td_t').value.trim(), eposta: q('#td_e').value.trim(), puan: '', aktifIs: 0, ciro: 0, durum: 'Değerlendirmede', sonDegerlendirme: '' });
+      m.close(); APP.undoToast(`<b>${esc(ad)}</b> tedarikçi listesine eklendi`); onDone && onDone();
+    };
+  }
+
   /* ---------------- Modül ağaçları ---------------- */
   const L = (id, label, cfg = {}) => ({ id, label, ...cfg });
   const G = (label, icon, items, desc) => ({ group: label, icon, items, desc });
@@ -509,34 +536,33 @@
     },
     {
       id: 'talep', label: 'Talep Yönetimi', icon: 'wrench', desc: 'Arıza talepleri, iş emirleri ve görevler', tree: [
-        G('Görevler', 'clipboard', [
-          L('aksiyon-bekleyen-gorevlerim', 'Aksiyon Bekleyen Görevlerim', { ds: 'gorevler', filter: (r) => mine(r.isEmriSahibi) && ['Açık', 'Görev Onayda'].includes(r.statu), modes: ['table', 'board'], board: boardGorev, rowClass: (r) => (sla(r)?.late && sla(r)?.open ? 'overdue' : ''), sort: { key: 'hedef', dir: 'asc' }, kw: 'iş listem yapılacak sla geciken onay' }),
-          L('aksiyon-igyb', 'Aksiyon Bekleyen Görevler (İGYB)', { ds: 'gorevler', filter: (r) => r.igyb && r.statu === 'Görev Onayda' }),
-          L('acik-gorevlerim', 'Açık Görevlerim', { ds: 'gorevler', filter: (r) => mine(r.isEmriSahibi) && r.statu === 'Açık', rowClass: (r) => (sla(r)?.late ? 'overdue' : '') }),
-          L('kapali-gorevlerim', 'Kapalı / İptal Görevlerim', { ds: 'gorevler', filter: (r) => mine(r.isEmriSahibi) && ['Kapalı', 'İptal', 'Faturalandı'].includes(r.statu) }),
-          L('faturalanmis-gorevler', 'Faturalanmış Görevler', { ds: 'gorevler', filter: (r) => r.statu === 'Faturalandı', kw: 'hakediş' }),
-          L('tum-gorevler', 'Tüm Görevler', { ds: 'gorevler', chips: { key: 'statu' }, modes: ['table', 'board'], board: boardGorev, rowClass: (r) => (sla(r)?.late && sla(r)?.open ? 'overdue' : '') }),
-        ], 'Firmalara atanan saha görevleri'),
         G('Talepler', 'inbox', [
+          L('hizmet-binasi-talepleri', 'Hizmet Binası Talepleri', { ds: 'talepler', filter: (r) => mine(r.talepEden) && r.tip !== 'Bankamatik', chips: { key: 'durum' }, create: 'talep', kw: 'arıza bina yeni talep aç', desc: 'Açtığınız hizmet binası talepleri; “Yeni talep” ile yeni talep açılır.' }),
           L('acik-taleplerim', 'Açık Taleplerim', { ds: 'talepler', filter: (r) => mine(r.talepEden) && r.durum === 'Açık', create: 'talep', kw: 'arıza' }),
           L('kapali-taleplerim', 'Kapalı / İptal Taleplerim', { ds: 'talepler', filter: (r) => mine(r.talepEden) && r.durum !== 'Açık' }),
-          L('hizmet-binasi-talepleri', 'Hizmet Binası Talepleri', { ds: 'talepler', filter: (r) => r.tip === 'Hizmet Binası', chips: { key: 'durum' }, create: 'talep', kw: 'arıza bina' }),
-          L('bankamatik-talepleri', 'Bankamatik Talepleri', { ds: 'talepler', filter: (r) => r.tip === 'Bankamatik', create: 'bankamatik', kw: 'atm giriş' }),
+          L('tum-hizmet-binasi-talepleri', 'Tüm Hizmet Binası Talepleri', { ds: 'talepler', filter: (r) => r.tip !== 'Bankamatik', chips: { key: 'durum' }, kw: 'tüm talepler arıza bina' }),
           L('tum-acik-talepler', 'Tüm Açık Talepler', { ds: 'talepler', filter: (r) => r.durum === 'Açık', chips: { key: 'oncelik' } }),
           L('tum-kapali-iptal', 'Tüm Kapalı / İptal Talepler', { ds: 'talepler', filter: (r) => r.durum !== 'Açık' }),
-          L('tum-hizmet-binasi-talepleri', 'Tüm Talepler', { ds: 'talepler', chips: { key: 'kategori' } }),
         ], 'Şubelerden gelen arıza ve hizmet talepleri'),
         G('İş Emirleri', 'send', [
-          L('atama-bekleyen', 'Görev Ataması Bekleyen İş Emirlerim', { ds: 'isEmirleri', filter: (r) => canAssign(r) && atamaBekliyor(r), isNew: true, desc: 'Üzerinizdeki açık iş emirleri: satıra tıklayıp firmaya görev atayın veya seçip otomatik dağıtın.', kw: 'firma ata görev atama dağıt hakediş', emptyText: 'Görev ataması bekleyen iş emriniz yok.', bulk: [{ label: 'En boş firmalara otomatik dağıt', icon: 'zap', fn: (sel, done) => { const r = autoAssign(sel); toast(r.n ? `${r.n} görev atandı: ${Object.entries(r.out).map(([f, n]) => `${esc(f)} ${n}`).join(', ')}` : 'Atanacak iş emri yok'); done(); APP.refreshNav(); } }] }),
-          L('acik-is-emirlerim', 'Açık İş Emirlerim', { ds: 'isEmirleri', filter: (r) => mine(r.isEmriSahibi) && r.durum === 'Açık' }),
+          L('acik-is-emirlerim', 'Açık İş Emirlerim', { ds: 'isEmirleri', filter: (r) => mine(r.isEmriSahibi) && r.durum === 'Açık', desc: 'Üzerinizdeki açık iş emirleri. Görev ataması bekleyenler için “Görev Ataması Bekleyen” görünümünü seçin; satıra tıklayıp firmaya görev atayın veya seçip otomatik dağıtın.', kw: 'firma ata görev ataması bekleyen dağıt hakediş', bulk: [{ label: 'En boş firmalara otomatik dağıt', icon: 'zap', fn: (sel, done) => { const r = autoAssign(sel.filter((x) => canAssign(x) && atamaBekliyor(x))); toast(r.n ? `${r.n} görev atandı: ${Object.entries(r.out).map(([f, n]) => `${esc(f)} ${n}`).join(', ')}` : 'Seçilenler arasında görev ataması bekleyen iş emri yok', r.n ? {} : { type: 'warn' }); done(); APP.refreshNav(); } }] }),
           L('kapali-is-emirlerim', 'Kapalı / İptal İş Emirlerim', { ds: 'isEmirleri', filter: (r) => mine(r.isEmriSahibi) && r.durum !== 'Açık' }),
-          L('yonlendirdigim', 'Yönlendirdiğim İş Emirleri', { ds: 'isEmirleri', filter: (r) => mine(r.yonlendiren) }),
+          L('yonlendirdigim', 'Yönlendirdiğim İş Emirlerim', { ds: 'isEmirleri', filter: (r) => mine(r.yonlendiren) }),
           L('tum-acik-is-emirleri', 'Tüm Açık İş Emirleri', { ds: 'isEmirleri', filter: (r) => r.durum === 'Açık' }),
           L('tum-kapali-is-emirleri', 'Tüm Kapalı / İptal İş Emirleri', { ds: 'isEmirleri', filter: (r) => r.durum !== 'Açık' }),
         ], 'Talepten firmaya yönlendirilen işler'),
+        G('Görevler', 'clipboard', [
+          L('aksiyon-bekleyen-gorevlerim', 'Aksiyon Bekleyen Görevlerim', { ds: 'gorevler', filter: (r) => mine(r.isEmriSahibi) && ['Açık', 'Görev Onayda'].includes(r.statu), modes: ['table', 'board'], board: boardGorev, rowClass: (r) => (sla(r)?.late && sla(r)?.open ? 'overdue' : ''), sort: { key: 'hedef', dir: 'asc' }, kw: 'iş listem yapılacak sla geciken onay' }),
+          L('acik-gorevlerim', 'Açık Görevlerim', { ds: 'gorevler', filter: (r) => mine(r.isEmriSahibi) && r.statu === 'Açık', rowClass: (r) => (sla(r)?.late ? 'overdue' : '') }),
+          L('kapali-gorevlerim', 'Kapalı / İptal Görevlerim', { ds: 'gorevler', filter: (r) => mine(r.isEmriSahibi) && ['Kapalı', 'İptal', 'Faturalandı'].includes(r.statu) }),
+          L('faturalanmis-gorevler', 'Faturalanmış Görevler', { ds: 'gorevler', filter: (r) => r.statu === 'Faturalandı', kw: 'hakediş' }),
+          L('aksiyon-bekleyen-gorevler', 'Aksiyon Bekleyen Görevler', { ds: 'gorevler', filter: (r) => ['Açık', 'Görev Onayda'].includes(r.statu), chips: { key: 'statu' }, modes: ['table', 'board'], board: boardGorev, rowClass: (r) => (sla(r)?.late && sla(r)?.open ? 'overdue' : ''), sort: { key: 'hedef', dir: 'asc' }, kw: 'onay bekleyen igyb geciken sla' }),
+          L('acik-gorevler', 'Açık Görevler', { ds: 'gorevler', filter: (r) => r.statu === 'Açık', modes: ['table', 'board'], board: boardGorev, rowClass: (r) => (sla(r)?.late ? 'overdue' : ''), kw: 'tüm görevler geciken' }),
+          L('kapali-gorevler', 'Kapalı / İptal Görevler', { ds: 'gorevler', filter: (r) => ['Kapalı', 'İptal', 'Faturalandı'].includes(r.statu), chips: { key: 'statu' } }),
+        ], 'Firmalara atanan saha görevleri'),
         G('Tanımlar ve Raporlar', 'chart', [
-          L('firmalar', 'Firmalar ve İş Yükü', { ds: 'firmalar', create: 'firma', isNew: true, sort: { key: 'yuk', dir: 'asc' }, desc: 'Görev atanabilen firmalar; hakedişi girilmemiş işlerine göre renklendirilir (yeşil boş, turuncu orta, kırmızı yoğun).', kw: 'firma taşeron yüklenici hakediş yük A B C' }),
-          L('talep-analizi', 'Talep ve Süre Analizi', { report: 'talep', isNew: true, kw: 'rapor süre gecikme' }),
+          L('firmalar', 'Firmalar ve İş Yükü', { ds: 'firmalar', create: 'firma', sort: { key: 'yuk', dir: 'asc' }, desc: 'Görev atanabilen firmalar; hakedişi girilmemiş işlerine göre renklendirilir (yeşil boş, turuncu orta, kırmızı yoğun).', kw: 'firma taşeron yüklenici hakediş yük A B C' }),
+          L('talep-analizi', 'Talep ve Süre Analizi', { report: 'talep', kw: 'rapor süre gecikme' }),
         ]),
       ],
     },
@@ -553,7 +579,7 @@
           L('tum-talepler', 'Tüm Satın Alma Talepleri', { ds: 'satinAlma', chips: { key: 'phase', options: DB.SA_PHASES.map((p) => ({ value: p, label: p })) }, modes: ['board', 'table'], board: boardSA }),
         ]),
         G('Tedarikçi ve Raporlar', 'truck', [
-          L('tedarikciler', 'Tedarikçi Listesi', { ds: 'tedarikciler', chips: { key: 'kategori' }, kw: 'firma tedarikçi puan' }),
+          L('tedarikciler', 'Tedarikçi Listesi', { ds: 'tedarikciler', chips: { key: 'kategori' }, create: 'tedarikci', kw: 'firma tedarikçi puan yeni tedarikçi ekle' }),
           L('satinalma-raporu', 'Satın Alma Raporu', { report: 'satinAlma' }),
         ]),
       ],
@@ -562,7 +588,8 @@
   // düz indeks
   const LEAVES = [];
   MODULES.forEach((m) => m.tree.forEach((n) => { if (n.group) n.items.forEach((x) => LEAVES.push({ mod: m, leaf: x, group: n.group })); else LEAVES.push({ mod: m, leaf: n, group: null }); }));
-  const findLeaf = (mid, lid) => LEAVES.find((x) => x.mod.id === mid && x.leaf.id === lid);
+  // Kaldırılan sayfalar (ör. ana sayfaya sabitlenmiş eski tablo) yerine geçen sayfayla bulunur
+  const findLeaf = (mid, lid) => { const f = LEAVES.find((x) => x.mod.id === mid && x.leaf.id === lid); if (f) return f; const al = window.APP && APP.OLD_LEAF && APP.OLD_LEAF[`${mid}/${lid}`]; if (!al) return undefined; const [m2, l2] = al.split('?')[0].split('/'); return LEAVES.find((x) => x.mod.id === m2 && x.leaf.id === l2); };
 
   /* ---------------- Kayıt açma ---------------- */
   const ROUTE = { yangin: (r) => `#/r/sube/${r.subeKod}?tab=yangin`, binalar: (r) => `#/r/bina/${r.id}`, subeler: (r) => `#/r/sube/${r.kod}`, gayrimenkuller: (r) => `#/r/gm/${r.no}`, projeler: (r) => `#/r/proje/${r.kod}`, gorevler: (r) => `#/r/gorev/${r.gorevNo}`, satinAlma: (r) => (r._draft ? `#/sa/yeni?d=${r.talNo}` : `#/r/sa/${r.talNo}`) };
@@ -637,7 +664,7 @@
     if (leaf.href) { go(leaf.href); return; }
     const route = `#/m/${mid}/${lid}`;
     if (leaf.report) { renderReport(root, hit, route); return; }
-    const create = (leaf.ds && !leaf.rows ? `<button class="btn" data-rapor title="Bu sayfayı ekrandaki arama, durum ve sütun filtreleriyle günlük, haftalık veya aylık Excel raporu olarak zamanla">${icon('calendar', 'sm')}Raporu zamanla</button>` : '') + (leaf.create ? `<button class="btn btn-primary" data-create="${leaf.create}">${icon('plus', 'sm')}${{ bankamatik: 'Bankamatik talebi gir', firma: 'Yeni firma', fatura: 'Yeni Fatura Girişi' }[leaf.create] || 'Yeni talep'}</button>` : mid === 'satinalma' ? `<a class="btn btn-primary" href="#/sa/yeni">${icon('plus', 'sm')}Yeni Form Oluştur</a>` : '');
+    const create = (leaf.ds && !leaf.rows ? `<button class="btn" data-rapor title="Bu sayfayı ekrandaki arama, durum ve sütun filtreleriyle günlük, haftalık veya aylık Excel raporu olarak zamanla">${icon('calendar', 'sm')}Raporu zamanla</button>` : '') + (leaf.create && !(leaf.create === 'fatura' && !can('fatura') && window.YETKI && !YETKI.canRequest('fatura')) ? `<button class="btn btn-primary" data-create="${leaf.create}">${icon('plus', 'sm')}${{ firma: 'Yeni Firma', fatura: 'Yeni Fatura Girişi', tedarikci: 'Yeni Tedarikçi' }[leaf.create] || 'Yeni talep'}</button>` : mid === 'satinalma' ? `<a class="btn btn-primary" href="#/sa/yeni">${icon('plus', 'sm')}Yeni Form Oluştur</a>` : '');
     root.innerHTML = `${crumbs([{ label: 'Ana Sayfa', href: '#/' }, { label: mod.label }].concat(group ? [{ label: group }] : []))}
       <div class="page-head"><div><h1>${esc(leaf.label)} <span class="count-pill num" data-count>…</span>${leaf.isNew ? '<span class="badge violet plain">Yeni</span>' : ''}</h1>${leaf.desc ? `<div class="sub">${esc(leaf.desc)}</div>` : ''}</div><div class="actions">${starBtn(route, leaf.label, mod.icon)}<button class="icon-btn pin-btn ${APP.isPinned(route) ? 'on' : ''}" data-pin title="${APP.isPinned(route) ? 'Ana Sayfadan Kaldır' : 'Ana Sayfaya Ekle (ekrandaki filtreyle)'}" aria-label="Ana Sayfaya Ekle">${icon('home')}</button>${create}</div></div>
       <div data-grid></div>`;
@@ -658,7 +685,7 @@
     APP.setGrid(g);
     const pb = root.querySelector('[data-pin]'); if (pb) pb.onclick = () => { const on = APP.togglePin({ route, mid, lid, title: leaf.label, icon: mod.icon, filtre: g.snapshot() }); pb.classList.toggle('on', on); pb.title = on ? 'Ana Sayfadan Kaldır' : 'Ana Sayfaya Ekle (ekrandaki filtreyle)'; };
     const rb = root.querySelector('[data-rapor]'); if (rb) rb.onclick = () => RAPOR.planDialog(null, null, { sayfa: `${mid}/${lid}`, filtre: g.snapshot() });
-    const cb = root.querySelector('[data-create]'); if (cb) cb.onclick = () => (cb.dataset.create === 'firma' ? (can('talep') ? firmaDialog(null, () => { g.refresh(); }) : YETKI.deny('talep')) : cb.dataset.create === 'fatura' ? faturaDialog(null, () => { g.refresh(); APP.refreshNav(); }) : APP.newTalep({ tip: cb.dataset.create === 'bankamatik' ? 'Bankamatik' : 'Hizmet Binası' }));
+    const cb = root.querySelector('[data-create]'); if (cb) cb.onclick = () => (cb.dataset.create === 'firma' ? (can('firma') ? firmaDialog(null, () => { g.refresh(); }) : YETKI.deny('firma')) : cb.dataset.create === 'tedarikci' ? tedarikciDialog(() => { g.refresh(); }) : cb.dataset.create === 'fatura' ? faturaDialog(null, () => { g.refresh(); APP.refreshNav(); }) : APP.newTalep({ tip: cb.dataset.create === 'bankamatik' ? 'Bankamatik' : 'Hizmet Binası' }));
   }
   /* ---------------- CSV içe aktarma ---------------- */
   const KEY_LABEL = { binalar: 'Bina No', subeler: 'Şube/Birim Kodu', gayrimenkuller: 'Gayrimenkul No', bolumler: 'Bölüm No', projeler: 'Proje Kodu', faturalar: 'Fatura No', talepler: 'Talep No', isEmirleri: 'İş Emri No', gorevler: 'Görev Numarası', satinAlma: 'Tal.No', dask: 'Poliçe No', vergi: 'Kayıt No', tedarikciler: 'Tedarikçi No', tasinmaz: 'Kayıt No', reklam: 'Kayıt No', yangin: 'Şube Kodu', sabitKiymet: 'Kayıt No', menkuller: 'Menkul No', lokasyon: 'Şube/Birim Kodu' };
@@ -1188,9 +1215,9 @@
   }
 
   /* ---------------- Yeni fatura girişi (muhasebe) ---------------- */
-  function faturaDialog(f0, onDone) { if (!can('fatura')) { YETKI.deny('fatura'); return; } if (f0 && window.KILIT) return KILIT.sar('faturalar', f0.no, `${f0.no} numaralı fatura`, () => faturaDialog0(f0, onDone)); return faturaDialog0(f0, onDone); }
+  function faturaDialog(f0, onDone) { if (!f0 && !can('fatura')) { YETKI.deny('fatura'); return; } if (f0 && window.KILIT) return KILIT.sar('faturalar', f0.no, `${f0.no} numaralı fatura`, () => faturaDialog0(f0, onDone)); return faturaDialog0(f0, onDone); }
   function faturaDialog0(f0, onDone) {
-    if (!can('fatura')) { YETKI.deny('fatura'); return; }
+    if (!f0 && !can('fatura')) { YETKI.deny('fatura'); return; }
     const v0 = f0 || {}; const rate = f0 && Number(f0.tutar) ? Math.round((Number(f0.kdv) / Number(f0.tutar)) * 100) : 20;
     const foot = document.createElement('div'); foot.style.display = 'contents';
     const sendable = !!(f0 && faCan(f0));
@@ -1280,7 +1307,7 @@
     if (['Kapalı', 'Faturalandı'].includes(g.statu) && g.degerlendirme === 'Açık') acts.push(`<button class="btn btn-primary" data-g="degerlendir">${icon('star', 'sm')}Değerlendir</button>`);
     detailPage(root, {
       route: `#/r/gorev/${no}`, ic: 'clipboard', title: g.konu || `Görev ${no}`, favTitle: `${no} · ${g.konu}`,
-      crumbs: [{ label: 'Ana Sayfa', href: '#/' }, { label: 'Talep Yönetimi', href: '#/m/talep/tum-gorevler' }, { label: 'Görevler', href: '#/m/talep/tum-gorevler' }, { label: no }],
+      crumbs: [{ label: 'Ana Sayfa', href: '#/' }, { label: 'Talep Yönetimi', href: '#/m/talep/aksiyon-bekleyen-gorevler' }, { label: 'Görevler', href: '#/m/talep/aksiyon-bekleyen-gorevler' }, { label: no }],
       meta: `<span class="tag">${icon('hash', 'sm')}${esc(no)}</span>${badge(g.statu)}${badge(g.oncelik)}<span class="tag">${esc(g.kategori)}</span>${sl ? badge(sl.label, sl.late ? 'danger' : 'success') : ''}`,
       actions: acts.join(''),
       tabs: [
@@ -1420,7 +1447,7 @@
       const T = DB.talepler, Gv = DB.gorevler;
       const closed = T.filter((t) => t.kapanis); const avg = closed.length ? sumBy(closed, (t) => daysBetween(t.tarih, t.kapanis)) / closed.length : 0;
       const withSla = Gv.filter((g) => sla(g)); const ok = withSla.filter((g) => !sla(g).late).length;
-      h.appendChild(kpiRow(kpi('Açık talep', fmtInt(T.filter((t) => t.durum === 'Açık').length), { ic: 'wrench', href: '#/m/talep/tum-acik-talepler' }) + kpi('Ortalama çözüm süresi', `${fmtNum(avg, 1)} gün`, { ic: 'clock' }) + kpi('Süresinde tamamlanma oranı', `%${Math.round((ok / Math.max(1, withSla.length)) * 100)}`, { ic: 'checkCircle', tone: 'success', foot: `${withSla.length - ok} görevde hedef aşıldı` }) + kpi('Geciken açık görev', fmtInt(Gv.filter((g) => sla(g)?.open && sla(g)?.late).length), { ic: 'alert', tone: 'danger', href: '#/m/talep/tum-gorevler' })));
+      h.appendChild(kpiRow(kpi('Açık talep', fmtInt(T.filter((t) => t.durum === 'Açık').length), { ic: 'wrench', href: '#/m/talep/tum-acik-talepler' }) + kpi('Ortalama çözüm süresi', `${fmtNum(avg, 1)} gün`, { ic: 'clock' }) + kpi('Süresinde tamamlanma oranı', `%${Math.round((ok / Math.max(1, withSla.length)) * 100)}`, { ic: 'checkCircle', tone: 'success', foot: `${withSla.length - ok} görevde hedef aşıldı` }) + kpi('Geciken açık görev', fmtInt(Gv.filter((g) => sla(g)?.open && sla(g)?.late).length), { ic: 'alert', tone: 'danger', href: '#/m/talep/acik-gorevler?view=geciken' })));
       const weeks = Array.from({ length: 12 }, (_, i) => { const end = DB.addDays(DB.TODAY, -7 * (11 - i)); const start = DB.addDays(end, -6); return { s: DB.iso(start), e: DB.iso(end), label: `${String(start.getDate()).padStart(2, '0')} ${AYLAR[start.getMonth()]}` }; });
       h.appendChild(card('Haftalık açılan ve kapanan talepler', UI.line(weeks.map((w) => w.label), [{ name: 'Açılan', values: weeks.map((w) => T.filter((t) => t.tarih >= w.s && t.tarih <= w.e).length) }, { name: 'Kapanan', values: weeks.map((w) => T.filter((t) => t.kapanis && t.kapanis >= w.s && t.kapanis <= w.e).length) }])));
       h.appendChild(row2(card('Kategoriye göre talepler', UI.hbar(groupCount(T, (t) => t.kategori).map((x) => ({ ...x, metric: 'Talep' })))), card('Öncelik dağılımı', UI.donut(groupCount(T, (t) => t.oncelik)))));

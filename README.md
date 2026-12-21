@@ -50,7 +50,7 @@ flowchart LR
 | --- | --- |
 | **İnşaat Yönetimi** | Projeler, faturalar, raporlar |
 | **Emlak Yönetimi** | Bina ve şube kartları, gayrimenkuller, vergi ödemeleri, şube reklamları, DASK, erişilebilirlik |
-| **Talep Yönetimi** | Talepler, iş emirleri, görevler, firmalar ve iş yükü, hakediş |
+| **Talep Yönetimi** | **Talepler:** Hizmet Binası Talepleri, Açık / Kapalı-İptal Taleplerim, Tüm Hizmet Binası / Açık / Kapalı-İptal Talepler · **İş Emirleri:** Açık / Kapalı-İptal İş Emirlerim (görev ataması bekleyenler görünümüyle), Yönlendirdiğim İş Emirlerim, Tüm Açık / Kapalı-İptal İş Emirleri · **Görevler:** Aksiyon Bekleyen / Açık / Kapalı-İptal Görevlerim, Faturalanmış Görevler, Aksiyon Bekleyen / Açık / Kapalı-İptal Görevler · **Tanımlar ve Raporlar:** Firmalar ve İş Yükü, Talep ve Süre Analizi |
 | **Kibele (Satın Alma)** | Form oluşturma sihirbazı, onay akışı, tedarikçiler, kalemler, raporlar |
 | **Atölye** | Kendi çalışma tablolarınızı oluşturma, renklendirme, kaydetme ve paylaşma |
 
@@ -107,6 +107,8 @@ flowchart LR
 
 - **Kişiye Göre Yetki:** Gayrimenkul bilgileri, bina ve şube kartları, projeler ve zaman çizelgesi, fatura girişi, satın alma formu, iş emri ve görev işlemleri ayrı yetki alanlarıdır. Örneğin mimarlar gayrimenkul bilgilerini düzenleyemez (gayrimenkul ekibi düzenler).
 - **Yetki İste:** Yetkisi olmayan kişi kilitli ekranda *Yetki İste* düğmesine basar; yetkinin süresini seçer (1 gün – 3 ay, belirli bir tarihe kadar veya süresiz). Talep yöneticinin bildirimlerine düşer. Yönetici izin verirken süreyi değiştirebilir ve kişinin değişikliklerinin onayına gelip gelmeyeceğini seçer. Onaylanınca ekran hemen düzenlenebilir olur, süre dolunca yetki kendiliğinden kapanır, kişiye sonuç bildirimi gelir.
+- **Yetki İptali:** Yönetici, *Kullanıcılar ve Yetkiler › Yetki Talepleri › Sonuçlanan Talepler* listesinden verdiği yetkiyi *Yetkiyi İptal Et* ile hemen kapatır; kişiye bildirim gider.
+- **Tedarikçi ve Firma Ekleme:** *Yeni Tedarikçi Ekleme* ve *Yeni Firma Ekleme* ayrı yetki alanlarıdır. Mimarlarda varsayılan olarak kapalıdır; düğmeye basınca *Yetki İste* çıkar. Mimarlar fatura girişi yapamaz ve bu yetkiyi isteyemez.
 - **Değişiklik Onayları:** Onaya tabi yetkiyle yapılan değişiklikler hemen uygulanır ama *Kullanıcılar ve Yetkiler › Değişiklik Onayları* sekmesine düşer. Yönetici tek tek veya kişi bazında topluca onaylar; reddedilen değişiklik eski değerine döner.
 - **Kullanıcılar ve Yetkiler Ekranı:** Yalnızca yöneticilere açıktır (menü altı ve Ayarlar). Kişi eklenir, düzenlenir, çıkarılır; her kişinin yetkileri tek tıkla açılıp kapatılır. Kişiye özel ayar yoksa rol, ekip ve disiplinden gelen varsayılan yetkiler geçerlidir.
 
