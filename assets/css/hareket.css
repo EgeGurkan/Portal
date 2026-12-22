@@ -256,6 +256,9 @@ html.az-hareket { scroll-behavior: auto; }
 #arkaplan { position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
 html.arkaplan-var body::before { animation: none; inset: 0; will-change: auto; }
 /* Ana sayfa karşılama alanı saydam: çizim içinden net görünür */
-html.arkaplan-var .hero.hero-glass .btn:not(.solid) { background: var(--glass-strong); }
-html.arkaplan-var .hero.hero-glass { background: linear-gradient(90deg, color-mix(in srgb, var(--bg-solid) 66%, transparent) 0%, color-mix(in srgb, var(--bg-solid) 50%, transparent) 42%, transparent 78%); -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.blueprint-acik .hero.hero-glass .btn:not(.solid) { background: var(--glass-strong); }
+html.blueprint-acik .hero.hero-glass { background: linear-gradient(90deg, color-mix(in srgb, var(--bg-solid) 66%, transparent) 0%, color-mix(in srgb, var(--bg-solid) 50%, transparent) 42%, transparent 78%); -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* Giriş ekranı: çizim renkli zeminin üstünde, kartın altında */
+html.arkaplan-giris #arkaplan { z-index: 0; } html.arkaplan-giris .gr-kart { z-index: 1; }
+html:not(.arkaplan-var) #arkaplan, html.az-hareket #arkaplan { display: none; }
 @media print { #arkaplan { display: none !important; } }

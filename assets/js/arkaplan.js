@@ -1,8 +1,9 @@
 /* =========================================================
    Hareketli arka plan (WebGL)
    - Portal açıkken arkada yavaşça akan topoğrafya: eş yükselti eğrileri.
-   - Ana sayfada fare (veya parmak) geçtiği yerde topoğrafya duman gibi dağılır, altından mimari çizim (blueprint) çıkar; birkaç saniyede kapanır.
-   - Giriş ekranında, sekme arkadayken ve yazdırırken çizmez. "Animasyonları azalt" açıksa tek kare durur. WebGL yoksa eski zemin kalır.
+   - Giriş ekranında kartın dışında fare (veya parmak) geçtiği yerde duman gibi açılan mimari çizim (blueprint) belirir; birkaç saniyede kapanır.
+   - Aynı etki portalın ana sayfasında Ayarlar › Görünüm'den açılır (varsayılan kapalı).
+   - "Animasyonları azalt" açıksa arka plan tümüyle kalkar. Sekme arkadayken ve yazdırırken çizmez. WebGL yoksa eski zemin kalır.
    ========================================================= */
 (function () {
   'use strict';
@@ -88,7 +89,9 @@ void main(){
     W = innerWidth; H = innerHeight; dpr = Math.min(1.5, window.devicePixelRatio || 1) * kalite; const cw = Math.max(1, Math.round(W * dpr)), ch = Math.max(1, Math.round(H * dpr)); if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; gl.viewport(0, 0, cw, ch); }
     const mw = Math.max(8, Math.round(W / 9)), mh = Math.max(8, Math.round(H / 9)); if (mk.width !== mw || mk.height !== mh) { mk.width = mw; mk.height = mh; mg.fillStyle = '#000'; mg.fillRect(0, 0, mw, mh); }
   }
-  const evde = () => /^(#\/?)?(\?.*)?$/.test(location.hash) && !!document.querySelector('#app');
+  const girisMi = () => !!document.querySelector('.login.gr'); const acik = () => DB.LS.get('blueprint', false) === true;
+  // Çizimin çıkabileceği ekran: giriş ekranı veya (ayar açıksa) ana sayfa
+  const evde = () => girisMi() || (acik() && /^(#\/?)?(\?.*)?$/.test(location.hash) && !!document.querySelector('#app'));
   function plan() { const k = `${W}x${H}`; if (cizimVar === k) return; cizimVar = k; gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tB); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cizim(W, H)); }
 
   /* ---------------- Fırça: farenin izi ---------------- */
@@ -99,29 +102,35 @@ void main(){
     for (let i = 1; i <= n; i++) { const a = p0[0] + ((x - p0[0]) * i) / n, b = p0[1] + ((y - p0[1]) * i) / n; const g = mg.createRadialGradient(a * s, b * s, 0, a * s, b * s, q * s); g.addColorStop(0, `rgba(255,255,255,${guc})`); g.addColorStop(0.55, `rgba(255,255,255,${guc * 0.5})`); g.addColorStop(1, 'rgba(255,255,255,0)'); mg.fillStyle = g; mg.fillRect((a - q) * s, (b - q) * s, 2 * q * s, 2 * q * s); }
     son = [x, y]; canli = 6500;
   }
-  AP.firca = firca;
-  const iz = (x, y) => { if (!cv || !W || AZ_HAREKET.matches || !evde()) return; plan(); firca(x, y); tanitim = 0; uyan(); };
-  window.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') iz(e.clientX, e.clientY); }, { passive: true }); window.addEventListener('touchmove', (e) => { const p = e.touches[0]; if (p) iz(p.clientX, p.clientY); }, { passive: true }); window.addEventListener('touchstart', (e) => { son = null; const p = e.touches[0]; if (p) iz(p.clientX, p.clientY); }, { passive: true });
+  AP.firca = firca; AP.yenile = () => { if (cv) { bos = false; tanitildi = false; if (!evde()) sil(); uyan(); } };
+  const iz = (x, y, hedef) => { if (!cv || !W || AZ_HAREKET.matches || !evde()) return; if (hedef && hedef.closest && hedef.closest('.gr-kart')) { son = null; return; } // giriş kartının üzerinde çalışmaz
+    plan(); firca(x, y); tanitim = 0; uyan(); };
+  window.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch') iz(e.clientX, e.clientY, e.target); }, { passive: true }); window.addEventListener('touchmove', (e) => { const p = e.touches[0]; if (p) iz(p.clientX, p.clientY, document.elementFromPoint(p.clientX, p.clientY)); }, { passive: true }); window.addEventListener('touchstart', (e) => { son = null; const p = e.touches[0]; if (p) iz(p.clientX, p.clientY, document.elementFromPoint(p.clientX, p.clientY)); }, { passive: true });
   document.addEventListener('pointerleave', () => { son = null; });
   // Ana sayfa açılınca çizim bir kez kendiliğinden belirip kaybolur
   let tanitim = 0, tanitildi = false;
 
   /* ---------------- Çizim döngüsü: sakinken saniyede ~20 kare, iz varken tam hız ---------------- */
-  let onceki = 0, bekle = 0, raf = 0, yavas = 0, durgun = '';
+  let onceki = 0, bekle = 0, raf = 0, yavas = 0, mod = '', bos = false;
+  const sil = () => { mg.globalCompositeOperation = 'source-over'; mg.fillStyle = '#000'; mg.fillRect(0, 0, mk.width, mk.height); canli = 0; tanitim = 0; son = null; };
   function kare(z) {
-    raf = 0; const app = document.getElementById('app'); cv.style.display = app ? '' : 'none'; if (!app || document.hidden) { son = null; tanitildi = !app ? false : tanitildi; zamanla(600); return; }
-    if (W !== innerWidth || H !== innerHeight || !W) boyut(); const koyu = kok.dataset.theme === 'dark'; const sakin = AZ_HAREKET.matches;
-    if (sakin) { const im = `${W}x${H}${koyu}`; if (durgun === im) { zamanla(900); return; } durgun = im; mg.globalCompositeOperation = 'source-over'; mg.fillStyle = '#000'; mg.fillRect(0, 0, mk.width, mk.height); canli = 0; } else durgun = '';
+    raf = 0; const giris = girisMi(), app = !!document.getElementById('app'), sakin = AZ_HAREKET.matches; const goster = (app || giris) && !sakin;
+    kok.classList.toggle('arkaplan-var', goster); kok.classList.toggle('arkaplan-giris', goster && giris); kok.classList.toggle('blueprint-acik', goster && app && acik());
+    if (!goster || document.hidden) { if (W && !goster) { sil(); mod = ''; } zamanla(600); return; }
+    if (W !== innerWidth || H !== innerHeight || !W) { boyut(); bos = false; } const koyu = kok.dataset.theme === 'dark'; const m = giris ? 'giris' : 'portal'; if (mod !== m) { mod = m; tanitildi = false; bos = false; sil(); }
     const dt = Math.min(120, z - (onceki || z)); onceki = z; const ev = evde();
-    if (ev && !tanitildi && !sakin) { tanitildi = true; tanitim = z + 700; plan(); son = null; } if (tanitim && ev && z > tanitim) { const p = (z - tanitim) / 1900; if (p >= 1) { tanitim = 0; son = null; } else firca(W * (1.02 - p * 0.95), H * (0.2 + 0.13 * Math.sin(p * 7)), 0.42); }
+    if (ev && !tanitildi) { tanitildi = true; tanitim = z + 700; plan(); son = null; } if (tanitim && ev && z > tanitim) { const p = (z - tanitim) / 1900; if (p >= 1) { tanitim = 0; son = null; } else firca(W * (1.02 - p * 0.95), H * (0.2 + 0.13 * Math.sin(p * 7)), 0.42); }
+    // Giriş ekranında iz yokken çizilecek bir şey yoktur: boş kare bir kez çizilir, fare gelene kadar beklenir
+    if (giris && canli <= 0 && !tanitim) { if (bos) { zamanla(700); return; } bos = true; } else bos = false;
     if (canli > 0) { if (!ev) canli = Math.min(canli, 700); canli -= dt; mg.globalCompositeOperation = 'source-over'; const sn = canli <= 0; mg.fillStyle = `rgba(0,0,0,${sn ? 1 : Math.max(0.006, 1 - Math.exp(-dt / (ev ? 1500 : 220)))})`; mg.fillRect(0, 0, mk.width, mk.height); }
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tM); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, mk);
     gl.uniform2f(U.R, cv.width, cv.height); gl.uniform1f(U.o, dpr); gl.uniform1f(U.t, (z - T0) / 1000);
-    if (koyu) { gl.uniform3f(U.cL, 0.62, 0.72, 0.9); gl.uniform1f(U.aL, 0.14); gl.uniform3f(U.cB, 0.035, 0.13, 0.36); gl.uniform3f(U.cI, 0.82, 0.9, 1); gl.uniform1f(U.aB, 0.86); gl.uniform1f(U.aI, 0.85); } else { gl.uniform3f(U.cL, 0.2, 0.3, 0.48); gl.uniform1f(U.aL, 0.14); gl.uniform3f(U.cB, 0.83, 0.9, 1); gl.uniform3f(U.cI, 0.09, 0.32, 0.72); gl.uniform1f(U.aB, 0.9); gl.uniform1f(U.aI, 0.72); }
+    if (koyu) { gl.uniform3f(U.cL, 0.62, 0.72, 0.9); gl.uniform1f(U.aL, 0.085); gl.uniform3f(U.cB, 0.035, 0.13, 0.36); gl.uniform3f(U.cI, 0.82, 0.9, 1); gl.uniform1f(U.aB, 0.86); gl.uniform1f(U.aI, 0.85); } else { gl.uniform3f(U.cL, 0.2, 0.3, 0.48); gl.uniform1f(U.aL, 0.085); gl.uniform3f(U.cB, 0.83, 0.9, 1); gl.uniform3f(U.cI, 0.09, 0.32, 0.72); gl.uniform1f(U.aB, 0.9); gl.uniform1f(U.aI, 0.72); }
+    if (giris) { gl.uniform1f(U.aL, 0); gl.uniform3f(U.cB, koyu ? 0.02 : 0.03, koyu ? 0.08 : 0.15, koyu ? 0.22 : 0.42); gl.uniform3f(U.cI, 0.86, 0.93, 1); gl.uniform1f(U.aB, 0.72); gl.uniform1f(U.aI, 0.8); }
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, 3); AP.kare++;
     // Zayıf cihazda çözünürlük kademeli düşer
     if (canli > 0 && dt > 48) { if (++yavas > 45 && kalite > 0.5) { kalite *= 0.75; yavas = 0; boyut(); } } else if (yavas) yavas--;
-    if (canli > 0 || tanitim) raf = requestAnimationFrame(kare); else zamanla(sakin ? 900 : 48);
+    if (canli > 0 || tanitim) raf = requestAnimationFrame(kare); else zamanla(48);
   }
   const zamanla = (ms) => { clearTimeout(bekle); bekle = setTimeout(() => { bekle = 0; if (!raf) raf = requestAnimationFrame(kare); }, ms); };
   const uyan = () => { if (raf) return; clearTimeout(bekle); bekle = 0; raf = requestAnimationFrame(kare); };
