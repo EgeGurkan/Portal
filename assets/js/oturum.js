@@ -12,8 +12,8 @@
   let isci = null, yedek = 0;
   function tempo(ms, fn) {
     if (fn) {
-      try { isci = new Worker(URL.createObjectURL(new Blob(['let t=0;onmessage=(e)=>{clearInterval(t);t=setInterval(()=>postMessage(0),e.data)}'], { type: 'text/javascript' }))); isci.onmessage = fn; isci.onerror = () => { isci = null; yedek = setInterval(fn, 1000); }; } catch (e) { isci = null; }
-      if (!isci) yedek = setInterval(fn, 1000);
+      const yedekKur = () => { isci = null; clearInterval(yedek); yedek = setInterval(fn, 1000); };
+      try { const u = URL.createObjectURL(new Blob(['let t=0;onmessage=(e)=>{clearInterval(t);t=setInterval(()=>postMessage(0),e.data)}'], { type: 'text/javascript' })); isci = new Worker(u); isci.onmessage = fn; isci.onerror = yedekKur; setTimeout(() => URL.revokeObjectURL(u), 10000); } catch (e) { yedekKur(); }
     }
     if (isci) isci.postMessage(ms);
   }
@@ -40,7 +40,7 @@
 
   /* ---------------- Uyarı penceresi ---------------- */
   let el = null, onceki = null, sonSn = -1, A = null;
-  const tus = (e) => { if (!el) return; if (e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); const b = [...el.querySelectorAll('button')]; b[(b.indexOf(document.activeElement) + 1) % b.length].focus(); return; } if ((e.key === 'Enter' || e.key === ' ') && el.contains(document.activeElement)) { e.stopPropagation(); return; } e.preventDefault(); e.stopPropagation(); };
+  const tus = (e) => { if (!el) return; if (e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); const b = [...el.querySelectorAll('button')]; b[(b.indexOf(document.activeElement) + (e.shiftKey ? b.length - 1 : 1) + b.length) % b.length].focus(); return; } if ((e.key === 'Enter' || e.key === ' ') && el.contains(document.activeElement)) { e.stopPropagation(); return; } e.preventDefault(); e.stopPropagation(); };
   function ac() {
     onceki = document.activeElement; el = document.createElement('div'); el.className = 'ot-perde';
     el.innerHTML = `<div class="ot-kutu" role="alertdialog" aria-modal="true" aria-labelledby="ot_b" aria-describedby="ot_a"><div class="ot-halka"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="52"/><circle class="ot-dolu" cx="60" cy="60" r="52" pathLength="100"/></svg><b class="num" data-sn>60</b></div><h2 id="ot_b">Oturumunuz kapatılmak üzere</h2><p id="ot_a">Bir süredir işlem yapmadınız. Devam etmek için süreyi uzatın; uzatmazsanız taslaklarınız kaydedilir ve giriş sayfasına yönlendirilirsiniz.</p><button type="button" class="btn btn-primary" data-ot="uzat">${icon('clock', 'sm')}Oturum Süresini Uzat</button><button type="button" class="btn btn-ghost" data-ot="kapat">Şimdi Kapat</button></div>`;

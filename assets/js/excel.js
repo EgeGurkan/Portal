@@ -64,9 +64,9 @@
   // Deneme verisinde örneği olmayan tablolar için sabit sütunlar (boş şablonda da başlık gelsin)
   const FIXED = { degisiklikler: ['id', 'zaman', 'ds', 'kayit', 'alan', 'eski', 'yeni', 'kim', 'sicil', 'kaynak', 'onay', 'ytId', 'ham', 'onayVeren', 'onayTarihi'], yetkiTalepleri: ['id', 'sicil', 'ad', 'alan', 'gerekce', 'tarih', 'durum', 'karar', 'kararVeren', 'kararTarihi', 'sureGun', 'bitisIstek', 'bitis', 'denetim'], ekler: ['id', 'ds', 'kayit', 'tur', 'kategori', 'metin', 'ad', 'boyut', 'mime', 'kapak', 'ekleyen', 'sicil', 'zaman'] };
   function tableFields(t, src) {
-    if (t.ds) return fieldsOf([...(FIXED[t.ds] ? [Object.fromEntries(FIXED[t.ds].map((k) => [k, '']))] : []), ...DB.DEMO[t.ds].slice(0, 200), ...src[t.ds].slice(0, 200)], ARR[t.ds] || []);
-    const kids = (s) => s[t.parent].slice(0, 300).flatMap((p) => p[t.field] || []);
-    return fieldsOf([...kids(DB.DEMO), ...kids(src)]);
+    if (t.ds) return fieldsOf([...(FIXED[t.ds] ? [Object.fromEntries(FIXED[t.ds].map((k) => [k, '']))] : []), ...DB.DEMO[t.ds].slice(0, 200), ...src[t.ds]], ARR[t.ds] || []);
+    const kids = (s) => s[t.parent].flatMap((p) => p[t.field] || []); // seyrek dolu alanlar da yedeğe girsin diye bütün satırlara bakılır
+    return fieldsOf([...(t.field === 'yorumlar' ? [{ by: '', text: '', tarih: '', saat: '' }] : []), ...kids(DB.DEMO), ...kids(src)]);
   }
   // Alan etiketi: önce o tablonun sütun adı, sonra diğer tablolardaki aynı alan, sonra sözlük, en son okunur hale getirilmiş kimlik
   const LBL = { id: 'Kayıt No', binaId: 'Bina No', binaAdi: 'Bina Adı', il: 'İl', ilce: 'İlçe', adres: 'Adres', lat: 'Enlem', lng: 'Boylam', tip: 'Tip', kod: 'Kod', ad: 'Ad', aktif: 'Aktif', aciklama: 'Açıklama', tarih: 'Tarih', durum: 'Durum', sube: 'Şube', subeKod: 'Şube Kodu', subeAdi: 'Şube Adı', anaSube: 'Bağlı Olduğu Şube', kapanis: 'Kapanış Tarihi', acilis: 'Açılış Tarihi', sonTadilat: 'Son Tadilat Tarihi', kasaOdasi: 'Kasa Odası', kiralikKasa: 'Kiralık Kasa', kepenk: 'Kepenk', kursunGecirmezCam: 'Kurşun Geçirmez Cam', acilKacisKapisi: 'Acil Kaçış Kapısı', acilKacisPenceresi: 'Acil Kaçış Penceresi', sorumluInsaat: 'Sorumlu İnşaat Mühendisi', sorumluMekanik: 'Sorumlu Mekanik Mühendisi', sorumluElektrik: 'Sorumlu Elektrik Mühendisi', depremIvme: 'Deprem İvmesi', yapimYili: 'Yapım Yılı', ortakAlan: 'Ortak Alan (m²)', hedefBitis: 'Hedef Bitiş', oncelik: 'Öncelik', puan: 'Puan', sicil: 'Sicil', rol: 'Rol', disiplin: 'Disiplin', birim: 'Birim', ekip: 'Ekip', unvan: 'Unvan', eposta: 'E-posta', telefon: 'Telefon', metin: 'Not', sonTarih: 'Son Tarih', gonderen: 'Gönderen', alici: 'Alıcı' };
@@ -214,10 +214,10 @@
     known.filter((t) => t.parent).forEach((t) => {
       const parents = data[t.parent]; if (!parents) { report.push({ sheet: t.sheet, n: 0, skip: 0, uyari: 'ana tablo dosyada yok, atlandı' }); return; }
       const [head = [], ...rows] = sheetOf(wb, t); const demoKids = DB.DEMO[t.parent].slice(0, 300).flatMap((p) => p[t.field] || []);
-      const cam = camelOf(null, demoKids); const fki = head.indexOf(t.fk); const si = head.indexOf('sıra') >= 0 ? head.indexOf('sıra') : head.indexOf('sira');
+      const cam = camelOf(null, demoKids); for (let i = 0; i < head.length; i++) head[i] = String(head[i] == null ? '' : head[i]).trim(); const fki = head.indexOf(t.fk); const si = head.indexOf('sıra') >= 0 ? head.indexOf('sıra') : head.indexOf('sira');
       const idx = new Map(parents.map((p) => [String(p[keyOfParent(t)]), p])); let n = 0, skip = 0;
-      const recs = rows.filter((r) => r.some((c) => c !== '')).map((r) => ({ r, s: Number(r[si]) || 0 })).sort((a, b) => a.s - b.s);
-      recs.forEach(({ r }, ri) => { const p = idx.get(String(r[fki])); if (!p) { skip++; issue(t.sheet, ri + 2, t.fk, `Ana kayıt bulunamadı: “${r[fki]}”`); return; } const o = {}; head.forEach((h, i) => { if (i === fki || i === si || !h) return; const k = cam(String(h)); o[k] = inp(r[i], sampleOf(demoKids, k)); }); p[t.field].push(o); n++; });
+      const recs = rows.map((r, i) => ({ r, no: i + 2 })).filter(({ r }) => r.some((c) => c !== '')).map(({ r, no }) => ({ r, no, s: Number(r[si]) || 0 })).sort((a, b) => a.s - b.s);
+      const ornek = {}; recs.forEach(({ r, no }) => { const p = idx.get(String(r[fki])); if (!p) { skip++; issue(t.sheet, no, t.fk, `Ana kayıt bulunamadı: “${r[fki]}”`); return; } const o = {}; head.forEach((h, i) => { if (i === fki || i === si || !h) return; const k = cam(String(h)); if (!(k in ornek)) ornek[k] = sampleOf(demoKids, k); o[k] = inp(check(t.sheet, no, h, r[i], ornek[k]), ornek[k]); }); p[t.field].push(o); n++; });
       report.push({ sheet: t.sheet, n, skip });
     });
     // türetilen kümeler

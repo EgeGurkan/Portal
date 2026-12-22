@@ -31,10 +31,12 @@
         if (rol && rol !== k) return; const ad = p[k]; if (!ad) return;
         const r = kisi.get(ad) || { ad, roller: new Set(), proje: 0, aktif: 0, tadilat: 0, m2: 0, yuk: 0, gec: 0, tamam: 0, turYuk: {}, projeler: [] };
         const y = pp * (c.rol[k] == null ? 1 : c.rol[k]);
-        r.roller.add(l); r.proje++; if (AKTIF.includes(p.statu)) r.aktif++; if (DB.isTadilat(p.tur)) r.tadilat++;
-        r.m2 += Number(p.m2) || 0; r.yuk += y; r.turYuk[p.tur] = (r.turYuk[p.tur] || 0) + y;
-        if (p.statu === 'Proje Tamamlandı') r.tamam++;
-        if (AKTIF.includes(p.statu) && p.hedefBitis && p.hedefBitis < t) r.gec++;
+        r.roller.add(l); r.yuk += y; r.turYuk[p.tur] = (r.turYuk[p.tur] || 0) + y;
+        // Aynı projede birden çok rolü olan kişide proje ve m² bir kez sayılır; yük her rol için eklenir
+        if (!r.projeler.some((x) => x.p === p)) {
+          r.proje++; r.m2 += Number(p.m2) || 0; if (AKTIF.includes(p.statu)) r.aktif++; if (DB.isTadilat(p.tur)) r.tadilat++;
+          if (p.statu === 'Proje Tamamlandı') r.tamam++; if (AKTIF.includes(p.statu) && p.hedefBitis && p.hedefBitis < t) r.gec++;
+        }
         r.projeler.push({ p, rol: l, yuk: y });
         kisi.set(ad, r);
       });
@@ -64,9 +66,9 @@
     const q = (s) => m.el.querySelector(s);
     foot.querySelector('[data-def]').onclick = () => { LS.del('perf.ayar'); m.close(); toast('Katsayılar varsayılana döndü'); onDone(); };
     foot.querySelector('[data-ok]').onclick = () => {
-      const tur = {}; m.el.querySelectorAll('[data-tur]').forEach((i) => { tur[i.dataset.tur] = Number(i.value) || 0; });
-      const rol = {}; m.el.querySelectorAll('[data-rol]').forEach((i) => { rol[i.dataset.rol] = Number(i.value) || 0; });
-      LS.set('perf.ayar', { tur, rol, birim: Number(q('#pf_b').value) || 200, kapasite: Number(q('#pf_k').value) || 12 }); m.close(); toast('Katsayılar kaydedildi'); onDone();
+      const tur = {}; m.el.querySelectorAll('[data-tur]').forEach((i) => { tur[i.dataset.tur] = Math.max(0, Number(i.value) || 0); });
+      const rol = {}; m.el.querySelectorAll('[data-rol]').forEach((i) => { rol[i.dataset.rol] = Math.max(0, Number(i.value) || 0); });
+      LS.set('perf.ayar', { tur, rol, birim: Math.max(1, Number(q('#pf_b').value) || 200), kapasite: Math.max(1, Number(q('#pf_k').value) || 12) }); m.close(); toast('Katsayılar kaydedildi'); onDone();
     };
   }
 
@@ -96,8 +98,8 @@
     let cur = null;
     function draw() {
       root.querySelector('[data-yilw]').style.display = st.kapsam === 'yil' ? '' : 'none';
-      const { rows: all, P, c } = compute(st); cur = all;
-      const rows = st.q ? all.filter((r) => UI.norm(r.ad).includes(UI.norm(st.q))) : all;
+      const { rows: all, P, c } = compute(st);
+      const rows = st.q ? all.filter((r) => UI.norm(r.ad).includes(UI.norm(st.q))) : all; cur = rows;
       const T = turlar(); const top = Math.max(1, ...rows.map((r) => r.yuk));
       const ort = rows.length ? all.reduce((s, r) => s + r.yuk, 0) / all.length : 0;
       const asiri = all.filter((r) => r.doluluk > 100).length;
@@ -108,7 +110,7 @@
         <div class="mini-wrap"><table class="mini pf-table"><thead><tr><th>Çalışan</th><th>Rol</th><th class="right">Aktif / Toplam</th><th class="right">Tadilat</th><th class="right">m²</th><th style="min-width:200px">Türe Göre Yük</th><th class="right">Puan</th><th class="right">Doluluk</th><th class="right">Hafta Farkı</th><th class="right">Geciken</th></tr></thead><tbody>
         ${rows.map((r) => { const fark = onceki && onceki.yuk[r.ad] != null && st.kapsam === 'aktif' && !st.rol && !st.tur ? Math.round((r.yuk - onceki.yuk[r.ad]) * 10) / 10 : null; const dl = r.doluluk > 100 ? 'danger' : r.doluluk > 80 ? 'warning' : 'success';
           return `<tr class="click" data-kisi="${esc(r.ad)}"><td><b>${esc(r.ad)}</b>${r.unvan ? `<br><small class="muted">${esc(r.unvan)}</small>` : ''}</td><td>${esc(r.roller)}</td><td class="right num">${r.aktif} / ${r.proje}</td><td class="right num">${r.tadilat}</td><td class="right num">${fmtInt(r.m2)}</td>
-          <td><div class="pf-bar" style="width:${Math.max(4, (r.yuk / top) * 100)}%">${T.map((t, i) => (r.turYuk[t] ? `<i style="width:${(r.turYuk[t] / r.yuk) * 100}%;background:${TUR_RENK[i % 8]}" title="${esc(t)}: ${fmtNum(r.turYuk[t], 1)} puan"></i>` : '')).join('')}</div></td>
+          <td><div class="pf-bar" style="width:${Math.max(4, (r.yuk / top) * 100)}%">${T.map((t, i) => (r.turYuk[t] ? `<i style="width:${(r.turYuk[t] / Math.max(0.01, Object.values(r.turYuk).reduce((s, x) => s + x, 0))) * 100}%;background:${TUR_RENK[i % 8]}" title="${esc(t)}: ${fmtNum(r.turYuk[t], 1)} puan"></i>` : '')).join('')}</div></td>
           <td class="right num"><b>${fmtNum(r.yuk, 1)}</b></td><td class="right">${badge(`%${r.doluluk}`, dl)}</td><td class="right num">${fark == null ? '<span class="muted">—</span>' : fark === 0 ? '0' : `<span style="color:var(--${fark > 0 ? 'danger' : 'success'})">${fark > 0 ? '▲' : '▼'} ${fmtNum(Math.abs(fark), 1)}</span>`}</td><td class="right num">${r.gec ? `<span style="color:var(--danger);font-weight:600">${r.gec}</span>` : '0'}</td></tr>`; }).join('') || '<tr><td colspan="10" class="empty">Kayıt yok</td></tr>'}
         </tbody></table></div></div>
         <div class="grid g-2"><div data-c1></div><div data-c2></div></div>`;

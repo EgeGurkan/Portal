@@ -49,8 +49,8 @@
   let CFG = null; const RCACHE = {};
   // cfg.edit: kodda tanımlı kuralların yönetici düzenlemeleri { "ds.alan": { l, d, kf, kop, kv } }
   const cfg = () => CFG || (CFG = Object.assign({ off: [], custom: [], edit: {} }, LS.get('kurallar', {})));
-  const saveCfg = (c) => { LS.set('kurallar', c); CFG = null; Object.keys(RCACHE).forEach((k) => delete RCACHE[k]); };
-  window.addEventListener('ls:external', (e) => { if (e.detail && e.detail.key === 'kurallar') { CFG = null; Object.keys(RCACHE).forEach((k) => delete RCACHE[k]); } });
+  const saveCfg = (c) => { LS.set('kurallar', c); CFG = null; DB.tazele(); Object.keys(RCACHE).forEach((k) => delete RCACHE[k]); };
+  window.addEventListener('ls:external', (e) => { if (e.detail && e.detail.key === 'kurallar') { CFG = null; DB.tazele(); Object.keys(RCACHE).forEach((k) => delete RCACHE[k]); } });
   /* Ek koşul: kural yalnızca kayıttaki başka bir alan belirli bir durumdaysa çalışır (ör. Tip = ŞUBE) */
   const OPS = [['=', 'eşittir'], ['≠', 'eşit değildir'], ['içerir', 'içerir'], ['dolu', 'dolu ise'], ['boş', 'boş ise']];
   K.OPS = OPS;
@@ -75,20 +75,22 @@
   // Bina → bağlı şubenin sorumlusu; proje → projeye atanan kişi, yoksa projenin şubesinin sorumlusu.
   const SUBE_F = { [DIS.mimar]: 'sorumluMimar', [DIS.insaat]: 'sorumluInsaat', [DIS.mekanik]: 'sorumluMekanik', [DIS.elektrik]: 'sorumluElektrik' };
   const PROJE_F = { [DIS.mimar]: 'mimar', [DIS.insaat]: 'insaatMuh', [DIS.mekanik]: 'makinaMuh', [DIS.elektrik]: 'elektrikMuh' };
-  const subeOf = (ds, r) => (ds === 'subeler' ? r : ds === 'binalar' ? DB.subeler.find((x) => x.binaId === r.id && x.tip === 'ŞUBE') || DB.subeler.find((x) => x.binaId === r.id) : DB.subeler.find((x) => x.kod === r.kullaniciKodu) || DB.subeler.find((x) => x.binaId === r.binaId));
+  const binaSube = (id, once) => { const l = DB.grup('subeler', 'binaId', id); return (once && l.find((x) => x.tip === 'ŞUBE')) || l[0]; };
+  const subeOf = (ds, r) => (ds === 'subeler' ? r : ds === 'binalar' ? binaSube(r.id, true) : DB.get('subeler', r.kullaniciKodu) || binaSube(r.binaId));
   // Şubesi olmayan binalar (tesisler) için aynı ildeki şube kullanılır
-  const ilSube = (il) => DB.subeler.find((x) => x.il === il && x.tip === 'ŞUBE' && !x.anaSube) || DB.subeler.find((x) => x.il === il);
+  const ilSube = (il) => { const l = DB.grup('subeler', 'il', il); return l.find((x) => x.tip === 'ŞUBE' && !x.anaSube) || l[0]; };
   function sorumlu(ds, r, d) {
     if (ds === 'projeler' && r[PROJE_F[d]]) return r[PROJE_F[d]];
     if (ds === 'gayrimenkuller') { const b = DB.get('binalar', r.binaId); return b ? sorumlu('binalar', b, d) : null; }
     let s = subeOf(ds, r);
-    if (!s) { const b = ds === 'binalar' ? r : DB.binalar.find((x) => x.id === r.binaId); if (b) s = ilSube(b.il); }
+    if (!s) { const b = ds === 'binalar' ? r : DB.get('binalar', r.binaId); if (b) s = ilSube(b.il); }
     return (s && s[SUBE_F[d]]) || null;
   }
   function issues(ds, r) { return rulesOf(ds).filter((x) => (x.t ? x.t(r) : MISS(r[x.f]))).map((x) => ({ ...x, sorumlu: sorumlu(ds, r, x.d) })); }
   K.issues = issues;
   // Tüm kayıtlar; disiplin ve kişi filtresi
-  function all({ disiplin, kisi, sadeceAtanan } = {}) {
+  function all(f = {}) { return DB.hafiza(`kural|${f.disiplin || ''}|${f.kisi || ''}`, () => hepsi(f)).slice(); }
+  function hepsi({ disiplin, kisi }) {
     const out = [];
     Object.keys(RULES).forEach((ds) => DB[ds].forEach((r) => {
       let its = issues(ds, r);
@@ -118,7 +120,7 @@
   K.renderPage = (root, params = {}) => {
     const dis = params.d || DB.ME.disiplin || DIS.mimar; const kapsam = params.k || 'benim';
     const not = params.n ? DB.get('notlar', params.n) : null;
-    if (not && not.durum === 'Açık' && not.aliciSicil === DB.ME.sicil) DB.update('notlar', not.id, { okundu: TODAY });
+    if (not && not.durum === 'Açık' && String(not.aliciSicil) === String(DB.ME.sicil)) DB.update('notlar', not.id, { okundu: TODAY });
     const rows = () => (kapsam === 'benim' && dis === DB.ME.disiplin ? all({ disiplin: dis, kisi: DB.ME.ad }) : all({ disiplin: dis }));
     root.innerHTML = `${PAGES.crumbs([{ label: 'Ana Sayfa', href: '#/' }, { label: 'Eksik Veri Aksiyon Ekranı' }])}
       ${not ? `<div class="notice warning" style="margin-bottom:14px">${icon('send', 'sm')}<span><b>${esc(not.gonderen)}</b> (${esc(not.gonderenRol)}) imzalı bildirim · ${fmtDate(not.olusturma)}<br>${esc(not.metin)}</span></div>` : ''}
@@ -138,6 +140,7 @@
   /* ---------------- Yönetici notları ---------------- */
   const endOf = (d) => new Date(`${d}T23:59:59`).getTime();
   function kalan(d) {
+    if (!Number.isFinite(endOf(d))) return { neg: false, ms: Infinity, txt: 'son tarih yok' };
     const ms = endOf(d) - Date.now(); const neg = ms < 0; let s = Math.abs(Math.floor(ms / 1000));
     const g = Math.floor(s / 86400); s %= 86400; const sa = Math.floor(s / 3600); s %= 3600; const dk = Math.floor(s / 60); const sn = s % 60;
     const txt = `${g ? g + ' g ' : ''}${String(sa).padStart(2, '0')}:${String(dk).padStart(2, '0')}:${String(sn).padStart(2, '0')}`;

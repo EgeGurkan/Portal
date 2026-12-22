@@ -20,7 +20,7 @@
   const mailOk = (a) => /^[^@\s,;<>"]+@[^@\s,;<>"]+\.[^@\s,;<>"]{2,}$/.test(String(a || '')) && !/\.example$/i.test(a);
 
   /* ---------------- Hangi kayıt, kimi ilgilendirir ---------------- */
-  const kisi = (ad) => DB.kullanicilar.find((u) => u.ad === ad && u.aktif !== 'Pasif') || null;
+  const kisi = (ad) => DB.grup('kullanicilar', 'ad', ad).find((u) => u.aktif !== 'Pasif') || null;
   const kisiler = (adlar) => [...new Set(adlar.filter(Boolean))].map(kisi).filter(Boolean);
   const amir = (u) => (u && u.amirSicil ? DB.get('kullanicilar', u.amirSicil) : null);
   const muhasebe = () => DB.kullanicilar.filter((u) => u.aktif !== 'Pasif' && u.tip !== 'Şube' && /muhasebe|finans/.test(norm(`${u.ekip || ''} ${u.unvan || ''}`)));
@@ -33,7 +33,7 @@
     isEmirleri: { ad: 'İş emri', cok: 'İş Emirleri', ic: 'send', f: 'durum', yeni: true, no: (r) => r.isEmriNo, t: (r) => [r.konu, r.sube].filter(Boolean).join(' · '), route: () => '#/m/talep/acik-is-emirlerim', ilgili: (r) => kisiler([r.isEmriSahibi]) },
     talepler: { ad: 'Talep', cok: 'Talepler', ic: 'inbox', f: 'durum', no: (r) => r.talepNo, t: (r) => [r.konu, r.sube].filter(Boolean).join(' · '), route: () => '#/taleplerim', ilgili: (r) => kisiler([r.talepEden]) },
     yetkiTalepleri: { ad: 'Yetki talebi', cok: 'Yetki Talepleri', ic: 'key', f: 'durum', no: (r) => r.id, t: (r) => `${r.ad} · ${((window.YETKI && YETKI.AREA[r.alan]) || { l: r.alan }).l}`, route: () => '#/yetkiler', ilgili: (r) => [DB.get('kullanicilar', r.sicil)].filter(Boolean), sahibi: (r) => r.ad,
-      onay: (r) => { if (r.durum !== 'Bekliyor') return []; let a = amir(DB.get('kullanicilar', r.sicil)); while (a && !DB.YONETICI_ROLLER.includes(a.rol)) a = amir(a); return a ? [a] : DB.kullanicilar.filter((u) => u.rol === 'Müdür Yardımcısı' && u.aktif !== 'Pasif'); } },
+      onay: (r) => { if (r.durum !== 'Bekliyor') return []; let a = amir(DB.get('kullanicilar', r.sicil)); const gor = new Set(); while (a && !DB.YONETICI_ROLLER.includes(a.rol)) { if (gor.has(a.sicil)) { a = null; break; } gor.add(a.sicil); a = amir(a); } return a ? [a] : DB.kullanicilar.filter((u) => u.rol === 'Müdür Yardımcısı' && u.aktif !== 'Pasif'); } },
   };
   UY.SPEC = SPEC;
   const dsAcik = (c, ds) => c.ds[ds] !== false;
@@ -47,7 +47,7 @@
     const { ds, id, tur, prev, kaynak } = e.detail || {}; const s = SPEC[ds]; if (!s) return;
     const c = cfg(); if (!c.acik || !dsAcik(c, ds) || kaynak === 'Excel' || kaynak === 'Otomasyon') return;
     const r = DB.get(ds, id); if (!r) { bekle = bekle.filter((x) => !(x.ds === ds && x.id === id)); kaydet(); return; }
-    const yeniKayit = tur === 'a'; if (yeniKayit && !s.onay && !s.yeni) return;
+    const yeniKayit = tur === 'a'; if (yeniKayit && ((!s.onay && !s.yeni) || kaynak === 'Geri Al')) return;
     // Statü aynı kalsa da onay sırası başka kişiye geçmiş olabilir (fatura, satın alma)
     if (!yeniKayit && !(s.f in prev) && !['onayci', 'atanan', 'sorumlu', 'sorumluMudurYrd', 'isEmriSahibi', 'phase'].some((k) => k in prev)) return;
     if (!bekle.some((x) => x.ds === ds && x.id === id)) {
@@ -55,6 +55,7 @@
       let sahipEski = ''; try { sahipEski = eski ? s.ilgili(eski).map((u) => String(u.sicil)).join() : ''; } catch (x) { sahipEski = ''; }
       bekle.push({ tab: TAB, ds, id, yeni: yeniKayit, eski: eski ? String(eski[s.f] || '') : '', onayEski, sahipEski, kim: ME.ad, sicil: String(ME.sicil), zaman: Date.now() });
     }
+    const simdi = Date.now(); bekle.forEach((x) => { x.canli = simdi; }); // bu sekme hâlâ bekletiyor
     clearTimeout(kayT); kayT = setTimeout(kaydet, 200); clearTimeout(timer); timer = setTimeout(() => UY.isle(), Math.max(5, Number(c.gecikme) || 30) * 1000);
   });
 
@@ -129,7 +130,7 @@
     LS.set('uyari.hat', Object.fromEntries(Object.entries(son).slice(-400))); if (ms.length) dagit(ms);
   }
   // Açılışta: kapanan sekmeden kalan bekleyenler işlenir
-  UY.basla = () => { const eski = LS.get(BK, []).filter((x) => x.tab !== TAB && Date.now() - x.zaman > 120000); if (eski.length) { LS.set(BK, LS.get(BK, []).filter((x) => !eski.some((y) => y.tab === x.tab && y.ds === x.ds && y.id === x.id))); if (cfg().acik) dagit(hazirla(eski)); } gunluk(); };
+  UY.basla = () => { const omur = Math.max(120000, (Number(cfg().gecikme) || 30) * 1000 + 60000); const eski = LS.get(BK, []).filter((x) => x.tab !== TAB && Date.now() - (x.canli || x.zaman) > omur); if (eski.length) { LS.set(BK, LS.get(BK, []).filter((x) => !eski.some((y) => y.tab === x.tab && y.ds === x.ds && y.id === x.id))); if (cfg().acik) dagit(hazirla(eski)); } gunluk(); };
 
   /* ---------------- Sayfa ---------------- */
   UY.renderPage = (root) => {
@@ -173,7 +174,7 @@
       if (a === 'hat') { b.disabled = true; const r = await UY.hatirlat(li.dataset.sicil, yon); toast(r.ok ? 'Hatırlatma gönderildi' : r.n ? 'Hatırlatma hazırlandı, uyarı kutusunda' : 'Bekleyen kayıt kalmamış', { type: r.n ? '' : 'warn' }); APP.rerender(); }
     });
   };
-  const mailto = (m) => { const a = document.createElement('a'); a.href = `mailto:${encodeURIComponent(m.kime)}?subject=${encodeURIComponent(m.konu)}&body=${encodeURIComponent(m.metin.slice(0, 1700))}`; a.click(); };
+  const mailto = (m) => UI.mailAc({ to: m.kime, konu: m.konu, govde: m.metin });
   function onizle(m) {
     const foot = document.createElement('div'); foot.style.display = 'contents'; foot.innerHTML = `<button class="btn" data-close>Kapat</button><button class="btn" data-k>${icon('copy', 'sm')}Metni Kopyala</button>${m.durum !== 'Gönderildi' ? `<button class="btn btn-primary" data-m>${icon('mail', 'sm')}E-postada Aç</button>` : ''}`;
     const l = modal({ title: 'Mail Önizleme', icon: 'mail', wide: true, body: `<div class="kv one" style="margin-bottom:12px"><div><span>Alıcı</span><span>${esc(m.ad)}${m.kime ? ` · ${esc(m.kime)}` : ''}</span></div><div><span>Konu</span><span>${esc(m.konu)}</span></div></div><div class="uy-onizle">${m.html}</div>`, foot });

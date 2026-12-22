@@ -72,10 +72,8 @@
       <div class="field span-2"><label for="mm_g">Metin</label><textarea class="textarea" id="mm_g" style="min-height:300px;font-family:inherit"></textarea></div></div>
       <label class="check" style="margin-top:6px"><input type="checkbox" id="mm_x" checked> Gönderince menkullerin durumunu “Kayıt Talep Edildi” yap ve e-posta listesini boşalt</label>`, foot });
     const q = (s) => m.el.querySelector(s);
-    const fill = () => { const t = mailMetni(xs, sube); q('#mm_c').value = t.konu; q('#mm_g').value = t.govde; mt(); };
-    const mt = () => { foot.querySelector('[data-mailto]').href = `mailto:${encodeURIComponent(q('#mm_k').value)}?${q('#mm_b').value ? `cc=${encodeURIComponent(q('#mm_b').value)}&` : ''}subject=${encodeURIComponent(q('#mm_c').value)}&body=${encodeURIComponent(q('#mm_g').value)}`; };
+    const fill = () => { const t = mailMetni(xs, sube); q('#mm_c').value = t.konu; q('#mm_g').value = t.govde; };
     q('#mm_s').oninput = () => { const v = q('#mm_s').value; const kod = v.split(' · ')[0].trim(); sube = DB.get('subeler', kod) || DB.subeler.find((s) => UI.norm(s.ad) === UI.norm(v)) || null; fill(); };
-    m.el.addEventListener('input', (e) => { if (e.target.id !== 'mm_s') mt(); });
     fill();
     const bitti = (msg) => {
       if (window.YETKI && YETKI.isAdmin()) LS.set('menkul.mail', { kime: q('#mm_k').value.trim(), bilgi: q('#mm_b').value.trim() });
@@ -83,7 +81,12 @@
       m.close(); toast(msg); onDone();
     };
     foot.querySelector('[data-copy]').onclick = () => { UI.copyText(`Konu: ${q('#mm_c').value}\n\n${q('#mm_g').value}`); toast('Mail metni kopyalandı'); };
-    foot.querySelector('[data-mailto]').addEventListener('click', (e) => { if (!sube) { e.preventDefault(); toast('Önce kaydedilecek şubeyi seçin', { type: 'warn' }); return; } setTimeout(() => bitti('E-posta uygulamasında açıldı'), 300); });
+    foot.querySelector('[data-mailto]').addEventListener('click', async (e) => {
+      e.preventDefault(); if (!sube) { toast('Önce kaydedilecek şubeyi seçin', { type: 'warn' }); return; }
+      await UI.mailAc({ to: q('#mm_k').value, cc: q('#mm_b').value, konu: q('#mm_c').value, govde: q('#mm_g').value });
+      // Taslağın açılması gönderildiği anlamına gelmez: durum, onaydan sonra değişir
+      if (await UI.confirmBox('Mail Gönderildi mi?', 'E-posta uygulamanızda taslak açıldı. Maili gönderdiyseniz menkullerin durumu güncellenir.', 'Gönderdim')) bitti('Mail gönderildi olarak kaydedildi');
+    });
     foot.querySelector('[data-send]').onclick = async () => {
       if (!sube) { q('#mm_s').classList.add('invalid'); toast('Kaydedilecek şubeyi seçin', { type: 'error' }); return; }
       if (!q('#mm_k').value.trim()) { q('#mm_k').classList.add('invalid'); return; }

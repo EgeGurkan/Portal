@@ -150,7 +150,7 @@
       if (a === 'snap') { await takeSnapshot(new Date()); toast('Proje listesinin görüntüsü alındı'); sel = null; T.render(root); }
       if (a === 'ayar') settingsDialog(() => T.render(root));
       if (a === 'mail') mailDialog(rows);
-      if (a === 'xlsx') { try { const u8 = await RAPOR.buildXlsx([{ name: 'Tadilat Programı', cols: COLS.map(([k, l]) => ({ label: l, w: k === 'ad' ? 50 : 18, type: DATE_K.includes(k) ? 'date' : 'text' })), rows: rows.map((x) => COLS.map(([k]) => x.r[k] || '')) }]); UI.download(`Tadilat_Programi_${DB.iso(new Date())}.xlsx`, new Blob([u8])); } catch (err) { toast(err.message, { type: 'error' }); } }
+      if (a === 'xlsx') { try { const u8 = await RAPOR.buildXlsx([{ name: 'Tadilat Programı', cols: COLS.map(([k, l]) => ({ label: l, w: k === 'ad' ? 50 : 18, type: DATE_K.includes(k) ? 'date' : 'text' })), rows: rows.map((x) => COLS.map(([k]) => x.r[k] || '')) }]); UI.download(`Tadilat_Programi_${DB.iso(new Date())}.xlsx`, new Blob([u8])); } catch (err) { toast(esc(err.message), { type: 'error' }); } }
     };
   };
   function settingsDialog(onDone) {
@@ -175,8 +175,8 @@
     foot.onclick = async (e) => {
       const b = e.target.closest('[data-m]'); if (!b) return;
       if (b.dataset.m === 'copy') { try { await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([mailText(rows)], { type: 'text/plain' }) })]); toast('Renkli tablo panoya kopyalandı'); } catch (err) { UI.copyText(mailText(rows)); } }
-      if (b.dataset.m === 'mailto') location.href = `mailto:${encodeURIComponent(q('#tm_k').value.replace(/\s*;\s*/g, ','))}?${q('#tm_b').value ? `cc=${encodeURIComponent(q('#tm_b').value.replace(/\s*;\s*/g, ','))}&` : ''}subject=${encodeURIComponent(q('#tm_s').value)}&body=${encodeURIComponent(mailText(rows))}`;
-      if (b.dataset.m === 'svc') { const to = [q('#tm_k').value, q('#tm_b').value].filter(Boolean).join(','); if (!to.trim()) { toast('Alıcı girin', { type: 'error' }); return; } b.disabled = true; try { const st = await RAPOR.sendMail(to, q('#tm_s').value, mailText(rows), undefined, undefined, html); toast(`Tadilat programı maili ${esc(st)}`); const o = LS.get('tadilat.sonOzet', null); if (o) LS.set('tadilat.sonOzet', { ...o, gonderildi: st }); m.close(); } catch (err) { toast(err.message, { type: 'error', ms: 6000 }); } b.disabled = false; }
+      if (b.dataset.m === 'mailto') await UI.mailAc({ to: q('#tm_k').value, cc: q('#tm_b').value, konu: q('#tm_s').value, govde: mailText(rows) });
+      if (b.dataset.m === 'svc') { const to = [q('#tm_k').value, q('#tm_b').value].filter(Boolean).join(','); if (!to.trim()) { toast('Alıcı girin', { type: 'error' }); return; } b.disabled = true; try { const st = await RAPOR.sendMail(to, q('#tm_s').value, mailText(rows), undefined, undefined, html); toast(`Tadilat programı maili ${esc(st)}`); const o = LS.get('tadilat.sonOzet', null); if (o) LS.set('tadilat.sonOzet', { ...o, gonderildi: st }); m.close(); } catch (err) { toast(esc(err.message), { type: 'error', ms: 6000 }); } b.disabled = false; }
     };
   }
 })();

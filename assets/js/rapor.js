@@ -35,7 +35,7 @@
   // Atölye çalışmaları da rapor kaynağı olabilir: 'atolye/<id>'
   const findRef = (ref) => { const [m, l] = String(ref || '').split('/'); if (m === 'atolye') { const x = DB.get('atolyeler', l); return x ? { mod: { id: 'atolye', label: 'Atölye' }, leaf: { id: x.id, label: x.ad, atolye: x } } : null; } return PAGES.findLeaf(m, l); };
   const pageTitle = (ref) => { const h = findRef(ref); return h ? `${h.mod.label} › ${h.leaf.label}` : ref; };
-  function periodStart(siklik, now = new Date()) { const d = new Date(now); d.setHours(0, 0, 0, 0); if (siklik === 'gunluk') d.setDate(d.getDate() - 1); else if (siklik === 'haftalik') d.setDate(d.getDate() - 7); else d.setMonth(d.getMonth() - 1); return DB.iso(d); }
+  function periodStart(siklik, now = new Date()) { const d = new Date(now); d.setHours(0, 0, 0, 0); if (siklik === 'gunluk') d.setDate(d.getDate() - 1); else if (siklik === 'haftalik') d.setDate(d.getDate() - 7); else { const g = d.getDate(); d.setDate(1); d.setMonth(d.getMonth() - 1); d.setDate(Math.min(g, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); } return DB.iso(d); }
   // Ekrandaki filtrenin okunur özeti
   function filtreTxt(ref, f) {
     if (!f) return '';
@@ -81,7 +81,7 @@
     const stamp = `${DB.iso(now)}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
     return { u8, dosya: `${(opts.ad || t.title).replace(/[\\/:*?"<>|]/g, '-')}_${stamp}.xlsx`, kayit: t.rows.length, t };
   }
-  RAPOR.downloadNow = async (ref, opts = {}) => { try { const f = await makeFile(ref, opts); UI.download(f.dosya, new Blob([f.u8], { type: XLSX_MIME })); toast(`${fmtInt(f.kayit)} kayıt Excel olarak indirildi`); } catch (e) { toast(e.message, { type: 'error' }); } };
+  RAPOR.downloadNow = async (ref, opts = {}) => { try { const f = await makeFile(ref, opts); UI.download(f.dosya, new Blob([f.u8], { type: XLSX_MIME })); toast(`${fmtInt(f.kayit)} kayıt Excel olarak indirildi`); } catch (e) { toast(esc(e.message), { type: 'error' }); } };
 
   /* ================= Zamanlama ================= */
   const plans = () => LS.get('rapor.plan', []);
@@ -105,27 +105,30 @@
   async function sendMail(to, subject, text, dosya, b64, html) {
     const c = mailCfg(); if (!c.url) throw new Error('E-posta servisi tanımlı değil');
     const payload = JSON.stringify({ token: c.token || '', to, subject, body: text, html: html || '', filename: dosya, b64, mime: XLSX_MIME });
+    // Servis 60 sn içinde yanıt vermezse beklenmez; sıradaki raporlar takılmaz
+    const kes = new AbortController(); const sure = setTimeout(() => kes.abort(), 60000);
     try {
-      const r = await fetch(c.url, { method: 'POST', body: payload, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow' });
+      const r = await fetch(c.url, { signal: kes.signal, method: 'POST', body: payload, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow' });
       if (!r.ok) throw new Error(`E-posta servisi yanıt vermedi (HTTP ${r.status})`);
       const j = await r.json().catch(() => null);
       if (j && j.ok === false) throw new Error(j.error || 'Servis hatası');
       return j ? 'gönderildi' : 'gönderildi (yanıt okunamadı)';
     } catch (e) {
+      if (kes.signal.aborted) throw new Error('E-posta servisi 60 saniyede yanıt vermedi; mail yine de gitmiş olabilir, gelen kutusunu kontrol edin');
       if (e.message && !/fetch|network|cors|load/i.test(e.message)) throw e;
       await fetch(c.url, { method: 'POST', mode: 'no-cors', body: payload, headers: { 'Content-Type': 'text/plain;charset=utf-8' } });
       return 'gönderildi (doğrulanamadı)';
-    }
+    } finally { clearTimeout(sure); }
   }
   RAPOR.sendMail = sendMail;
   async function runPlan(p, { manual } = {}) {
-    const f = await makeFile(p.sayfa, p); const b64 = toB64(f.u8);
+    const f = await makeFile(p.sayfa, p);
     const out = { id: 'R' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), planId: p.id, ad: p.ad, sayfa: p.sayfa, dosya: f.dosya, tarih: new Date().toISOString(), kayit: f.kayit, boyut: f.u8.length, b64: p.indir !== false ? 'idb' : '', eposta: '-', indirildi: false };
     if (p.eposta && p.alicilar) {
-      try { out.eposta = await sendMail(p.alicilar, `[İşleyiş Portal] ${p.ad} · ${new Date().toLocaleDateString('tr-TR')}`, `Merhaba,\n\n"${p.ad}" raporu (${pageTitle(p.sayfa)}) ektedir.\nSıklık: ${SIKLIK[p.siklik]} · Kayıt sayısı: ${f.kayit}\n${f.t.donemTxt}\n\nBu e-posta İşleyiş Portal otomatik raporlama tarafından gönderildi.`, f.dosya, b64); }
+      try { out.eposta = await sendMail(p.alicilar, `[İşleyiş Portal] ${p.ad} · ${new Date().toLocaleDateString('tr-TR')}`, `Merhaba,\n\n"${p.ad}" raporu (${pageTitle(p.sayfa)}) ektedir.\nSıklık: ${SIKLIK[p.siklik]} · Kayıt sayısı: ${f.kayit}\n${f.t.donemTxt}\n\nBu e-posta İşleyiş Portal otomatik raporlama tarafından gönderildi.`, f.dosya, toB64(f.u8)); }
       catch (e) { out.eposta = 'hata: ' + e.message; }
     }
-    if (p.indir === false && !out.eposta.startsWith('gönderildi')) out.b64 = 'idb'; // e-posta başarısızsa dosya kaybolmasın
+    if (p.indir === false && out.eposta !== 'gönderildi') out.b64 = 'idb'; // e-posta başarısız veya doğrulanamadıysa dosya kaybolmasın
     if (out.b64) await DB.KV.set('rapor:' + out.id, f.u8); // dosya baytları IndexedDB'de, listede yalnızca özet bilgisi
     saveOutputs([out, ...outputs()]);
     computeFark(out).catch(() => {}); // aynı kuraldan önceki raporla fark özeti
@@ -165,9 +168,9 @@
     const bytes = o.b64 === 'idb' ? await DB.KV.get('rapor:' + o.id) : o.b64 ? fromB64(o.b64) : null; if (!bytes) return null;
     const wb = await EXCEL.run('read', { buf: bytes }); const rows = wb.sheets[wb.names[0]] || [];
     const cell = (v) => (v == null ? '' : String(v).trim());
-    const head = (rows[0] || []).map(cell); const isD = head.map((h) => /tarih|vade|bitiş|başlangıç|hedef|tamamlanma|kapanış|açılış|kabul|son statü/i.test(h));
+    const head = (rows[0] || []).map(cell); const isD = head.map((h) => !/bütçe|tutar|bedel|m²|m2|adet|oran|puan|gün|sayı|maliyet|hakediş|prim/i.test(h) && /tarih|vade|bitiş|başlangıç|hedef|tamamlanma|kapanış|açılış|kabul|son statü/i.test(h));
     // Tarih sütunları Excel seri sayısı olarak okunur: GG.AA.YYYY metnine çevrilir
-    const val = (v, j) => { if (isD[j] && typeof v === 'number' && v > 20000 && v < 80000) { const d = new Date(Math.round((v - 25569) * 864e5)); return `${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}.${d.getUTCFullYear()}`; } return cell(v); };
+    const val = (v, j) => { if (isD[j] && typeof v === 'number' && Number.isInteger(v) && v > 20000 && v < 80000) { const d = new Date(Math.round((v - 25569) * 864e5)); return `${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}.${d.getUTCFullYear()}`; } return cell(v); };
     return { head, rows: rows.slice(1).filter((r) => r.some((c) => cell(c) !== '')).map((r) => head.map((_, j) => val(r[j], j))) };
   }
   function diffTables(A, B) {
@@ -207,7 +210,7 @@
       const sheets = [{ name: 'Özet', noFilter: true, cols: [col('Bilgi'), { label: 'Değer', w: 50 }], rows: [['Karşılaştırma', ad], ['Önceki / temel', onceki], ['Yeni', yeni], ['Eklenen kayıt', d.eklenen.length], ['Çıkan kayıt', d.silinen.length], ['Değişen kayıt', d.degisen.length]] },
         { name: 'Eklenen', cols: d.head.map(col), rows: d.eklenen }, { name: 'Çıkan', cols: d.headA.map(col), rows: d.silinen },
         { name: 'Değişen', cols: [col(d.head[0] || 'Kayıt'), col('Alan'), col('Önceki'), col('Yeni')], rows: d.degisen.flatMap((x) => x.ch.map((c) => [x.r[0], c.h, c.x, c.y])) }];
-      try { const u8 = await buildXlsx(sheets); UI.download(`${String(ad).replace(/[\\/:*?"<>|]/g, '-')}_karsilastirma.xlsx`, new Blob([u8], { type: XLSX_MIME })); toast('Fark raporu indirildi'); } catch (e) { toast(e.message, { type: 'error' }); }
+      try { const u8 = await buildXlsx(sheets); UI.download(`${String(ad).replace(/[\\/:*?"<>|]/g, '-')}_karsilastirma.xlsx`, new Blob([u8], { type: XLSX_MIME })); toast('Fark raporu indirildi'); } catch (e) { toast(esc(e.message), { type: 'error' }); }
     };
   }
   RAPOR.showDiff = showDiff;
@@ -230,7 +233,7 @@
     const p = otherId ? list.find((x) => x.id === otherId) : prevOf(o, list);
     if (!p) { pickDialog(o); return; }
     const [old, neu] = p.tarih <= o.tarih ? [p, o] : [o, p];
-    let A, B; try { [A, B] = await Promise.all([readOut(old), readOut(neu)]); } catch (e) { toast('Rapor dosyası okunamadı: ' + e.message, { type: 'error' }); return; }
+    let A, B; try { [A, B] = await Promise.all([readOut(old), readOut(neu)]); } catch (e) { toast('Rapor dosyası okunamadı: ' + esc(e.message), { type: 'error' }); return; }
     if (!A || !B) { toast('Rapor dosyalarından biri tarayıcıda bulunamadı (yer açmak için silinmiş olabilir)', { type: 'warn' }); return; }
     const same = sameRule(o, p);
     showDiff(A, B, { ad: same ? o.ad : `${old.ad} ↔ ${neu.ad}`, onceki: same ? `Önceki · ${when(old)}` : `${old.ad} · ${when(old)}`, yeni: same ? `Yeni · ${when(neu)}` : `${neu.ad} · ${when(neu)}`, aciklama: same ? 'Aynı kuraldan üretilen iki rapor' : 'Farklı kurallardan iki rapor' });
@@ -241,7 +244,7 @@
     let outs = outputs().filter((x) => x.planId === planId && x.b64);
     if (outs.length < 2) {
       toast(outs.length ? 'Karşılaştırma için rapor şimdi bir kez daha hazırlanıyor…' : 'İlk rapor hazırlanıyor…');
-      try { await runPlan(p, { manual: true }); } catch (e) { toast(e.message, { type: 'error' }); return; }
+      try { await runPlan(p, { manual: true }); } catch (e) { toast(esc(e.message), { type: 'error' }); return; }
       if (location.hash.startsWith('#/raporlar')) APP.rerender();
       outs = outputs().filter((x) => x.planId === planId && x.b64);
     }
@@ -341,10 +344,10 @@
       const rr = () => APP.rerender();
       if (a === 'new') planDialog(null, rr);
       if (a === 'edit') planDialog(plans().find((p) => p.id === id), rr);
-      if (a === 'toggle') { const list = plans(); const p = list.find((x) => x.id === id); p.aktif = p.aktif === false; p.sonraki = p.aktif ? nextRun(p) : null; savePlans(list); toast(p.aktif ? 'Zamanlama sürdürülüyor' : 'Zamanlama duraklatıldı'); rr(); }
+      if (a === 'toggle') { const list = plans(); const p = list.find((x) => x.id === id); if (!p) { rr(); return; } p.aktif = p.aktif === false; p.sonraki = p.aktif ? nextRun(p) : null; savePlans(list); toast(p.aktif ? 'Zamanlama sürdürülüyor' : 'Zamanlama duraklatıldı'); rr(); }
       if (a === 'del' && (await confirmBox('Zamanlanmış raporu sil', 'Bu zamanlama silinecek. Daha önce hazırlanan dosyalar listede kalır.', 'Sil', true))) { savePlans(plans().filter((p) => p.id !== id)); rr(); }
-      if (a === 'run') { b.disabled = true; try { const o = await runPlan(plans().find((p) => p.id === id), { manual: true }); toast(`Rapor hazırlandı (${fmtInt(o.kayit)} kayıt)${o.eposta !== '-' ? ` · e-posta ${esc(o.eposta)}` : ''}`, o.b64 ? { action: 'İndir', onAction: () => RAPOR.download(o.id) } : {}); } catch (err) { toast(err.message, { type: 'error' }); } rr(); }
-      if (a === 'dl') { RAPOR.download(id); rr(); }
+      if (a === 'run') { b.disabled = true; try { const o = await runPlan(plans().find((p) => p.id === id), { manual: true }); toast(`Rapor hazırlandı (${fmtInt(o.kayit)} kayıt)${o.eposta !== '-' ? ` · e-posta ${esc(o.eposta)}` : ''}`, o.b64 ? { action: 'İndir', onAction: () => RAPOR.download(o.id) } : {}); } catch (err) { toast(esc(err.message), { type: 'error' }); } rr(); }
+      if (a === 'dl') { await RAPOR.download(id); rr(); }
       if (a === 'cmp') compareDialog(id);
       if (a === 'cmpplan') { b.disabled = true; await comparePlan(id); b.disabled = false; }
       if (a === 'delout') { const li = b.closest('li'); const i = li ? [...li.parentElement.children].indexOf(li) : -1; const list = outputs(); const k = list[i] && list[i].id === id ? i : list.findIndex((o) => o.id === id); if (k >= 0) { DB.KV.del('rapor:' + list[k].id); list.splice(k, 1); } LS.del('rapor.cikti'); if (list.length) saveOutputs(list); toast('Rapor listeden kaldırıldı'); rr(); }
@@ -352,7 +355,7 @@
       if (a === 'savemail') { const url = root.querySelector('#rm_u').value.trim(); if (url && !/^https:\/\/script\.google(usercontent)?\.com\//.test(url)) { root.querySelector('#rm_u').classList.add('invalid'); toast('Adres bir Google Apps Script web uygulaması olmalı (https://script.google.com/…)', { type: 'error', ms: 6000 }); return; } LS.set('rapor.mail', { url, token: root.querySelector('#rm_t').value }); toast(url ? 'E-posta servisi kaydedildi' : 'E-posta servisi kaldırıldı'); rr(); }
       if (a === 'testmail') {
         const to = prompt('Test e-postası hangi adrese gönderilsin?'); if (!to) return; if (!emailOk(to)) { toast('Geçerli bir e-posta adresi girin', { type: 'error' }); return; }
-        b.disabled = true; try { const f = await makeFile('talep/tum-acik-talepler', { ad: 'Test raporu' }); const st = await sendMail(to, '[İşleyiş Portal] Test raporu', 'Bu bir test e-postasıdır. Ekteki dosya otomatik raporlamanın örnek çıktısıdır.', f.dosya, toB64(f.u8)); toast(`Test e-postası ${esc(st)}`); } catch (err) { toast(err.message, { type: 'error', ms: 6000 }); } b.disabled = false;
+        b.disabled = true; try { const f = await makeFile('talep/tum-acik-talepler', { ad: 'Test raporu' }); const st = await sendMail(to, '[İşleyiş Portal] Test raporu', 'Bu bir test e-postasıdır. Ekteki dosya otomatik raporlamanın örnek çıktısıdır.', f.dosya, toB64(f.u8)); toast(`Test e-postası ${esc(st)}`); } catch (err) { toast(esc(err.message), { type: 'error', ms: 6000 }); } b.disabled = false;
       }
     });
     os.filter((o) => !o.fark && o.b64 && prevOf(o, os)).slice(0, 8).forEach((o) => computeFark(o).then((f) => { const x = root.querySelector(`[data-fark="${esc(o.id)}"]`); if (x && f) x.innerHTML = farkHtml({ ...o, fark: f }); }).catch(() => {}));

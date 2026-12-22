@@ -262,3 +262,7 @@ html.blueprint-acik .hero.hero-glass { background: linear-gradient(90deg, color-
 html.arkaplan-giris #arkaplan { z-index: 0; } html.arkaplan-giris .gr-kart { z-index: 1; }
 html:not(.arkaplan-var) #arkaplan, html.az-hareket #arkaplan { display: none; }
 @media print { #arkaplan { display: none !important; } }
+/* Yazdırma: tema geçişi beklenmeden açık renkler uygulanır */
+.yazdiriliyor *, .yazdiriliyor { transition: none !important; }
+/* Kilitli seçim kutusunda (ör. şube kullanıcısının kendi şubesi) açma oku gösterilmez */
+.combo:has(> input:read-only) .combo-caret { display: none; }

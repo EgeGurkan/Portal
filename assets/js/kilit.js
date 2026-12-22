@@ -181,7 +181,8 @@
 
   /* ---------- Döngüler ---------- */
   setInterval(() => { tutulan.forEach((s) => [...s].forEach((h) => { if (!aktifEl(h)) h.birak(); })); }, 1000);
-  setInterval(() => { if (tutulan.size || bekleyen.size || mod() === 'servis') calistir('nabiz'); }, 10000);
+  // Kilit tutan veya sırada bekleyen sekme 10 sn'de bir haber verir; boştaki sekme servisi yalnızca görünürken ve dakikada bir yoklar
+  let bosTur = 0; setInterval(() => { if (tutulan.size || bekleyen.size) { bosTur = 0; calistir('nabiz'); } else if (mod() === 'servis' && document.visibilityState === 'visible' && ++bosTur >= 6) { bosTur = 0; calistir('nabiz'); } }, 10000);
   window.addEventListener('storage', (e) => { if (e.key === SKEY && mod() === 'yerel') { S = okuLS(); isle(); } });
   window.addEventListener('pagehide', () => {
     if (!tutulan.size && !bekleyen.size) return;

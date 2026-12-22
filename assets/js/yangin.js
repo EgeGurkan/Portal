@@ -107,16 +107,18 @@
   };
 
   /* ---------------- Değerlendirme motoru ---------------- */
-  const isNum = (v) => v !== '' && v != null && Number.isFinite(Number(v));
+  // Excel'den metin olarak gelen Türkçe ondalık ("12,5") da sayı kabul edilir
+  const say = (v) => (typeof v === 'string' && /^\s*-?[\d.]*,\d+\s*$/.test(v) ? Number(v.replace(/\./g, '').replace(',', '.')) : Number(v));
+  const isNum = (v) => v !== '' && v != null && Number.isFinite(say(v));
   function evaluate(r) {
     r = r || {};
-    const n = (k) => (isNum(r[k]) ? Number(r[k]) : 0); const s = (k) => String(r[k] == null ? '' : r[k]).trim();
+    const n = (k) => (isNum(r[k]) ? say(r[k]) : 0); const s = (k) => String(r[k] == null ? '' : r[k]).trim();
     const E = s('tur'); const isDepo = E === 'Depo Binası' || E === 'Şube Arşivi'; const isLokal = ['Lokal', 'Sosyal Tesis', 'Müze'].includes(E);
     const kat = isDepo ? 30 : E === 'Müze' ? 5 : E === 'Lokal' || E === 'Sosyal Tesis' ? 1.5 : 10;
     // Formülden gelen boş metin, Excel'de her sayıdan büyüktür
     const CD = isNum(r.enBuyukKat) ? Math.ceil(n('enBuyukKat') / kat) : Infinity;
     const CE = isNum(r.toplamAlan) ? Math.ceil(n('toplamAlan') / kat) : Infinity;
-    const basvuruYil = () => { const v = s('ruhsatBasvuru'); if (/^\d{4}-\d{2}-\d{2}/.test(v)) return +v.slice(0, 4); const m = v.match(/(\d{4})\s*$/); return m ? +m[1] : 0; };
+    const basvuruYil = () => { const v = s('ruhsatBasvuru'); if (/^\d{4}-\d{2}-\d{2}/.test(v)) return +v.slice(0, 4); if (/^\d{5}(\.\d+)?$/.test(v)) return new Date(Math.round((Number(v) - 25569) * 864e5)).getUTCFullYear(); /* Excel tarih sayısı */ const m = v.match(/(?:^|\D)(\d{4})\s*$/); return m ? +m[1] : 0; };
     const yil = s('ruhsat') === 'Var' && isNum(r.ruhsatYili) ? n('ruhsatYili') : s('ruhsat') === 'Yok' && s('ruhsatBasvuru') !== '' ? basvuruYil() : n('yapimYili');
     const statu = yil < 2008 ? '2007 Öncesi (Mevcut Bina)' : '2007 Sonrası (Standart Bina)';
     const pre = statu.startsWith('2007 Öncesi');
@@ -189,7 +191,8 @@
   Y.tone = tone;
 
   /* ---------------- Liste sütunları (Emlak › Yangın Yönetmeliği) ---------------- */
-  const ev = (r) => evaluate(r);
+  // Aynı satırın on sütunu tek değerlendirmeyi paylaşır
+  const ev = (r) => { const m = DB.hafiza('yangin-ev', () => new WeakMap()); let x = m.get(r); if (!x) { x = evaluate(r); m.set(r, x); } return x; };
   Y.COLS = [
     { key: 'subeKod', label: 'Şube Kodu', type: 'link' }, { key: 'subeAdi', label: 'Şube Adı', type: 'strong', w: 200 }, { key: 'binaAdi', label: 'Bina Adı', hidden: true },
     { key: 'statu', label: 'Tabi Olduğu Statü', value: (r) => ev(r).statu },

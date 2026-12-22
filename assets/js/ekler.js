@@ -12,6 +12,11 @@
   E.list = list;
   const ayri = (x) => x.tur === 'plan' || x.tur === 'foto'; // planlar ve fotoğraflar kendi bölümünde
   E.count = (ds, id) => list(ds, id).filter((x) => !ayri(x)).length;
+  /* Dosya silme: kayıt silinir, dosyanın kendisi bir gün saklanır; "Geri Al" ile kayıt dönerse dosya da yerinde olur.
+     Süresi dolan ve kaydı dönmeyen dosyalar açılışta temizlenir. Kaydı başkası düzenliyorsa hiçbir şey silinmez. */
+  const COP = 'ekCop';
+  function kaldir(x) { if (!DB.remove('ekler', x.id)) return false; if (x.tur !== 'not') { const c = DB.LS.get(COP, {}) || {}; c[x.id] = Date.now(); DB.LS.set(COP, c); } return true; }
+  setTimeout(async () => { if (!DB.hasData()) return; const c = DB.LS.get(COP, {}) || {}; let n = 0; for (const [id, z] of Object.entries(c)) { if (DB.get('ekler', id)) { delete c[id]; n++; } else if (Date.now() - z > 864e5) { await DB.KV.del(`ek:${id}`); delete c[id]; n++; } } if (n) DB.LS.set(COP, c); }, 9000);
   const nid = () => `EK${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const size = (n) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
   const ext = (n) => (String(n).split('.').pop() || 'DOS').slice(0, 4).toUpperCase();
@@ -48,7 +53,7 @@
       if (e.target.closest('[data-ek-save]')) { saveNote(); return; }
       const li = e.target.closest('[data-ek]'); if (!li) return; const x = DB.get('ekler', li.dataset.ek); if (!x) return;
       if (e.target.closest('[data-ek-dl]')) { const v = await DB.KV.get(`ek:${x.id}`); if (!v) { toast('Dosya bu tarayıcıda bulunamadı (başka bir bilgisayarda eklenmiş olabilir)', { type: 'warn', ms: 6000 }); return; } UI.download(x.ad, new Blob([v.buf], { type: v.type || x.mime || 'application/octet-stream' })); return; }
-      if (e.target.closest('[data-ek-del]') && (await confirmBox(x.tur === 'dosya' ? 'Dokümanı Sil' : 'Notu Sil', `${x.tur === 'dosya' ? `<b>${esc(x.ad)}</b>` : 'Bu not'} silinecek.`, 'Sil', true))) { DB.remove('ekler', x.id); if (x.tur === 'dosya') DB.KV.del(`ek:${x.id}`); toast('Silindi'); changed(); }
+      if (e.target.closest('[data-ek-del]') && (await confirmBox(x.tur === 'dosya' ? 'Dokümanı Sil' : 'Notu Sil', `${x.tur === 'dosya' ? `<b>${esc(x.ad)}</b>` : 'Bu not'} silinecek.`, 'Sil', true))) { if (!kaldir(x)) return; APP.undoToast('Silindi', () => { if (el.isConnected) changed(); else APP.rerender(); }); changed(); }
     });
     el.addEventListener('keydown', (e) => { if (e.target.matches('[data-ek-nt]') && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveNote(); } });
     el.addEventListener('change', (e) => { if (e.target.matches('[data-ek-file]')) { const fs = [...e.target.files]; e.target.value = ''; addFiles(fs); } });
@@ -95,7 +100,7 @@
       const b = e.target.closest('[data-pl]'); if (!b) return; const x = DB.get('ekler', b.closest('[data-ek]').dataset.ek); if (!x) return;
       if (b.dataset.pl === 'view') viewFile(x);
       if (b.dataset.pl === 'dl') { const v = await DB.KV.get(`ek:${x.id}`); if (v) UI.download(x.ad, new Blob([v.buf], { type: v.type || x.mime })); else toast('Dosya bu tarayıcıda bulunamadı', { type: 'warn' }); }
-      if (b.dataset.pl === 'del' && (await confirmBox('Planı Sil', `<b>${esc(x.ad)}</b> silinecek.`, 'Sil', true))) { DB.remove('ekler', x.id); DB.KV.del(`ek:${x.id}`); draw(); }
+      if (b.dataset.pl === 'del' && (await confirmBox('Planı Sil', `<b>${esc(x.ad)}</b> silinecek.`, 'Sil', true))) { if (!kaldir(x)) return; APP.undoToast('Plan silindi', () => { if (el.isConnected) draw(); else APP.rerender(); }); draw(); }
     });
     if (!readOnly) {
       el.addEventListener('dragover', (e) => { if (e.target.closest('[data-plan]') && e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
@@ -123,8 +128,7 @@
   const adres = (buf) => URL.createObjectURL(new Blob([buf], { type: 'image/jpeg' }));
   E.kapakUrl = async (ds, id) => { const f = fotos(ds, id)[0]; if (!f) return null; const v = await DB.KV.get(`ek:${f.id}`); return v && v.kucuk ? adres(v.kucuk) : null; };
   E.fotoPanel = (ds, id, { readOnly = false, onChange } = {}) => {
-    const el = document.createElement('div'); el.className = 'card foto-card'; let kat = ''; let urls = [];
-    const birak = () => { urls.forEach((u) => URL.revokeObjectURL(u)); urls = []; };
+    const el = document.createElement('div'); el.className = 'card foto-card'; let kat = ''; let cizim = 0;
     const degisti = () => { draw(); if (onChange) onChange(); };
     function draw() {
       const tum = fotos(ds, id); const ks = FOTO_K.filter((k) => tum.some((x) => (x.kategori || 'Diğer') === k)); if (kat && !ks.includes(kat)) kat = '';
@@ -135,8 +139,8 @@
         ${xs.length ? `<div class="foto-grid">${xs.map((x, i) => `<figure class="foto" style="--i:${Math.min(i, 12)}"><button type="button" class="foto-img" data-foto="${esc(x.id)}" aria-label="${esc(x.metin || x.kategori || 'Fotoğraf')} · büyüt"><span class="skeleton"></span></button>${x.kapak ? `<span class="foto-kapak">${icon('star', 'sm')}Kapak</span>` : ''}<figcaption><b>${esc(x.metin || x.kategori || 'Fotoğraf')}</b><small>${esc(x.metin ? `${x.kategori || 'Diğer'} · ` : '')}${esc(x.ekleyen)} · ${UI.fmtDate(String(x.zaman).slice(0, 10))}</small></figcaption>${readOnly ? '' : `<div class="foto-acts"><button type="button" class="icon-btn sm" data-foto-a="kapak" data-id="${esc(x.id)}" title="${x.kapak ? 'Kapaktan çıkar' : 'Kapak yap'}" aria-label="${x.kapak ? 'Kapaktan çıkar' : 'Kapak yap'}">${icon('star', 'sm')}</button><button type="button" class="icon-btn sm" data-foto-a="duz" data-id="${esc(x.id)}" title="Düzenle" aria-label="Düzenle">${icon('edit', 'sm')}</button><button type="button" class="icon-btn sm" data-foto-a="sil" data-id="${esc(x.id)}" title="Sil" aria-label="Sil">${icon('trash', 'sm')}</button></div>`}</figure>`).join('')}</div>`
           : readOnly ? '<div class="empty"><b>Henüz fotoğraf yüklenmedi</b></div>' : `<div class="foto-bos">${icon('image', 'lg')}<b>Bu şubenin fotoğrafı henüz yok</b><span class="muted">Cephe, giriş, gişe ve tadilat fotoğraflarını buraya sürükleyin veya seçin. Telefonda doğrudan kamerayla çekebilirsiniz.</span>${ekle('btn-primary', 'Fotoğraf Ekle')}</div>`}
         ${readOnly || !tum.length ? '' : '<p class="muted foto-ipucu">Fotoğrafları bu alana sürükleyip bırakabilirsiniz. Yıldızlı fotoğraf şube kartının kapağı olur.</p>'}</div>`;
-      birak();
-      xs.forEach(async (x) => { const v = await DB.KV.get(`ek:${x.id}`); const b = el.querySelector(`[data-foto="${CSS.escape(x.id)}"]`); if (!b) return; if (!v) { b.innerHTML = `<span class="foto-yok">${icon('image')}<small>Bu tarayıcıda yok</small></span>`; return; } const u = adres(v.kucuk || v.buf); urls.push(u); const im = new Image(); im.alt = x.metin || x.kategori || ''; im.onload = () => { b.innerHTML = ''; b.appendChild(im); }; im.src = u; });
+      const no = ++cizim; // hızlı kategori değişiminde eski çizimin görüntüleri yok sayılır; görüntü yüklenince adresi bellekten bırakılır
+      xs.forEach(async (x) => { const v = await DB.KV.get(`ek:${x.id}`); if (no !== cizim) return; const b = el.querySelector(`[data-foto="${CSS.escape(x.id)}"]`); if (!b) return; if (!v) { b.innerHTML = `<span class="foto-yok">${icon('image')}<small>Bu tarayıcıda yok</small></span>`; return; } const u = adres(v.kucuk || v.buf); const im = new Image(); im.alt = x.metin || x.kategori || ''; im.onload = () => { b.innerHTML = ''; b.appendChild(im); URL.revokeObjectURL(u); }; im.onerror = () => URL.revokeObjectURL(u); im.src = u; });
     }
     async function ekleDosya(files) {
       const fs = files.filter((f) => /^image\//i.test(f.type) || /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(f.name)); if (!fs.length) { toast('Yalnızca fotoğraf dosyaları eklenebilir', { type: 'warn' }); return; }
@@ -155,18 +159,17 @@
       foot.querySelector('[data-ok]').onclick = () => { DB.update('ekler', x.id, { metin: m.el.querySelector('#ft_m').value.trim(), kategori: m.el.querySelector('#ft_k').value }); m.close(); degisti(); };
     }
     async function sil(x) {
-      const v = await DB.KV.get(`ek:${x.id}`); if (!DB.remove('ekler', x.id)) return; DB.KV.del(`ek:${x.id}`); degisti();
-      toast('Fotoğraf silindi', { action: 'Geri Al', ms: 9000, onAction: async () => { if (v) await DB.KV.set(`ek:${x.id}`, v); if (!DB.get('ekler', x.id)) DB.add('ekler', x); if (el.isConnected) degisti(); else APP.rerender(); } });
+      if (!kaldir(x)) return; APP.undoToast('Fotoğraf silindi', () => { if (el.isConnected) degisti(); else APP.rerender(); }); degisti();
     }
     // Büyük görünüm: oklar, klavye ve parmakla kaydırma
     function buyut(fid) {
-      const tum = fotos(ds, id).filter((x) => !kat || (x.kategori || 'Diğer') === kat); let i = Math.max(0, tum.findIndex((x) => x.id === fid)); let url = '';
+      const tum = fotos(ds, id).filter((x) => !kat || (x.kategori || 'Diğer') === kat); if (!tum.length) return; let i = Math.max(0, tum.findIndex((x) => x.id === fid)); let url = ''; let sira = 0;
       const l = UI.modal({ title: 'Fotoğraf', icon: 'image', wide: true, body: `<div class="foto-big"><button type="button" class="icon-btn" data-g="-1" aria-label="Önceki">${icon('chevRight')}</button><div class="foto-sahne"></div><button type="button" class="icon-btn" data-g="1" aria-label="Sonraki">${icon('chevRight')}</button></div><div class="foto-alt"><span data-say class="muted num"></span><span class="grow"></span><button type="button" class="btn btn-sm" data-g="in">${icon('download', 'sm')}İndir</button></div>`, onClose: () => { document.removeEventListener('keydown', tus, true); setTimeout(() => URL.revokeObjectURL(url), 500); } });
       l.el.classList.add('pdf-modal'); const sahne = l.el.querySelector('.foto-sahne');
       const git = async (d) => {
         i = (i + d + tum.length) % tum.length; const x = tum[i]; l.el.querySelector('h3').textContent = x.metin || x.kategori || 'Fotoğraf'; l.el.querySelector('[data-say]').textContent = `${i + 1} / ${tum.length} · ${x.kategori || 'Diğer'} · ${x.ekleyen} · ${UI.fmtDate(String(x.zaman).slice(0, 10))}`;
         l.el.querySelectorAll('[data-g="-1"],[data-g="1"]').forEach((b) => { b.style.visibility = tum.length > 1 ? '' : 'hidden'; });
-        const v = await DB.KV.get(`ek:${x.id}`); if (!v) { sahne.innerHTML = '<p class="muted">Fotoğraf bu tarayıcıda bulunamadı.</p>'; return; }
+        const no = ++sira; const v = await DB.KV.get(`ek:${x.id}`); if (no !== sira) return; if (!v) { sahne.innerHTML = '<p class="muted">Fotoğraf bu tarayıcıda bulunamadı.</p>'; return; }
         const eski = url; url = adres(v.buf); const im = new Image(); im.alt = x.metin || x.kategori || ''; im.className = d < 0 ? 'geri' : d > 0 ? 'ileri' : ''; im.onload = () => { sahne.innerHTML = ''; sahne.appendChild(im); if (eski) URL.revokeObjectURL(eski); }; im.src = url;
       };
       const tus = (e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); git(e.key === 'ArrowLeft' ? -1 : 1); } }; document.addEventListener('keydown', tus, true);

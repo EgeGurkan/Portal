@@ -36,11 +36,11 @@
       const o = otRead(); if (!o) return false;
       if (otExpired(o)) { if (document.getElementById('app')) { if (Date.now() - o.son <= otLimit() * 60000 + OTURUM.EK) return true; otTaslak(); } otClear(); sessionStorage.setItem('ip.otMsg', String(otLimit())); return false; }
       return true;
-    } catch (e) { return true; }
+    } catch (e) { return false; }
   };
   // Yarım kalan formlar, kart düzenlemeleri ve notlar kaydedilir; sayısı giriş ekranında yazılır
   function otTaslak() { const n = OTURUM.kaydet(); if (n) sessionStorage.setItem('ip.otTaslak', String(n)); DB.flush(); }
-  function logout() { if (document.getElementById('app')) otTaslak(); OTURUM.gizle(); UI.layers.slice().forEach((l) => l.close()); otClear(); location.hash = '#/login'; boot(); }
+  function logout() { if (document.getElementById('app')) otTaslak(); OTURUM.gizle(); UI.layers.slice().forEach((l) => l.close()); otClear(); history.replaceState(null, '', '#/login'); boot(); }
   let otLast = 0;
   // Uyarı çıktıktan sonra fare hareketi süreyi uzatmaz: düğmeye basmak gerekir
   const otActivity = () => { const n = Date.now(); if (n - otLast < 20000) return; const o = otRead(); if (!o || otExpired(o)) return; otLast = n; otTouch(); };
@@ -50,7 +50,7 @@
     sinir: () => otLimit() * 60000,
     uzat: () => { otLast = Date.now(); otTouch(); },
     kapat: (elle) => { if (!elle) sessionStorage.setItem('ip.otMsg', String(otLimit())); logout(); },
-    yok: () => { otTaslak(); route(); }, // başka sekmede çıkış yapıldı
+    yok: () => { otTaslak(); UI.layers.slice().forEach((l) => l.close()); UI.closeDropdown(); route(); }, // başka sekmede çıkış yapıldı
   });
   window.addEventListener('storage', (e) => { if (e.key === OT_KEY && document.getElementById('app')) OTURUM.kontrol(); });
 
@@ -266,27 +266,24 @@
   }
 
   /* ---------------- Sayaçlar & bildirimler ---------------- */
-  const counts = () => ({
+  const counts = () => ({ ...DB.hafiza(`sayac|${PAGES.vekilOf() || ''}|${ME.ad}`, veriSay), taslak: LS.get('drafts', []).length, rapor: window.RAPOR ? RAPOR.pendingCount() : 0, uyari: window.UYARI ? UYARI.hazirSay() : 0, not: window.KURAL ? KURAL.myNotes().length : 0, notHot: window.KURAL ? KURAL.myNotes().some((n) => n.sonTarih <= DB.ahead(2)) : false });
+  // Veriden gelen sayaçlar: sayfa değişince değil, veri değişince yeniden sayılır
+  const veriSay = () => ({
     onay: DB.satinAlma.filter((r) => r.phase === 'Onay' && r.onayci === ME.ad).length,
     saMine: DB.satinAlma.filter((r) => r.talepEden === ME.ad).length,
-    gorev: DB.gorevler.filter((g) => g.isEmriSahibi === ME.ad && ['Açık', 'Görev Onayda'].includes(g.statu)).length,
-    gorevLate: DB.gorevler.filter((g) => g.isEmriSahibi === ME.ad && PAGES.sla(g)?.open && PAGES.sla(g)?.late).length,
+    gorev: DB.grup('gorevler', 'isEmriSahibi', ME.ad).filter((g) => ['Açık', 'Görev Onayda'].includes(g.statu)).length,
+    gorevLate: DB.grup('gorevler', 'isEmriSahibi', ME.ad).filter(PAGES.LATE.gorevler).length,
     proje: DB.projeler.filter((p) => p.mimar === ME.ad && ['Devam Ediyor', 'Proje Tanımlandı', 'Beklemede'].includes(p.statu)).length,
     fatura: DB.faturalar.filter((f) => !!PAGES.faCan(f)).length,
     faturaMy: DB.faturalar.filter((f) => f.durum === PAGES.FA_S.my && PAGES.faCan(f) === 'my').length,
     dask: DB.dask.filter((d) => d.durum === 'Süresi Doluyor').length,
-    taslak: LS.get('drafts', []).length,
     atama: DB.isEmirleri.filter((e) => PAGES.canAssign(e) && PAGES.atamaBekliyor(e)).length,
-    rapor: window.RAPOR ? RAPOR.pendingCount() : 0,
-    uyari: window.UYARI ? UYARI.hazirSay() : 0,
-    not: window.KURAL ? KURAL.myNotes().length : 0,
-    notHot: window.KURAL ? KURAL.myNotes().some((n) => n.sonTarih <= DB.ahead(2)) : false,
     eksik: window.KURAL ? KURAL.mine().length : 0,
   });
   function notifications() {
     const list = [];
     DB.satinAlma.filter((r) => r.phase === 'Onay' && r.onayci === ME.ad).forEach((r) => list.push({ id: 'sa-' + r.talNo, tone: 'info', ic: 'cart', text: `<b>${esc(r.talNo)}</b> numaralı form onayınızı bekliyor`, sub: `${esc(r.talepEden)} · ${fmtDate(r.tarih)}`, route: `#/r/sa/${r.talNo}`, d: r.tarih }));
-    DB.gorevler.filter((g) => g.isEmriSahibi === ME.ad && PAGES.sla(g)?.open && PAGES.sla(g)?.late).slice(0, 6).forEach((g) => list.push({ id: 'g-' + g.gorevNo, tone: 'danger', ic: 'alert', text: `<b>${esc(g.gorevNo)}</b> görevinin hedef tarihi aşıldı (${esc(PAGES.sla(g).label)})`, sub: `${esc(g.servis)} · ${esc(g.firma)}`, route: `#/r/gorev/${g.gorevNo}`, d: g.hedef }));
+    DB.grup('gorevler', 'isEmriSahibi', ME.ad).filter(PAGES.LATE.gorevler).slice(0, 6).forEach((g) => list.push({ id: 'g-' + g.gorevNo, tone: 'danger', ic: 'alert', text: `<b>${esc(g.gorevNo)}</b> görevinin hedef tarihi aşıldı (${esc(PAGES.sla(g).label)})`, sub: `${esc(g.servis)} · ${esc(g.firma)}`, route: `#/r/gorev/${g.gorevNo}`, d: g.hedef }));
     DB.dask.filter((d) => d.durum === 'Süresi Doluyor').slice(0, 5).forEach((d) => list.push({ id: 'd-' + d.policeNo, tone: 'warning', ic: 'umbrella', text: `DASK poliçesi <b>${fmtDate(d.bitis)}</b> tarihinde sona eriyor`, sub: esc(d.binaAdi), route: '#/m/emlak/dask-policeler', d: d.bitis }));
     DB.faturalar.filter((f) => f.durum === 'Aksiyon Bekliyor' && PAGES.faCan(f) === 'giris').slice(0, 4).forEach((f) => list.push({ id: 'f-' + f.no + (f.iadeNot ? '-iade' : ''), tone: f.iadeNot ? 'danger' : 'warning', ic: 'receipt', text: f.iadeNot ? `<b>${esc(f.no)}</b> faturası size geri gönderildi` : `<b>${esc(f.no)}</b> faturasını kontrol edip muhasebeye gönderin`, sub: f.iadeNot ? esc(f.iadeNot.slice(0, 90)) : `${esc(f.firma)} · ${fmtMoney(f.toplam)}`, route: '#/m/insaat/aksiyon-bekleyen-faturalarim', d: f.tarih }));
     const fmuh = DB.faturalar.filter((f) => f.durum === PAGES.FA_S.muh && PAGES.faCan(f) === 'muh'); if (fmuh.length) list.push({ id: `fmuh-${fmuh.length}-${TODAY}`, tone: 'warning', ic: 'receipt', text: `<b>${fmuh.length}</b> fatura muhasebe kontrolünü bekliyor`, sub: 'Kontrol edip müdür yardımcısına iletin', route: '#/m/insaat/aksiyon-bekleyen-faturalarim', d: TODAY });
@@ -306,12 +303,13 @@
   const LEAF_OF = { subeler: '#/m/emlak/sube-kartlari', binalar: '#/m/emlak/bina-kartlari', projeler: '#/m/insaat/tum-projeler', gayrimenkuller: '#/m/emlak/tum-gayrimenkuller', gorevler: '#/m/talep/aksiyon-bekleyen-gorevler', vergi: '#/m/emlak/vergi-odemeleri', dask: '#/m/emlak/dask-policeler', beyanlar: '#/m/emlak/beyannameler' };
   const DS_TR = { subeler: 'Şubeler', binalar: 'Binalar', projeler: 'Projeler', gayrimenkuller: 'Gayrimenkuller', gorevler: 'Görevler', vergi: 'Emlak Vergisi' };
   // Radar kapsamı: çalışan kendi sayılarını görür; amir / yönetici Benim / Ekibim / Tümü arasında seçer
-  function radarData() {
-    const names = scopeNames(); const mineOf = (v) => !names || names.has(v);
+  function radarData() { const names = scopeNames(); return DB.hafiza(`radar|${names ? [...names].join('|') : 'tumu'}`, () => radarHesap(names)); }
+  function radarHesap(names) {
+    const mineOf = (v) => !names || names.has(v);
     const eksik = (window.KURAL ? KURAL.all() : []).map((x) => (names ? { ...x, its: x.its.filter((it) => names.has(it.sorumlu)) } : x)).filter((x) => x.its.length).map((x) => ({ ...x, n: x.its.length }));
     const by = {}; const byD = {}; let alan = 0;
     eksik.forEach((x) => { by[x.ds] = by[x.ds] || { kayit: 0, alan: 0 }; by[x.ds].kayit++; by[x.ds].alan += x.n; alan += x.n; x.its.forEach((it) => { byD[it.d] = (byD[it.d] || 0) + 1; }); });
-    const g7 = DB.gorevler.filter((g) => { const s = PAGES.sla(g); return s && s.open && s.late && UI.daysBetween(g.hedef, TODAY) > 7 && mineOf(g.isEmriSahibi); });
+    const g7 = DB.gorevler.filter((g) => g.hedef && g.hedef < TODAY && mineOf(g.isEmriSahibi) && PAGES.LATE.gorevler(g) && UI.daysBetween(g.hedef, TODAY) > 7);
     const lp = DB.projeler.filter((p) => PAGES.LATE.projeler(p) && (!names || [p.mimar, p.insaatMuh, p.makinaMuh, p.elektrikMuh].some((x) => names.has(x)))); const lv = names ? [] : DB.vergi.filter(PAGES.LATE.vergi);
     return { eksik, by, byD, alan, gec: { gorevler: g7.length, projeler: lp.length, vergi: lv.length }, gecN: g7.length + lp.length + lv.length };
   }
@@ -343,12 +341,22 @@
   }
   window.addEventListener('db:saved', renderSaveState); window.addEventListener('db:backup', renderSaveState);
 
+  /* ---------------- Yazdırma: koyu temada da siyah yazı, beyaz kâğıt ---------------- */
+  let yazTema = null;
+  window.addEventListener('beforeprint', () => { const k = document.documentElement; if (k.dataset.theme === 'dark') { yazTema = 'dark'; k.classList.add('yazdiriliyor'); k.dataset.theme = 'light'; } });
+  window.addEventListener('afterprint', () => { if (yazTema) { const k = document.documentElement; k.dataset.theme = yazTema; yazTema = null; requestAnimationFrame(() => k.classList.remove('yazdiriliyor')); } });
+
   /* ---------------- Geri al (Ctrl+Z) ---------------- */
   APP.undo = () => {
     const g = DB.undo(); if (!g) { toast('Geri alınacak değişiklik yok', { type: 'warn' }); return false; }
     toast(`${g.ops.length > 1 ? `${g.ops.length} değişiklik` : 'Son değişiklik'} geri alındı`); renderNav(); rerender(); return true;
   };
-  APP.undoToast = (msg, after) => toast(msg, { action: 'Geri Al', ms: 9000, onAction: () => { if (DB.undo()) { toast('Değişiklik geri alındı'); after ? after() : rerender(); renderNav(); } } });
+  // Bildirimdeki düğme yalnızca o bildirimin işlemini geri alır (aradan geçen başka işlemlere dokunmaz)
+  const bildirilen = new WeakSet();
+  APP.undoToast = (msg, after) => {
+    const g = DB.sonIslem(); if (!g || bildirilen.has(g)) { toast(msg); return; } bildirilen.add(g);
+    toast(msg, { action: 'Geri Al', ms: 9000, onAction: () => { if (DB.undo(g)) { toast('Değişiklik geri alındı'); after ? after() : rerender(); renderNav(); } else toast('Bu kayıt sonradan yeniden değişti; geri almak için Ctrl+Z ile sırayla ilerleyin', { type: 'warn', ms: 6000 }); } });
+  };
   /* ---------------- İş özetine kayıt ekleme ---------------- */
   APP.addToOzet = (ds, rows) => {
     const cur = LS.get('ozetSecim', []); const key = DB.KEYS[ds]; let n = 0;
@@ -495,7 +503,7 @@
             <button class="icon-btn" id="autoBtn" title="Otomasyonlar (OTO Çalıştır)">${icon('zap')}</button>
             <button class="icon-btn" id="themeBtn" title="Tema"></button>
             <button class="icon-btn" id="notifBtn" title="Bildirimler" aria-label="Bildirimler">${icon('bell')}</button>
-            <button class="user-btn" id="userBtn" aria-label="Kullanıcı menüsü"><span class="avatar">${ME.initials}</span><span class="meta"><b>${esc(ME.ad)}</b><small>${esc(ME.unvan)} · ${ME.sicil}</small></span>${icon('chevDown', 'sm')}</button>
+            <button class="user-btn" id="userBtn" aria-label="Kullanıcı menüsü"><span class="avatar">${esc(ME.initials)}</span><span class="meta"><b>${esc(ME.ad)}</b><small>${esc(ME.unvan)} · ${esc(ME.sicil)}</small></span>${icon('chevDown', 'sm')}</button>
           </div>
         </header>
         <main class="content" id="content" tabindex="-1"></main>
@@ -605,7 +613,7 @@
 
   function userMenu(anchor) {
     const t = LS.get('theme', 'system');
-    const dd = dropdown(anchor, `<div class="dd-head"><span class="avatar">${ME.initials}</span><div><b>${esc(ME.ad)}</b><small>Sicil: ${ME.sicil} · ${esc(ME.rol || 'Personel')}${ME.disiplin ? ' · ' + esc(ME.disiplin) : ''}<br>${esc(ME.birim)} | ${esc(ME.ekip)} | ${esc(ME.unvan)}</small></div></div><div class="dd-sep"></div>
+    const dd = dropdown(anchor, `<div class="dd-head"><span class="avatar">${esc(ME.initials)}</span><div><b>${esc(ME.ad)}</b><small>Sicil: ${esc(ME.sicil)} · ${esc(ME.rol || 'Personel')}${ME.disiplin ? ' · ' + esc(ME.disiplin) : ''}<br>${esc(ME.birim)} | ${esc(ME.ekip)} | ${esc(ME.unvan)}</small></div></div><div class="dd-sep"></div>
       <button class="dd-item" data-u="kullanici">${icon('users', 'sm')}Kullanıcı / rol değiştir</button>
       <div class="dd-label">Hızlı Görünüm (sunum için)</div>
       <div class="quick-roles">${[['mimar', 'Mimar'], ['mudyrd', 'Müdür Yardımcısı'], ['talep', 'Talep Sahibi']].map(([k, l]) => `<button class="chip ${quickRoleOf() === k ? 'on' : ''}" data-qr="${k}">${l}</button>`).join('')}</div>
@@ -751,7 +759,7 @@
     const acik = ts.filter((t) => t.durum === 'Açık'); const ay = ts.filter((t) => t.tarih >= DB.ago(30));
     const kapali = ts.filter((t) => t.durum !== 'Açık');
     root.innerHTML = `
-      <section class="hero hero-glass"><h1><span class="brand-mark hero-mark" aria-hidden="true">${BRAND_ICON}</span>${greet}, ${esc(ME.ad.split(' ')[0])}</h1><p>${esc(s ? s.ad : ME.birim)} · ${esc(ME.unvan)} · Sicil ${ME.sicil}</p>
+      <section class="hero hero-glass"><h1><span class="brand-mark hero-mark" aria-hidden="true">${BRAND_ICON}</span>${greet}, ${esc(ME.ad.split(' ')[0])}</h1><p>${esc(s ? s.ad : ME.birim)} · ${esc(ME.unvan)} · Sicil ${esc(ME.sicil)}</p>
         <div class="hero-actions"><button class="btn btn-primary solid" data-nt="urun">${icon('cart', 'sm')}Yeni Ürün Talebi</button><button class="btn" data-nt="ariza">${icon('wrench', 'sm')}Bakım / Onarım / Arıza Talebi</button><a class="btn" href="#/taleplerim">${icon('inbox', 'sm')}Tüm Talepler</a></div></section>
       <div class="grid g-4" style="margin-bottom:16px">${PAGES.kpi('Açık Talepler', fmtInt(acik.length), { ic: 'clock', tone: acik.length ? 'warning' : 'success', href: '#/taleplerim?d=Açık' })}${PAGES.kpi('Son 30 Gün', fmtInt(ay.length), { ic: 'calendar', href: '#/taleplerim' })}${PAGES.kpi('Sonuçlanan', fmtInt(kapali.length), { ic: 'checkCircle', tone: 'success', href: '#/taleplerim' })}${PAGES.kpi('Toplam', fmtInt(ts.length), { ic: 'inbox', href: '#/taleplerim' })}</div>
       <div class="grid g-main"><div data-l></div><div data-r></div></div>`;
@@ -951,6 +959,8 @@
   }
   /* ---------------- Yeni talep (Hizmet binası / Bankamatik) ---------------- */
   APP.newTalep = (pre = {}) => {
+    // Şube kullanıcısı nereden açarsa açsın yalnızca kendi şubesi adına talep girer
+    if (isSubeUser()) { const s0 = subeOfMe(); pre = { ...pre, sube: s0 ? s0.ad : '', kilit: true }; }
     const foot = document.createElement('div'); foot.style.display = 'contents';
     foot.innerHTML = '<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>Talebi oluştur</button>';
     const subeler = DB.subeler.filter((s) => s.aktif);
@@ -1024,10 +1034,15 @@
       { g: 'Hızlı işlemler', t: 'Yeni fatura girişi', s: 'İnşaat Yönetimi › Faturalar', ic: 'receipt', run: () => { location.hash = '#/m/insaat/tum-faturalar'; setTimeout(() => PAGES.faturaDialog(null, rerender), 150); } },
       ...(window.YETKI && YETKI.isAdmin() ? [{ g: 'Hızlı işlemler', t: 'Kullanıcılar ve Yetkiler', s: 'Kişi ekle / çıkar, yetki talepleri', ic: 'key', run: () => { location.hash = '#/yetkiler'; } }] : []),
     ];
-    const pages = PAGES.LEAVES.map(({ mod, leaf, group }) => ({ g: 'Sayfalar', t: leaf.label, s: [mod.label, group].filter(Boolean).join(' › '), ic: mod.icon, k: norm(`${leaf.label} ${mod.label} ${group || ''} ${leaf.kw || ''}`), run: () => (location.hash = leaf.href || `#/m/${mod.id}/${leaf.id}`) }));
+    const sube = isSubeUser(); const git = (h) => () => { location.hash = h; };
+    const izinli = (r) => !sube || /^#\/(\?|$|taleplerim|sube-bilgi|ozet|kilavuz|ayarlar)/.test(String(r || ''));
+    // Şube kullanıcısı: yalnızca kendi ekranları ve şubesinin talepleri aranır
+    if (sube) actions.splice(0, actions.length, { g: 'Hızlı işlemler', t: 'Yeni ürün talebi', s: 'Şube adına', ic: 'cart', run: () => newSubeTalep('urun') }, { g: 'Hızlı işlemler', t: 'Bakım / onarım / arıza talebi', s: 'Şube adına', ic: 'wrench', run: () => newSubeTalep('ariza') }, ...actions.filter((x) => ['Temayı değiştir', 'Hızlı Gezinti Turu'].includes(x.t)));
+    const SUBE_SAYFA = [['Tüm Talepler', '#/taleplerim', 'inbox'], ['Açık Talepler', '#/taleplerim?d=Açık', 'clock'], ['Sabit Kıymetler', '#/sube-bilgi?tab=sabit', 'layers'], ['Reklam Bilgileri', '#/sube-bilgi?tab=reklam', 'flag'], ['Kat, Tahliye ve Erişilebilirlik Planları', '#/sube-bilgi?tab=plan', 'file'], ['Şube Fotoğrafları', '#/sube-bilgi?tab=foto', 'image'], ['İş Özeti', '#/ozet', 'printer'], ['Kullanım Kılavuzu', '#/kilavuz', 'file'], ['Ayarlar', '#/ayarlar', 'sliders']];
+    const pages = sube ? SUBE_SAYFA.map(([t, h, ic]) => ({ g: 'Sayfalar', t, s: 'Şube', ic, k: norm(t), run: git(h) })) : PAGES.LEAVES.filter((x) => !x.leaf.yonetici || APP.isYonetici()).map(({ mod, leaf, group }) => ({ g: 'Sayfalar', t: leaf.label, s: [mod.label, group].filter(Boolean).join(' › '), ic: mod.icon, k: norm(`${leaf.label} ${mod.label} ${group || ''} ${leaf.kw || ''}`), run: () => (location.hash = leaf.href || `#/m/${mod.id}/${leaf.id}`) }));
     const rec = (ds, f) => DB[ds].map(f);
     let recIndex = null;
-    const buildIndex = () => recIndex || (recIndex = [].concat(
+    const buildIndex = () => recIndex || (recIndex = sube ? subeTalepler().map((r) => ({ g: 'Şube talepleri', t: `${r.talepNo} · ${r.konu}`, s: `${r.kategori || ''} · ${r.durum}`, ic: 'inbox', k: norm(`${r.talepNo} ${r.konu} ${r.kategori} ${r.durum}`), run: () => PAGES.recordDrawer('talepler', r) })) : [].concat(
       rec('binalar', (r) => ({ g: 'Binalar', t: r.ad, s: `Bina kartı ${r.id} · ${DB.trTitle(r.il)}`, ic: 'building', k: norm(`${r.ad} ${r.id} ${r.il}`), run: () => (location.hash = `#/r/bina/${r.id}`) })),
       rec('subeler', (r) => ({ g: 'Şubeler', t: `${r.kod} · ${r.ad}`, s: `${r.tip} · ${r.konsept || ''}`, ic: 'store', k: norm(`${r.kod} ${r.ad}`), run: () => (location.hash = `#/r/sube/${r.kod}`) })),
       rec('gayrimenkuller', (r) => ({ g: 'Gayrimenkuller', t: `${r.no} · ${r.binaAdi}`, s: `${r.kullanim} · ${r.mulkiyet}`, ic: 'building', k: norm(`${r.no} ${r.binaAdi} ${r.adres}`), run: () => (location.hash = `#/r/gm/${r.no}`) })),
@@ -1039,8 +1054,8 @@
     function compute() {
       const q = norm(inp.value.trim());
       if (!q) {
-        const recent = LS.get('recent', []).map((r) => ({ g: 'Son görüntülenenler', t: r.title, s: r.sub, ic: r.icon, run: () => (location.hash = r.route) }));
-        const favs = LS.get('favs', []).map((f) => ({ g: 'Favoriler', t: f.title, s: 'Favori', ic: 'star', run: () => (location.hash = f.route) }));
+        const recent = LS.get('recent', []).filter((r) => izinli(r.route)).map((r) => ({ g: 'Son görüntülenenler', t: r.title, s: r.sub, ic: r.icon, run: () => (location.hash = r.route) }));
+        const favs = LS.get('favs', []).filter((f) => izinli(f.route)).map((f) => ({ g: 'Favoriler', t: f.title, s: 'Favori', ic: 'star', run: () => (location.hash = f.route) }));
         items = recent.slice(0, 5).concat(favs.slice(0, 4), actions); return;
       }
       const terms = q.split(/\s+/);
@@ -1126,7 +1141,7 @@
     const gorevMine = DB.gorevler.filter((g) => g.isEmriSahibi === ME.ad && ['Açık', 'Görev Onayda'].includes(g.statu)).sort((a, b) => (a.hedef < b.hedef ? -1 : 1));
     root.innerHTML = `
       <section class="hero hero-glass"><nav class="hero-tabs" aria-label="Modüller"><a href="#/" aria-current="page">Genel Bakış</a><a href="#/m/insaat/tum-projeler">İnşaat</a><a href="#/m/emlak/bina-kartlari">Emlak</a><a href="#/m/talep/aksiyon-bekleyen-gorevlerim">Talep</a><a href="#/m/satinalma/olusturdugum">Satın Alma</a></nav><svg class="deco" viewBox="0 0 220 150" fill="none" stroke-width="2"><path d="M10 150V70h40v80M60 150V30h50v120M120 150V55h35v95M165 150V90h45v60"/><path d="M75 45h8M90 45h8M75 60h8M90 60h8M75 75h8M90 75h8M75 90h8M90 90h8M130 70h6M142 70h6M130 85h6M142 85h6M20 85h6M32 85h6M20 100h6M32 100h6"/></svg>
-        <h1><span class="brand-mark hero-mark" aria-hidden="true">${BRAND_ICON}</span>${greet}, ${esc(ME.ad.split(' ')[0])}</h1><p>${esc(ME.birim)} · ${esc(ME.ekip)} · ${esc(ME.unvan)} · Sicil ${ME.sicil}</p>
+        <h1><span class="brand-mark hero-mark" aria-hidden="true">${BRAND_ICON}</span>${greet}, ${esc(ME.ad.split(' ')[0])}</h1><p>${esc(ME.birim)} · ${esc(ME.ekip)} · ${esc(ME.unvan)} · Sicil ${esc(ME.sicil)}</p>
         <div class="hero-actions" data-tour="new"><a class="btn btn-primary solid" href="#/sa/yeni">${icon('plus', 'sm')}Yeni Satın Alma Talebi</a><button class="btn" data-h="talep">${icon('wrench', 'sm')}Arıza Talebi Aç</button><button class="btn" data-h="search">${icon('search', 'sm')}Bina / Şube Bul</button><button class="btn" data-h="edit" aria-pressed="${homeEditing}">${icon('sliders', 'sm')}${homeEditing ? 'Düzenlemeyi Bitir' : 'Ana Sayfayı Düzenle'}</button></div></section>
       <div class="grid g-4" data-tour="kpi" data-wid="kpi" style="margin-bottom:20px">
         ${APP.isYonetici() ? PAGES.kpi('Onayımı Bekleyen Formlar', fmtInt(c.onay), { ic: 'inbox', tone: c.onay ? 'danger' : 'success', href: '#/m/satinalma/onayimda', foot: c.onay ? 'Kibele · Satın Alma' : 'Bekleyen Onay Yok' }) : PAGES.kpi('Satın Alma Taleplerim', fmtInt(c.saMine), { ic: 'cart', href: '#/m/satinalma/olusturdugum', foot: c.taslak ? `${c.taslak} Taslak Bekliyor` : 'Kibele · Satın Alma' })}
@@ -1167,7 +1182,7 @@
     // grafikler + yaklaşan tarihler
     const ch = root.querySelector('[data-charts]'); const ms = PAGES.last12();
     const myBirim = DB.satinAlma.filter((r) => r.talepEdenBirim === ME.birim);
-    ch.appendChild(PAGES.card('Bölümümün satın alma talepleri', UI.vbar(ms.map((m) => m.label), [{ name: 'Talep', values: ms.map((m) => myBirim.filter((r) => r.tarih.startsWith(m.key)).length) }]), { actions: `<a class="btn btn-sm btn-ghost" href="#/m/satinalma/satinalma-raporu">Rapor ${icon('arrowRight', 'sm')}</a>` }));
+    ch.appendChild(PAGES.card('Bölümümün satın alma talepleri', UI.vbar(ms.map((m) => m.label), [{ name: 'Talep', values: ms.map((m) => myBirim.filter((r) => String(r.tarih || '').startsWith(m.key)).length) }]), { actions: `<a class="btn btn-sm btn-ghost" href="#/m/satinalma/satinalma-raporu">Rapor ${icon('arrowRight', 'sm')}</a>` }));
     const up = [];
     DB.projeler.filter((p) => p.mimar === ME.ad && ['Devam Ediyor', 'Proje Tanımlandı'].includes(p.statu) && p.hedefBitis >= TODAY).forEach((p) => up.push({ d: p.hedefBitis, t: p.ad, s: `Proje hedef bitişi · ${p.kod}`, ic: 'crane', r: `#/r/proje/${p.kod}` }));
     DB.dask.filter((d) => d.durum === 'Süresi Doluyor').forEach((d) => up.push({ d: d.bitis, t: d.binaAdi, s: 'DASK poliçesi bitişi', ic: 'umbrella', r: '#/m/emlak/dask-policeler' }));
@@ -1269,7 +1284,7 @@
     </div></div>` : '';
     root.innerHTML = `${PAGES.crumbs([{ label: 'Ana Sayfa', href: '#/' }, { label: 'Ayarlar' }])}<div class="page-head"><div><h1>Ayarlar</h1><div class="sub">Görünüm, vekalet ve otomasyon tercihleri</div></div></div>
       <div class="grid g-2">
-        <div class="card"><div class="card-head"><h3>Profil</h3></div><div class="card-body"><div class="row" style="gap:14px;margin-bottom:14px"><span class="avatar" style="width:52px;height:52px;font-size:18px">${ME.initials}</span><div><b style="font-size:16px">${esc(ME.ad)}</b><div class="muted">Sicil ${ME.sicil} · ${esc(ME.unvan)}</div></div></div><div class="kv one"><div><span>Birim</span><span>${esc(ME.birim)}</span></div><div><span>Ekip</span><span>${esc(ME.ekip)}</span></div><div><span>Kullanıcı adı</span><span>${esc(ME.kullanici)}</span></div></div>${window.YETKI ? `<div class="my-yetki"><b>Yetkilerim</b>${YETKI.AREAS.map((a) => YETKI.can(a.id) ? `<span class="badge success plain" title="${esc(a.d)}">${icon('check', 'sm')} ${esc(a.l)}</span>` : !YETKI.canRequest(a.id) ? `<span class="badge plain" title="${esc(a.d)} · Talep edilemez">${icon('lock', 'sm')} ${esc(a.l)}</span>` : `<button class="badge plain yetki-ask" data-yetki-iste="${esc(a.id)}" title="${esc(a.d)} · Yetki iste">${icon('lock', 'sm')} ${esc(a.l)}</button>`).join('')}</div>` : ''}</div></div>
+        <div class="card"><div class="card-head"><h3>Profil</h3></div><div class="card-body"><div class="row" style="gap:14px;margin-bottom:14px"><span class="avatar" style="width:52px;height:52px;font-size:18px">${esc(ME.initials)}</span><div><b style="font-size:16px">${esc(ME.ad)}</b><div class="muted">Sicil ${esc(ME.sicil)} · ${esc(ME.unvan)}</div></div></div><div class="kv one"><div><span>Birim</span><span>${esc(ME.birim)}</span></div><div><span>Ekip</span><span>${esc(ME.ekip)}</span></div><div><span>Kullanıcı adı</span><span>${esc(ME.kullanici)}</span></div></div>${window.YETKI ? `<div class="my-yetki"><b>Yetkilerim</b>${YETKI.AREAS.map((a) => YETKI.can(a.id) ? `<span class="badge success plain" title="${esc(a.d)}">${icon('check', 'sm')} ${esc(a.l)}</span>` : !YETKI.canRequest(a.id) ? `<span class="badge plain" title="${esc(a.d)} · Talep edilemez">${icon('lock', 'sm')} ${esc(a.l)}</span>` : `<button class="badge plain yetki-ask" data-yetki-iste="${esc(a.id)}" title="${esc(a.d)} · Yetki iste">${icon('lock', 'sm')} ${esc(a.l)}</button>`).join('')}</div>` : ''}</div></div>
         <div class="card"><div class="card-head"><h3>Görünüm</h3></div><div class="card-body stack"><div class="field"><span class="label">Tema</span><div class="seg">${[['light', 'Açık'], ['dark', 'Koyu'], ['system', 'Sistem']].map(([val, l]) => `<label><input type="radio" name="st" value="${val}" ${t === val ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></div><label class="row" style="justify-content:space-between"><span>Menüyü daraltılmış başlat</span><span class="switch"><input type="checkbox" data-s="collapsed" ${LS.get('collapsed', false) ? 'checked' : ''}><span></span></span></label><label class="row" style="justify-content:space-between;gap:14px"><span>Animasyonları azalt<br><small class="muted">Sohbet ve notların açılışı, menü, düğme ve sayfa geçişleri hareketsiz olur, hareketli arka plan kalkar.</small></span><span class="switch"><input type="checkbox" data-s="hareketAz" ${LS.get('hareketAz', false) === true ? 'checked' : ''}><span></span></span></label><label class="row" style="justify-content:space-between;gap:14px"><span>Ana sayfada blueprint etkisi<br><small class="muted">Fareyi gezdirdikçe arka plan mimari çizime dönüşür. Animasyonları azalt kapalıyken çalışır.</small></span><span class="switch"><input type="checkbox" data-s="blueprint" ${LS.get('blueprint', false) === true ? 'checked' : ''}><span></span></span></label><div class="field" style="margin:0"><label for="st_ot">Hareketsizlikte otomatik çıkış</label><select class="select" id="st_ot" data-s="oturum">${[[15, '15 dakika'], [30, '30 dakika'], [60, '60 dakika (varsayılan)'], [120, '2 saat'], [240, '4 saat'], [480, '8 saat'], [0, 'Kapalı']].map(([v, l]) => `<option value="${v}" ${otLimit() === v ? 'selected' : ''}>${l}</option>`).join('')}</select><small class="muted">Bu süre boyunca işlem yapılmazsa sesli uyarı çıkar; 1 dakika içinde uzatılmazsa taslaklar kaydedilip oturum kapanır. Sekme kapatılıp bu süre içinde yeniden açılırsa otomatik giriş yapılır.</small></div><div class="field" style="margin:0"><label for="st_kl">Kayıt kilitleri</label><select class="select" id="st_kl" data-s="kilit"><option value="yerel" ${LS.get('kilit.mod', 'yerel') !== 'servis' ? 'selected' : ''}>Bu bilgisayardaki sekmeler arasında</option><option value="servis" ${LS.get('kilit.mod', 'yerel') === 'servis' ? 'selected' : ''}>Tüm kullanıcılar arasında (e-posta servisi üzerinden)</option></select><small class="muted">Bir kayıt düzenlenirken başkası düzenleyemez, sıraya girer. Tüm kullanıcılar seçeneği Otomatik Raporlama’daki e-posta servisinin (güncel RaporMail.gs) tanımlı olmasını gerektirir.</small></div><div class="row" style="flex-wrap:wrap;gap:8px"><button class="btn" data-s="homereset">${icon('home', 'sm')}Ana Sayfayı Sıfırla</button><button class="btn" data-s="favreset">${icon('star', 'sm')}Favorileri Sıfırla</button></div></div></div>
         <div class="card"><div class="card-head"><h3>Vekalet</h3><div class="actions"><button class="btn btn-sm" data-s="vek">${icon('key', 'sm')}Düzenle</button></div></div><div class="card-body">${v ? `<div class="kv one"><div><span>İşlem</span><span>${v.mode === 'ver' ? 'Vekalet verildi' : 'Vekalet alındı'}</span></div><div><span>Kişi</span><span>${esc(v.kisi)}</span></div><div><span>Tarih</span><span>${fmtDate(v.baslangic)} – ${fmtDate(v.bitis)}</span></div><div><span>Kapsam</span><span>${esc((v.kapsam || []).join(', '))}</span></div></div>` : '<p class="muted" style="margin:0">Aktif vekalet yok.</p>'}</div></div>
         <div class="card"><div class="card-head"><h3>Otomasyonlar ve ayarlar</h3></div><div class="card-body stack"><button class="btn" data-s="oto">${icon('zap', 'sm')}Otomasyon kurallarını yönet</button><a class="btn" href="#/kurallar">${icon('alert', 'sm')}Eksik Veri Kural Ayarları</a>${window.YETKI && YETKI.isAdmin() ? `<a class="btn" href="#/yetkiler">${icon('key', 'sm')}Kullanıcılar ve Yetkiler${YETKI.pending().length ? ` <span class="badge warning plain">${YETKI.pending().length} talep</span>` : ''}</a>` : ''}<div class="row" style="flex-wrap:wrap"><button class="btn" data-s="setout">${icon('download', 'sm')}Ayarları dışa aktar</button><label class="btn">${icon('upload', 'sm')}Ayarları içe aktar<input type="file" accept=".json,application/json" hidden data-s="setin"></label></div><p class="muted" style="margin:0;font-size:12.5px">Ayar dosyası tema, favoriler, otomasyon ve rapor zamanlamalarını içerir; kurumsal veri içermez.</p></div></div>
@@ -1309,7 +1324,7 @@
         const t0 = performance.now(); const r = await EXCEL.restore(f, { full, only });
         const n = r.report.reduce((s, x) => s + x.n, 0);
         toast(`${fmtInt(n)} kayıt yüklendi (${((performance.now() - t0) / 1000).toFixed(1)} sn) · tüm modüller güncellendi`); autoMatch(); renderNav(); rerender();
-      } catch (err) { console.error(err); toast(err.message, { type: 'error', ms: 7000 }); } finally { busy(false); }
+      } catch (err) { console.error(err); toast(esc(err.message), { type: 'error', ms: 7000 }); } finally { busy(false); }
     }
     root.addEventListener('change', async (e) => {
       if (e.target.name === 'st') setTheme(e.target.value);
@@ -1325,7 +1340,7 @@
       }
       const s = e.target.dataset.s;
       if (s === 'xin' || s === 'xpin') { const f = e.target.files[0]; e.target.value = ''; if (f) doRestore(f, s === 'xin'); }
-      if (s === 'setin') { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const o = JSON.parse(await UI.readFile(f)); if (!o || o.uygulama !== 'isleyis-portal-ayarlar') throw new Error('Bu dosya bir ayar dosyası değil.'); const izin = new Set(SET_KEYS.concat('rapor.mail')); let atla = 0; Object.entries(o.ayarlar || {}).forEach(([k, v]) => { if (!izin.has(k)) { atla++; return; } if (k === 'rapor.mail') { const cur = LS.get('rapor.mail', {}) || {}; const url = v && /^https:\/\//.test(String(v.url || '')) ? String(v.url) : cur.url || ''; LS.set(k, { ...cur, url }); return; } LS.set(k, v); }); if (atla) toast(`${atla} tanınmayan ayar atlandı`, { type: 'warn' }); window.KURAL && KURAL.reloadCfg(); toast('Ayarlar içe aktarıldı'); applyTheme(); rerender(); } catch (err) { toast(err instanceof SyntaxError ? 'Dosya geçerli değil.' : err.message, { type: 'error' }); } }
+      if (s === 'setin') { const f = e.target.files[0]; e.target.value = ''; if (!f) return; try { const o = JSON.parse(await UI.readFile(f)); if (!o || o.uygulama !== 'isleyis-portal-ayarlar') throw new Error('Bu dosya bir ayar dosyası değil.'); const izin = new Set(SET_KEYS.concat('rapor.mail')); let atla = 0; Object.entries(o.ayarlar || {}).forEach(([k, v]) => { if (!izin.has(k)) { atla++; return; } if (k === 'rapor.mail') { const cur = LS.get('rapor.mail', {}) || {}; const url = v && /^https:\/\//.test(String(v.url || '')) ? String(v.url) : cur.url || ''; LS.set(k, { ...cur, url }); return; } LS.set(k, v); }); if (atla) toast(`${atla} tanınmayan ayar atlandı`, { type: 'warn' }); window.KURAL && KURAL.reloadCfg(); toast('Ayarlar içe aktarıldı'); applyTheme(); rerender(); } catch (err) { toast(err instanceof SyntaxError ? 'Dosya geçerli değil.' : esc(err.message), { type: 'error' }); } }
     });
     // Klavye kısayolları: değiştir / kaldır / özel kısayol ekle
     root.addEventListener('click', (e) => {
@@ -1348,7 +1363,7 @@
       }
     });
     root.addEventListener('click', async (e) => { const b = e.target.closest('[data-s]'); if (!b || b.tagName === 'INPUT') return; const a = b.dataset.s;
-      const wrap = async (fn, msg) => { busy(true); try { await fn(); if (msg) toast(msg); } catch (err) { console.error(err); toast(err.message, { type: 'error', ms: 6000 }); } finally { busy(false); } };
+      const wrap = async (fn, msg) => { busy(true); try { await fn(); if (msg) toast(msg); } catch (err) { console.error(err); toast(esc(err.message), { type: 'error', ms: 6000 }); } finally { busy(false); } };
       if (a === 'xout') wrap(EXCEL.backup, 'Veri dosyası indirildi');
       if (a === 'xdemo' && (await UI.confirmBox('Deneme Verisi Oluştur', 'Portal kurgusal örnek veriyle doldurulacak. Bu tarayıcıdaki mevcut verinin yerini alır.', 'Oluştur', true))) wrap(async () => { await DB.replaceData(JSON.parse(JSON.stringify(DB.DEMO)), { kaynak: 'Deneme verisi' }, { full: true }); window.AFET && AFET.reset(); if (window.TADILAT) await TADILAT.seedDemo(); EXCEL.resetCatalog(); APP.applyUser(); autoMatch(); renderNav(); rerender(); }, 'Deneme Verisi Oluşturuldu');
       if (a === 'xtpl') wrap(EXCEL.template, 'Boş Şablon İndirildi');

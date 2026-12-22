@@ -735,23 +735,40 @@
   }
   const tx = (mode, fn) => idb().then((db) => new Promise((res, rej) => { const t = db.transaction(IDB_STORE, mode); const st = t.objectStore(IDB_STORE); const out = fn(st); t.oncomplete = () => res(out && out.result); t.onerror = () => rej(t.error); }));
   let meta = null; let saveT = null; const dirty = new Set();
+  /* ---------------- Hızlı erişim dizinleri ----------------
+     get(): kayıt numarasıyla doğrudan erişim. grup(): bir alanın değerine göre kayıtlar (ör. binanın şubeleri). hafiza(): pahalı
+     sayımların sonucu. Veri değişince sürüm artar ve ilgili dizin kendiliğinden yenilenir; dönen listeler değiştirilmemelidir. */
+  let SURUM = 1; const surum = {}; const NO_DIZ = {}; const ALAN_DIZ = {}; const HAF = new Map(); const BOS = Object.freeze([]);
+  const degisti = (ds, yapisal) => { SURUM++; if (ds) surum[ds] = SURUM; if (yapisal) delete NO_DIZ[ds]; };
+  function noDizini(ds) { let x = NO_DIZ[ds]; const rows = DS[ds]; if (!x || x.n !== rows.length) { const key = KEYS[ds]; const m = new Map(); for (let i = rows.length - 1; i >= 0; i--) m.set(String(rows[i][key]), rows[i]); x = NO_DIZ[ds] = { n: rows.length, m }; } return x; }
+  function grup(ds, alan, deger) {
+    let d = ALAN_DIZ[ds]; const v = surum[ds] || 0; if (!d || d.v !== v || d.n !== DS[ds].length) d = ALAN_DIZ[ds] = { v, n: DS[ds].length, m: {} };
+    let m = d.m[alan]; if (!m) { m = d.m[alan] = new Map(); DS[ds].forEach((r) => { const k = String(r[alan]); const l = m.get(k); if (l) l.push(r); else m.set(k, [r]); }); }
+    return m.get(String(deger)) || BOS;
+  }
+  function hafiza(ad, fn) { const k = `${ad}|${ME.sicil}`; const x = HAF.get(k); if (x && x.v === SURUM) return x.d; const d = fn(); if (HAF.size > 60) HAF.clear(); HAF.set(k, { v: SURUM, d }); return d; }
   // Veri kümesi başına ayrı kayıt: yalnızca değişen küme yazılır
   // Sekmeler arası eşitleme: bir sekme kaydettiğinde diğerleri aynı kümeleri IndexedDB'den yeniden okur
   const BC = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('isleyis-portal') : null;
   const TAB_ID = Math.random().toString(36).slice(2);
   let lastSave = null;
   function flush() {
-    const ks = [...dirty]; dirty.clear(); if (!ks.length) return Promise.resolve();
+    clearTimeout(saveT); const ks = [...dirty]; dirty.clear(); if (!ks.length) return Promise.resolve();
     return tx('readwrite', (st) => { ks.forEach((k) => st.put(DS[k], 'ds:' + k)); st.put(meta || { kaynak: 'Elle', tarih: new Date().toISOString() }, 'meta'); })
-      .then(() => { lastSave = new Date(); if (BC) BC.postMessage({ from: TAB_ID, type: 'ds', keys: ks }); window.dispatchEvent(new CustomEvent('db:saved', { detail: { keys: ks } })); })
-      .catch((e) => console.error('Kayıt hatası', e));
+      .then(() => { lastSave = new Date(); kayitHata = 0; if (BC) BC.postMessage({ from: TAB_ID, type: 'ds', keys: ks }); window.dispatchEvent(new CustomEvent('db:saved', { detail: { keys: ks } })); })
+      .catch((e) => {
+        // Yazılamayan kümeler unutulmaz: artan aralıklarla yeniden denenir, kullanıcı uyarılır
+        console.error('Kayıt hatası', e); ks.forEach((k) => dirty.add(k)); kayitHata++; clearTimeout(saveT); saveT = setTimeout(flush, Math.min(60000, 2000 * 2 ** Math.min(kayitHata, 5)));
+        if (kayitHata === 1 && window.UI) UI.toast('Değişiklikler bu tarayıcıya kaydedilemedi. Yeniden denenecek; disk alanını kontrol edin ve sekmeyi kapatmayın.', { type: 'error', ms: 9000 });
+      });
   }
-  function markDirty(ds) { dirty.add(ds); clearTimeout(saveT); saveT = setTimeout(flush, 400); }
+  let kayitHata = 0;
+  function markDirty(ds) { degisti(ds); dirty.add(ds); clearTimeout(saveT); saveT = setTimeout(flush, 400); }
   window.addEventListener('beforeunload', () => { if (dirty.size) flush(); });
   async function reloadKeys(keys) {
     if (dirty.size) await flush();
     const vals = await tx('readonly', (st) => { const out = {}; keys.forEach((k) => { const rq = st.get('ds:' + k); rq.onsuccess = () => { out[k] = rq.result; }; }); return { get result() { return out; } }; });
-    keys.forEach((k) => { if (DS[k] && Array.isArray(vals[k])) { DS[k].length = 0; vals[k].forEach((r) => DS[k].push(normalize(k, r))); } });
+    keys.forEach((k) => { if (DS[k] && Array.isArray(vals[k])) { DS[k].length = 0; vals[k].forEach((r) => DS[k].push(normalize(k, r))); degisti(k, true); } });
     try { const m = await tx('readonly', (st) => st.get('meta')); if (m) meta = m; } catch (e) { /* yok say */ }
   }
   if (BC) BC.onmessage = (e) => { const d = e.data || {}; if (d.from === TAB_ID) return; if (d.type === 'ds' && Array.isArray(d.keys)) reloadKeys(d.keys.filter((k) => DS[k])).then(() => window.dispatchEvent(new CustomEvent('db:external', { detail: { keys: d.keys } }))); if (d.type === 'reload') window.dispatchEvent(new CustomEvent('db:external', { detail: { keys: Object.keys(DS), full: true } })); };
@@ -765,9 +782,11 @@
   };
   async function load() {
     try {
-      const all = await tx('readonly', (st) => st.getAll());
-      const keys = await tx('readonly', (st) => st.getAllKeys());
-      keys.forEach((k, i) => { if (k === 'meta') meta = all[i]; else if (String(k).startsWith('ds:')) { const n = k.slice(3); if (DS[n] && Array.isArray(all[i])) { DS[n].length = 0; all[i].forEach((r) => DS[n].push(normalize(n, r))); } } });
+      // Yalnızca veri kümeleri okunur; fotoğraf, plan ve hazır rapor dosyaları (kv:) açılışta belleğe alınmaz
+      const aralik = IDBKeyRange.bound('ds:', 'ds:\uffff'); const okuma = {};
+      await tx('readonly', (st) => { [['d', st.getAll(aralik)], ['k', st.getAllKeys(aralik)], ['m', st.get('meta')]].forEach(([k, rq]) => { rq.onsuccess = () => { okuma[k] = rq.result; }; }); });
+      const all = okuma.d, keys = okuma.k; meta = okuma.m || null;
+      keys.forEach((k, i) => { const n = k.slice(3); if (DS[n] && Array.isArray(all[i])) { DS[n].length = 0; all[i].forEach((r) => DS[n].push(normalize(n, r))); degisti(n, true); } });
       // Örnek veri yeni bir listeden önce yüklendiyse o listenin örnek kayıtları da eklenir (gerçek veriye dokunulmaz)
       if (!keys.includes('ds:beyanlar') && DS.subeler.length) {
         const ad = new Map(DEMO.subeler.map((s) => [String(s.kod), s.ad]));
@@ -779,7 +798,7 @@
   const hasData = () => Object.keys(DS).some((k) => k !== 'degisiklikler' && DS[k].length > 0);
   // Veri kümelerini değiştir (tam veya kısmi geri yükleme)
   async function replaceData(data, info, { full = false } = {}) {
-    Object.keys(DS).forEach((k) => { if (full || Array.isArray(data[k])) { DS[k].length = 0; (data[k] || []).forEach((r) => DS[k].push(normalize(k, r))); dirty.add(k); } });
+    Object.keys(DS).forEach((k) => { if (full || Array.isArray(data[k])) { DS[k].length = 0; (data[k] || []).forEach((r) => DS[k].push(normalize(k, r))); degisti(k, true); dirty.add(k); } });
     meta = { ...(info || {}), yuklenme: new Date().toISOString() };
     if (full) ['recent', 'read'].forEach(LS.del);
     undoStack.length = 0;
@@ -788,10 +807,10 @@
     dirty.add('degisiklikler');
     await flush();
   }
-  async function clearData() { Object.keys(DS).forEach((k) => { DS[k].length = 0; }); meta = null; dirty.clear(); await tx('readwrite', (st) => st.clear()); }
+  async function clearData() { Object.keys(DS).forEach((k) => { DS[k].length = 0; degisti(k, true); }); undoStack.length = 0; meta = null; dirty.clear(); await tx('readwrite', (st) => st.clear()); }
   const metaInfo = () => meta;
 
-  function get(ds, id) { const key = KEYS[ds]; return DS[ds].find((r) => String(r[key]) === String(id)); }
+  function get(ds, id) { const s = String(id); const r = noDizini(ds).m.get(s); if (r && String(r[KEYS[ds]]) !== s) { delete NO_DIZ[ds]; return noDizini(ds).m.get(s); } return r; }
 
   /* ---------------- Değişiklik geçmişi (audit log) ve geri alma ----------------
      Her alan değişikliği "kim, ne zaman, eski → yeni" olarak degisiklikler kümesine yazılır.
@@ -822,25 +841,28 @@
     const r = get(ds, id); if (!r) return null; if (!replaying && window.KILIT && KILIT.engel(ds, id)) return null; // başkasının düzenlediği kayıt
     const prev = {}; let changed = false;
     Object.keys(patch).forEach((k) => { if (sv(r[k]) !== sv(patch[k])) { prev[k] = r[k] === undefined ? null : JSON.parse(JSON.stringify(r[k])); audit(ds, id, k, r[k], patch[k]); changed = true; } });
-    Object.assign(r, patch); compute(ds, r); markDirty(ds);
+    Object.assign(r, patch); if (KEYS[ds] in patch) degisti(ds, true); compute(ds, r); markDirty(ds);
     if (changed) { rec({ t: 'u', ds, id: String(id), prev }); duyur(ds, id, 'u', prev); }
     return r;
   }
-  function add(ds, rec0) { compute(ds, rec0); DS[ds].unshift(rec0); markDirty(ds); const id = rec0[KEYS[ds]]; audit(ds, id, '(kayıt)', '', 'Eklendi'); rec({ t: 'a', ds, id: String(id) }); duyur(ds, id, 'a'); return rec0; }
-  function remove(ds, id) { if (!replaying && window.KILIT && KILIT.engel(ds, id)) return false; const i = DS[ds].findIndex((r) => String(r[KEYS[ds]]) === String(id)); if (i < 0) return false; const [old] = DS[ds].splice(i, 1); markDirty(ds); audit(ds, id, '(kayıt)', 'Mevcut', 'Silindi', old); rec({ t: 'r', ds, id: String(id), rec: old, i }); return true; }
-  function undo() {
-    const g = undoStack.pop(); if (!g) return null;
-    replaying = true;
+  function add(ds, rec0) { compute(ds, rec0); const dz = noDizini(ds); const id = rec0[KEYS[ds]]; DS[ds].unshift(rec0); dz.m.set(String(id), rec0); dz.n++; markDirty(ds); audit(ds, id, '(kayıt)', '', 'Eklendi'); rec({ t: 'a', ds, id: String(id) }); duyur(ds, id, 'a'); return rec0; }
+  function remove(ds, id) { if (!replaying && window.KILIT && KILIT.engel(ds, id)) return false; const i = DS[ds].findIndex((r) => String(r[KEYS[ds]]) === String(id)); if (i < 0) return false; const [old] = DS[ds].splice(i, 1); degisti(ds, true); markDirty(ds); audit(ds, id, '(kayıt)', 'Mevcut', 'Silindi', old); rec({ t: 'r', ds, id: String(id), rec: old, i }); duyur(ds, id, 'r'); return true; }
+  function undo(hedef) {
+    // Belirli bir bildirimin "Geri Al" düğmesi yalnızca kendi işlemini geri alır; aradan başka işlem geçtiyse en sondaki alınmaz
+    if (hedef) { const i = undoStack.indexOf(hedef); if (i < 0) return null; const kim = new Set(hedef.ops.map((o) => `${o.ds}:${o.id}`)); if (undoStack.slice(i + 1).some((x) => x.ops.some((o) => kim.has(`${o.ds}:${o.id}`)))) return null; }
+    const g = hedef ? undoStack.splice(undoStack.indexOf(hedef), 1)[0] : undoStack.pop(); if (!g) return null;
+    replaying = true; const haber = [];
     try {
       g.ops.slice().reverse().forEach((op) => {
-        if (op.t === 'u') { const r = get(op.ds, op.id); if (r) { Object.keys(op.prev).forEach((k) => audit(op.ds, op.id, k, r[k], op.prev[k])); Object.keys(op.prev).forEach((k) => { if (op.prev[k] === null) delete r[k]; else r[k] = op.prev[k]; }); compute(op.ds, r); markDirty(op.ds); } }
-        if (op.t === 'a') { const i = DS[op.ds].findIndex((r) => String(r[KEYS[op.ds]]) === op.id); if (i >= 0) { DS[op.ds].splice(i, 1); audit(op.ds, op.id, '(kayıt)', 'Eklendi', 'Geri alındı'); markDirty(op.ds); } }
-        if (op.t === 'r') { DS[op.ds].splice(Math.min(op.i, DS[op.ds].length), 0, op.rec); audit(op.ds, op.id, '(kayıt)', 'Silindi', 'Geri getirildi'); markDirty(op.ds); }
+        if (op.t === 'u') { const r = get(op.ds, op.id); if (r) { Object.keys(op.prev).forEach((k) => audit(op.ds, op.id, k, r[k], op.prev[k])); Object.keys(op.prev).forEach((k) => { if (op.prev[k] === null) delete r[k]; else r[k] = op.prev[k]; }); compute(op.ds, r); degisti(op.ds, true); markDirty(op.ds); haber.push([op.ds, op.id, 'u', op.prev]); } }
+        if (op.t === 'a') { const i = DS[op.ds].findIndex((r) => String(r[KEYS[op.ds]]) === op.id); if (i >= 0) { DS[op.ds].splice(i, 1); audit(op.ds, op.id, '(kayıt)', 'Eklendi', 'Geri alındı'); degisti(op.ds, true); markDirty(op.ds); haber.push([op.ds, op.id, 'r']); } }
+        if (op.t === 'r') { DS[op.ds].splice(Math.min(op.i, DS[op.ds].length), 0, op.rec); audit(op.ds, op.id, '(kayıt)', 'Silindi', 'Geri getirildi'); degisti(op.ds, true); markDirty(op.ds); haber.push([op.ds, op.id, 'a']); }
       });
     } finally { replaying = false; }
+    const kay = auditSrc; auditSrc = 'Geri Al'; try { haber.forEach((x) => duyur(...x)); } finally { auditSrc = kay; }
     return g;
   }
-  const canUndo = () => undoStack.length > 0;
+  const canUndo = () => undoStack.length > 0; const sonIslem = () => undoStack[undoStack.length - 1] || null;
   const lastUndoAge = () => (undoStack.length ? Date.now() - undoStack[undoStack.length - 1].t : Infinity);
   const withSource = (src, fn) => { const p = auditSrc; auditSrc = src; try { return fn(); } finally { auditSrc = p; } };
   const history = (ds, id) => DS.degisiklikler.filter((h) => h.ds === ds && h.kayit === String(id));
@@ -866,5 +888,5 @@
   function nextGorevNo() { return `BO-${Y}-G${maxNo(DS.gorevler, 'gorevNo', '-G') + 1}`; }
   function nextFirmaId() { return `FRM-${maxNo(DS.firmalar, 'id', '-') + 1}`; }
 
-  window.DB = { computed: COMPUTED, ...DS, DS, KEYS, ME, ROLLER, YONETICI_ROLLER, DISIPLINLER, ADRES, PEOPLE, YONETICILER, UZMANLAR, MIMARLAR, BIRIMLER, FIRMS, KATEGORI, KATEGORI_SA, BIRIM_OLCU, SA_PHASES, SA_PHASE, PROJE_TUR, PROJE_TUR_ESKI, isTadilat, LOC, TODAY, Y, iso, ago, ahead, addDays, trTitle, trUpper, LS, get, update, add, remove, upsert, normalize, snapshotInfo, resetAll, DEMO, load, hasData, replaceData, clearData, metaInfo, flush, undo, canUndo, lastUndoAge, withSource, history, saveInfo, KV, nextSaNo, nextTalepNo, nextIsEmriNo, nextGorevNo, nextFirmaId, buildHistory };
+  window.DB = { computed: COMPUTED, ...DS, DS, KEYS, ME, ROLLER, YONETICI_ROLLER, DISIPLINLER, ADRES, PEOPLE, YONETICILER, UZMANLAR, MIMARLAR, BIRIMLER, FIRMS, KATEGORI, KATEGORI_SA, BIRIM_OLCU, SA_PHASES, SA_PHASE, PROJE_TUR, PROJE_TUR_ESKI, isTadilat, LOC, TODAY, Y, iso, ago, ahead, addDays, trTitle, trUpper, LS, get, grup, hafiza, tazele: () => degisti(), sonIslem, update, add, remove, upsert, normalize, snapshotInfo, resetAll, DEMO, load, hasData, replaceData, clearData, metaInfo, flush, undo, canUndo, lastUndoAge, withSource, history, saveInfo, KV, nextSaNo, nextTalepNo, nextIsEmriNo, nextGorevNo, nextFirmaId, buildHistory };
 })();

@@ -68,9 +68,10 @@
   const RISK = [{ cls: 'success', t: 'Normal' }, { cls: 'warning', t: 'Kuvvetli yağış' }, { cls: 'danger', t: 'Çok kuvvetli yağış' }];
   const HEX = ['#1baf7a', '#eda100', '#e34948'];
 
+  const YOGUN = 'hava durumu servisi şu anda yoğun, birkaç dakika sonra yeniden denenecek';
   async function getJSON(url, ms = 20000) {
     const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);
-    try { const r = await fetch(url, { signal: ctl.signal, cache: 'no-store' }); if (!r.ok) throw new Error(`HTTP ${r.status}`); return await r.json(); } finally { clearTimeout(t); }
+    try { const r = await fetch(url, { signal: ctl.signal, cache: 'no-store' }); if (r.status === 429) throw new Error(YOGUN); if (!r.ok) throw new Error(`HTTP ${r.status}`); return await r.json(); } finally { clearTimeout(t); }
   }
 
   /* ---------------- Hava durumu (Open-Meteo · çoklu model) ---------------- */
@@ -86,9 +87,10 @@
   const wxModelMeta = (id) => WX_MODELS.find((x) => x[0] === id) || WX_MODELS[0];
 
   let WX = LS.get('afet.wx', null);
+  let WX_DUR = 0; // servis "yoğun" (429) derse 5 dakika yeniden istek atılmaz
   async function fetchWeather(force) {
-    const model = wxModelId();
-    if (!force && WX && WX.model === model && Date.now() - WX.ts < CFG.hwTtl && WX.days && WX.days[0] === TODAY) return WX;
+    const model = wxModelId(); if (Date.now() < WX_DUR && !(WX && WX.model === model && WX.days && WX.days[0] === TODAY)) throw new Error(YOGUN); if (Date.now() < WX_DUR) return WX;
+    if (!force && WX && WX.model === model && Date.now() - WX.ts < (WX.eksik > 0 ? Math.min(CFG.hwTtl, 10 * 60e3) : CFG.hwTtl) && WX.days && WX.days[0] === TODAY) return WX;
     const P = points(); const data = {}; let days = null; const errs = [];
     const chunks = []; for (let i = 0; i < P.length; i += 90) chunks.push(P.slice(i, i + 90));
     const mParam = model && model !== 'auto' ? `&models=${encodeURIComponent(model)}` : '';
@@ -110,7 +112,7 @@
             g: numArr(r.daily.wind_gusts_10m_max, Math.round),
           };
         });
-      } catch (e) { errs.push(e.message); }
+      } catch (e) { errs.push(e.message); if (e.message === YOGUN) WX_DUR = Date.now() + 5 * 60e3; }
     }));
     if (!days) throw new Error(errs[0] || 'Hava durumu alınamadı');
     WX = { ts: Date.now(), model, days, data, eksik: P.length - Object.keys(data).length };
@@ -271,7 +273,7 @@
       } else {
         srcBar.style.display = 'none';
       }
-      const errHtml = errs && errs.length ? `<div class="notice warning" style="margin-bottom:12px">${icon('info', 'sm')}<span>Bazı veriler alınamadı (${esc(errs.join(', '))}). İnternet bağlantısını kontrol edip Yenile'ye basın.${WX || EQ ? ' Son kaydedilen veriler gösteriliyor.' : ''}</span></div>` : '';
+      const errHtml = errs && errs.length ? `<div class="notice warning" style="margin-bottom:12px">${icon('info', 'sm')}<span>Bazı veriler alınamadı (${esc(errs.join(', '))}).${errs.includes(YOGUN) ? '' : " İnternet bağlantısını kontrol edip Yenile'ye basın."}${WX || EQ ? ' Son kaydedilen veriler gösteriliyor.' : ''}</span></div>` : '';
       if (cur !== 'harita') {
         if (cur === 'uyari' && !WX && !EQ) { body.innerHTML = errHtml + '<p class="muted" style="margin:0">Veriler yükleniyor…</p>'; return; }
         if (cur === 'deprem' && !EQ) { body.innerHTML = errHtml + '<p class="muted" style="margin:0">Deprem verisi yok.</p>'; return; }

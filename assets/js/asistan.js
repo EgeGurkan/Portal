@@ -71,13 +71,14 @@
   const hasPhrase = (qn, p) => { const pn = ` ${norm(p).replace(/[^a-z0-9/²\s-]/g, ' ').trim()}`; return qn.includes(pn); };
 
   /* ---------------- Kayıt dizini (TF-IDF benzeri puanlama) ---------------- */
-  let IDX = null; let IDX_SIG = '';
-  const sig = () => Object.keys(DSETS).map((d) => DB[d].length).join(',');
-  function index() {
-    if (IDX && IDX_SIG === sig()) return IDX;
-    IDX = {}; IDX_SIG = sig(); const keys = new Map();
+  // Şube kullanıcısı yalnızca kendi şubesini ve şubesinin taleplerini sorabilir
+  const subeMi = () => !!(APP.isSubeUser && APP.isSubeUser());
+  const kayitlar = (ds) => (!subeMi() ? DB[ds] || [] : ds === 'talepler' ? APP.subeTalepler() : ds === 'subeler' ? DB.subeler.filter((s) => String(s.kod) === String(DB.ME.subeKod)) : []);
+  const index = () => DB.hafiza('asistan-dizin', dizinKur); // veri değişince yeniden kurulur
+  function dizinKur() {
+    const IDX = {}; const keys = new Map();
     Object.entries(DSETS).forEach(([ds, d]) => {
-      const df = new Map(); const recs = DB[ds].map((r) => { const ts = new Set(d.fields.flatMap((f) => toks(r[f] == null ? '' : r[f]))); ts.forEach((t) => df.set(t, (df.get(t) || 0) + 1)); const k = norm(r[d.key]); if (k) { if (!keys.has(k)) keys.set(k, []); keys.get(k).push({ ds, r }); } return { r, ts, full: norm(clean(r[d.fields[1]] || '')).replace(/[^a-z0-9/²\s-]/g, ' ').replace(/\s+/g, ' ').trim(), ad: norm(clean(r[d.fields[1]] || '')).replace(/\b(subesi|sube|binasi|bina|projesi)\b/g, '').replace(/\s+/g, ' ').trim() }; });
+      const df = new Map(); const recs = kayitlar(ds).map((r) => { const ts = new Set(d.fields.flatMap((f) => toks(r[f] == null ? '' : r[f]))); ts.forEach((t) => df.set(t, (df.get(t) || 0) + 1)); const k = norm(r[d.key]); if (k) { if (!keys.has(k)) keys.set(k, []); keys.get(k).push({ ds, r }); } return { r, ts, full: norm(clean(r[d.fields[1]] || '')).replace(/[^a-z0-9/²\s-]/g, ' ').replace(/\s+/g, ' ').trim(), ad: norm(clean(r[d.fields[1]] || '')).replace(/\b(subesi|sube|binasi|bina|projesi)\b/g, '').replace(/\s+/g, ' ').trim() }; });
       IDX[ds] = { recs, df, n: Math.max(1, recs.length) };
     });
     IDX._keys = keys;
@@ -118,11 +119,13 @@
       const { recs, df, n } = ix[ds]; const hint = hinted.has(ds);
       const qs = qt.filter((t) => !(d.hint.includes(t) || d.hint.includes(stem(t))) || d.fields.length > 0);
       if (!qs.length) return;
+      // Her soru kelimesinin puanı önce sözlükteki kelimeler için bir kez hesaplanır, sonra kayıtlara dağıtılır
+      const puan = qs.map((t) => { const st = stem(t); const w = new Map(); const yil = /^(19|20)\d\d$/.test(t); df.forEach((c, rt) => { const idf = Math.log(1 + n / (c || 1)); if (rt === t || rt === st) w.set(rt, idf); else if (!yil && ((t.length >= 4 && rt.startsWith(t)) || (rt.length >= 4 && (t.startsWith(rt) || st.startsWith(rt))))) w.set(rt, idf * 0.7); }); return w; });
+      if (!puan.some((w) => w.size)) return;
       recs.forEach((x) => {
         let s = 0; let matched = 0;
-        qs.forEach((t) => {
-          const st = stem(t); let best = 0;
-          x.ts.forEach((rt) => { const idf = Math.log(1 + n / (df.get(rt) || 1)); if (rt === t || rt === st) best = Math.max(best, idf); else if ((t.length >= 4 && rt.startsWith(t)) || (rt.length >= 4 && (t.startsWith(rt) || st.startsWith(rt)))) best = Math.max(best, idf * 0.7); });
+        puan.forEach((w) => {
+          let best = 0; if (w.size) x.ts.forEach((rt) => { const v = w.get(rt); if (v > best) best = v; });
           if (best) { s += best; matched++; }
         });
         if (!matched) return;
@@ -141,7 +144,7 @@
 
   /* ---------------- Cevap üretimi ---------------- */
   let ctx = null; // son konuşulan kayıt { ds, id }
-  const recOf = (c) => (c ? DB.get(c.ds, c.id) : null);
+  const recOf = (c) => { const r = c ? DB.get(c.ds, c.id) : null; return r && subeMi() && !kayitlar(c.ds).includes(r) ? null : r; };
   const ID = (ds, r) => String(r[DSETS[ds].key]);
   const colOf = (ds, k) => (PAGES.COLS[ds] || []).find((c) => c.key === k);
   function valueOf(ds, r, k) {
@@ -167,7 +170,7 @@
     return `<div class="as-val"><b>${esc(v.txt)}</b></div>`;
   }
   const idTags = (ds, r, k) => `<div class="as-ids" data-notc><span class="tag" title="Kayıt kimliği">${esc(DSETS[ds].idLbl)}: ${esc(ID(ds, r))}</span>${k ? `<span class="tag" title="Alan kimliği: ${esc(UI.fieldId(k))}">Alan: ${esc(k)}</span>` : ''}</div>`;
-  const linkBtn = (ds, r) => `<a class="btn btn-sm as-link" href="${DSETS[ds].route(r)}">${esc(DSETS[ds].link)} ${icon('arrowRight', 'sm')}</a>`;
+  const linkBtn = (ds, r) => `<a class="btn btn-sm as-link" href="${esc(subeMi() && ds !== 'talepler' ? '#/sube-bilgi' : DSETS[ds].route(r))}">${esc(DSETS[ds].link)} ${icon('arrowRight', 'sm')}</a>`;
   function summary(ds, r) {
     const pick = { subeler: ['tip', 'il', 'ilce', 'sorumluMimar', 'calismaRuhsati', 'erisim'], binalar: ['il', 'ilce', 'mulkiyet', 'toplamAlan', 'iskanBelgesi'], gayrimenkuller: ['kullanim', 'mulkiyet', 'il', 'ilce', 'alan'], projeler: ['statu', 'ilerleme', 'binaAdi', 'mimar', 'butce', 'hedefBitis'], gorevler: ['statu', 'servis', 'firma', 'hedef', 'sla'], satinAlma: ['durum', 'talepEden', 'toplam', 'tarih'], firmalar: ['yuk', 'yetkili', 'telefon', 'aktif'], talepler: ['durum', 'tarih', 'sube', 'kategori', 'oncelik', 'talepEden'] }[ds] || [];
     return `<div class="kv one as-kv">${pick.map((k) => { const v = valueOf(ds, r, k); return `<div><span>${esc(v.label)}</span><span>${esc(v.txt) || '<span class="muted">—</span>'}</span></div>`; }).join('')}</div>`;
@@ -327,14 +330,13 @@
     satinAlma: { w: ['form', 'formlar', 'formu', 'formlari', 'satinalma'], l: 'satın alma formu', title: (r) => `${r.talNo} · ${r.konu}`, route: (r) => `#/r/sa/${r.talNo}`, list: '#/m/satinalma/tum-talepler', cats: ['phase', 'durum', 'talepEden', 'uzman'], sum: 'toplam' },
   };
   const AGG_INTENT = /\b(kac|kac tane|sayisi|listele|liste|listesi|hangileri|toplam|say)\b/;
-  const valMap = new Map(); let valSig = '';
   function aggValues(ds) {
-    const sg = `${sig()}|${(DB[ds] || []).length}`; if (valSig !== sg) { valMap.clear(); valSig = sg; }
+    const valMap = DB.hafiza('asistan-deger', () => new Map());
     if (valMap.has(ds)) return valMap.get(ds);
     const d = AGG[ds]; const out = [];
     d.cats.forEach((k) => {
       const get = (d.der && d.der[k]) || ((r) => r[k]); const set = new Map();
-      (DB[ds] || []).forEach((r) => { const v = get(r); if (v == null || v === '' || typeof v === 'object' || typeof v === 'boolean') return; const t = String(v).trim(); if (t.length < 2 || set.size > 400) return; set.set(t, (set.get(t) || 0) + 1); });
+      kayitlar(ds).forEach((r) => { const v = get(r); if (v == null || v === '' || typeof v === 'object' || typeof v === 'boolean') return; const t = String(v).trim(); if (t.length < 2 || set.size > 400) return; set.set(t, (set.get(t) || 0) + 1); });
       if (set.size > 400) return;
       set.forEach((n, v) => { const pn = norm(v).replace(/[^a-z0-9/²\s-]/g, ' ').replace(/\s+/g, ' ').trim(); if (pn.length >= 3) out.push({ k, v, pn, get }); });
     });
@@ -345,7 +347,7 @@
     // "uygun olmayan / uymayan" → "uygun değil"; "geciken / gecikmiş" ayrıca işaretlenir
     let qq = qn.replace(/ uygun olmayan | uymayan | uygunsuz /g, ' uygun degil ').replace(/ olmayan /g, ' yok ').replace(/ devam eden /g, ' devam ediyor ').replace(/ tamamlanan /g, ' proje tamamlandi ').replace(/ iptal edilen /g, ' proje iptal ').replace(/ bekleyen projeler/g, ' beklemede projeler').replace(/ acik olan /g, ' acik ').replace(/ kapanan | kapatilan /g, ' kapali ');
     const t = toks(q).map((x) => stem(x));
-    const pick = Object.keys(AGG).find((ds) => AGG[ds].w.some((w) => t.includes(w) || qq.includes(` ${w} `) || qq.includes(` ${w}`)));
+    const pick = /\b(2007|2026)\b/.test(qq) && /\buygun/.test(qq) ? 'yangin' : Object.keys(AGG).find((ds) => AGG[ds].w.some((w) => t.includes(w) || qq.includes(` ${w} `) || qq.includes(` ${w}`)));
     if (!pick) return null;
     const d = AGG[pick]; const filters = []; let rest = ` ${qq.trim()} `;
     const yil = /\b2007\b/.test(qq) ? '2007' : '2026';
@@ -360,7 +362,7 @@
     const bare = new RegExp(`\\b(kac|kac tane|toplam)\\s+(${d.w.join('|')})`).test(qq);
     if (!filters.length && !late && !bare) return null;
     const T = DB.iso(DB.TODAY);
-    let rows = (DB[pick] || []).filter((r) => filters.every((f) => String(f.get(r) ?? '').trim() === f.v) && (!late || d.late(r, T)));
+    let rows = kayitlar(pick).filter((r) => filters.every((f) => String(f.get(r) ?? '').trim() === f.v) && (!late || d.late(r, T)));
     const n = rows.length;
     const conds = filters.map((f) => `<span class="tag">${esc(labelOfK(pick, f.k))}: ${esc(f.v)}</span>`).concat(late ? ['<span class="tag">Geciken</span>'] : []).join(' ');
     // Dağılım: koşul olmayan ilk kategorik alana göre
@@ -378,11 +380,12 @@
     if (!DB.hasData()) return 'Portalda henüz veri yok. Ayarlar › Veri Dosyası bölümünden veri yükleyin; ardından kayıtlar hakkında soru sorabilirsiniz.';
     const qn = qnorm(q);
     if (/^\s*(yardim|yardım|help|ne yapabilirsin|neler yapabilirsin|merhaba|selam)\b/.test(qn.trim()) && qn.trim().split(' ').length <= 4) return HELP;
-    const cmd = cmdAuto(q, qn) || cmdRain(qn) || cmdNote(q, qn); if (cmd) return cmd;
+    if (/\b(2007|2026)\b/.test(qn) && /\buygun/.test(qn) && !subeMi() && !(DB.yangin || []).length) return 'Yangın yönetmeliği değerlendirmesi için henüz envanter girilmemiş. Emlak Yönetimi › Yangın Yönetmeliği ekranından veya şube kartındaki Yangın Yönetmeliği sekmesinden ekleyebilirsiniz.';
+    const cmd = (subeMi() ? null : cmdAuto(q, qn)) || cmdRain(qn) || cmdNote(q, qn); if (cmd) return cmd;
     const wantsIssues = /\b(eksik|uyari|uyarilar|eksikler)/.test(qn);
     const followUp = /\b(peki|bunun|onun|ayni|aynisi|kaydin|o kaydin)\b/.test(qn);
     const mineQ = /\b(verilerim|eksiklerim|benim eksik|eksik verim|sorumlulugumdaki)/.test(qn);
-    if (/\b(en bos|bos firma|firma yuku|is yuku|firma yogun|hangi firma.*(bos|musait|uygun))/.test(qn)) return answerFirms();
+    if (/\b(en bos|bos firma|firma yuku|is yuku|firma yogun|hangi firma.*(bos|musait|uygun))/.test(qn) && !subeMi()) return answerFirms();
     // Genel talep sayma / listeleme (kişisel olmayan): toplu soru katmanı
     if (AGG_INTENT.test(qn) && !/\b(taleplerim|talebim)/.test(qn) && /\btalep/.test(qn)) { const ag = aggregate(q, qn); if (ag) return ag; }
     if (/\b(taleplerim|talebim|son talebim|acik talepler|subenin talepleri|sube talepleri|tum talepler)/.test(qn)) return answerTalepler(qn);
@@ -399,7 +402,7 @@
     if (prev && followUp && !top && !asksField && !wantsIssues && Object.keys(SYN).some((d) => matchField(d, qn))) return `${esc(DSETS[ctx.ds].tur)} kayıtlarında bu alan tutulmuyor. ${esc(DSETS[ctx.ds].title(prev))} için sorabileceğiniz alanlar: ${Object.values(SYN[ctx.ds] || {}).map((x) => x[0]).slice(0, 8).join(', ')}.`;
     const useCtx = prev && ((followUp && (!top || top.s < 100)) || ((!top || top.s < 3.5) && (asksField || wantsIssues)));
     if (useCtx) list = [{ ds: ctx.ds, r: prev, s: 999 }];
-    if (wantsIssues && (!list.length || mineQ)) return answerMine();
+    if (wantsIssues && !subeMi() && (!list.length || mineQ)) return answerMine();
     if (!list.length) return `Bu soruda bir kayıt bulamadım. Şube adı (ör. “Kadıköy/İstanbul”), proje kodu, görev veya form numarası yazmayı deneyin.<div class="as-ids"><button class="btn btn-sm" data-as-q="yardım">Örnek sorular</button></div>`;
     const best = list[0];
     const close = list.filter((x) => x !== best && x.s >= best.s * 0.85 && (best.s < 100 || x.s === 100)).slice(0, 5);

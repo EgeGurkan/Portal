@@ -189,9 +189,9 @@
     const e = (DB.degisiklikler || []).find((x) => x.id === eid); if (!e || e.onay !== 'Bekliyor') return 'yok';
     if (!ok) {
       const r = DB.get(e.ds, e.kayit);
-      if (e.alan === '(kayıt)' && e.yeni === 'Eklendi') { if (r && !DB.remove(e.ds, e.kayit)) return 'kilitli'; }
+      if (e.alan === '(kayıt)' && e.yeni === 'Eklendi') { if (r && !DB.remove(e.ds, e.kayit)) return 'kilitli'; DB.degisiklikler.filter((x) => x !== e && x.onay === 'Bekliyor' && x.ds === e.ds && x.kayit === e.kayit).forEach((x) => DB.update('degisiklikler', x.id, { onay: 'Reddedildi', onayVeren: DB.ME.ad, onayTarihi: TODAY() })); }
       else if (e.alan === '(kayıt)' && e.yeni === 'Silindi') { if (!r) { const old = parseHam(e); if (old && typeof old === 'object') DB.add(e.ds, old); else return 'degismis'; } }
-      else { if (!r) return 'degismis'; if (svv(r[e.alan]).slice(0, 500) !== e.yeni) return 'degismis'; const v = parseHam(e); if (!DB.update(e.ds, e.kayit, { [e.alan]: v == null ? '' : v })) return 'kilitli'; }
+      else { if (!r) return 'degismis'; if (svv(r[e.alan]).slice(0, 500) !== e.yeni) return 'degismis'; const v = parseHam(e); if (!DB.update(e.ds, e.kayit, { [e.alan]: v === undefined ? null : v })) return 'kilitli'; }
     }
     DB.update('degisiklikler', eid, { onay: ok ? 'Onaylandı' : 'Reddedildi', onayVeren: DB.ME.ad, onayTarihi: TODAY() });
     return 'ok';
@@ -236,7 +236,7 @@
       <div class="field"><label for="ku_dis">Disiplin</label><select class="select" id="ku_dis">${opt(DB.DISIPLINLER, u.disiplin, 'Yok')}</select></div>
       <div class="field"><label for="ku_ek">Ekip</label><input class="input" id="ku_ek" value="${esc(u.ekip || '')}" placeholder="Örn. Mimarlık, Gayrimenkul, Muhasebe, Saha" list="ku_ekl"><datalist id="ku_ekl">${[...new Set(DB.kullanicilar.filter((x) => x.tip !== 'Şube').map((x) => x.ekip).filter(Boolean))].map((x) => `<option value="${esc(x)}">`).join('')}</datalist></div>
       <div class="field"><label for="ku_bi">Birim</label><input class="input" id="ku_bi" value="${esc(u.birim || '')}"></div>
-      <div class="field"><label for="ku_am">Bağlı Olduğu Amir</label><select class="select" id="ku_am"><option value="">Yok</option>${amirler.filter((x) => DB.YONETICI_ROLLER.includes(x.rol)).map((x) => `<option value="${esc(x.sicil)}" ${String(u.amirSicil) === String(x.sicil) ? 'selected' : ''}>${esc(x.ad)} · ${esc(x.rol)}</option>`).join('')}</select></div>
+      <div class="field"><label for="ku_am">Bağlı Olduğu Amir</label><select class="select" id="ku_am"><option value="">Yok</option>${amirler.filter((x) => DB.YONETICI_ROLLER.includes(x.rol) || String(u.amirSicil) === String(x.sicil)).map((x) => `<option value="${esc(x.sicil)}" ${String(u.amirSicil) === String(x.sicil) ? 'selected' : ''}>${esc(x.ad)} · ${esc(x.rol)}</option>`).join('')}</select></div>
       <div class="field"><label for="ku_tel">Telefon</label><input class="input" id="ku_tel" value="${esc(u.telefon || '')}" placeholder="0 5xx xxx xx xx"></div>
       <div class="field"><label for="ku_ep">E-posta</label><input class="input" id="ku_ep" type="email" value="${esc(u.eposta || '')}"></div>
       <div class="field"><label for="ku_ak">Durum</label><select class="select" id="ku_ak">${opt(['Aktif', 'Pasif'], u.aktif || 'Aktif')}</select></div>

@@ -90,8 +90,10 @@
   /* ---------- biçimlendirme ---------- */
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fmtDate = (v) => { if (!v) return ''; const s = String(v); const m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s); return m ? `${m[3].padStart(2, '0')}.${m[2].padStart(2, '0')}.${m[1]}` : esc(s); };
-  const fmtNum = (v, dec = 2) => (v == null || v === '' ? '' : Number(v).toLocaleString('tr-TR', { minimumFractionDigits: dec, maximumFractionDigits: dec }));
-  const fmtInt = (v) => (v == null || v === '' ? '' : Number(v).toLocaleString('tr-TR'));
+  // Biçimleyiciler bir kez kurulur: binlerce hücrede her seferinde yeniden kurmak listeleri yavaşlatır
+  const SAYI = {}; const sayiB = (dec) => SAYI[dec] || (SAYI[dec] = new Intl.NumberFormat('tr-TR', dec === 't' ? {} : { minimumFractionDigits: dec, maximumFractionDigits: dec }));
+  const fmtNum = (v, dec = 2) => (v == null || v === '' ? '' : sayiB(dec).format(Number(v)));
+  const fmtInt = (v) => (v == null || v === '' ? '' : sayiB('t').format(Number(v)));
   const fmtMoney = (v) => (v == null || v === '' ? '' : `${fmtNum(v, 2)} ₺`);
   const fmtCompact = (v) => { const a = Math.abs(v); if (a >= 1e9) return `${+(v / 1e9).toFixed(1)} Mr`; if (a >= 1e6) return `${+(v / 1e6).toFixed(1)} Mn`; if (a >= 1e3) return `${+(v / 1e3).toFixed(a >= 1e5 ? 0 : 1)} B`; return String(Math.round(v)); };
   const daysBetween = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
@@ -101,11 +103,19 @@
 
   function tone(v) {
     const s = String(v || '');
-    if (/iptal|reddedildi|gecikmiş|sona erdi|askıda|geri çekildi|tahliye|gecikti|kapalı\/iptal|^yok$|acil/i.test(s)) return 'danger';
+    if (/uygun değil|iptal|reddedildi|gecikmiş|sona erdi|askıda|geri çekildi|tahliye|gecikti|kapalı\/iptal|^yok$|acil/i.test(s)) return 'danger';
     if (/bekl|onayda|onayında|kontrolünde|taslak|doluyor|tadilat|değerlendirmede|aksiyon|yüksek|aday|ihtiyaç/i.test(s)) return 'warning';
-    if (/tamamlan|ödendi|onaylandı|faturalandı|onaylı|kullanımda|^aktif$|^evet$|^var$|değerlendirildi|^kapalı$/i.test(s)) return 'success';
+    if (/tamamlan|ödendi|onaylandı|faturalandı|onaylı|^uygun|kullanımda|^aktif$|^evet$|^var$|değerlendirildi|^kapalı$/i.test(s)) return 'success';
     if (/açık|devam|tanımlandı|teklif|atandı|servisinde|kiraya|kiralık|sipariş|^normal$/i.test(s)) return 'info';
     return '';
+  }
+  /* E-posta uygulamasında taslak açar. Adres ayraçları korunur; uzun metinler bazı uygulamalarda kesildiği için panoya kopyalanır. */
+  async function mailAc({ to = '', cc = '', konu = '', govde = '' }) {
+    const adr = (x) => String(x).split(/[;,\s]+/).filter(Boolean).map((a) => encodeURIComponent(a).replace(/%40/g, '@')).join(',');
+    const enc = (x) => encodeURIComponent(String(x).replace(/\r?\n/g, '\r\n')); const kur = (g) => `mailto:${adr(to)}?${cc ? `cc=${adr(cc)}&` : ''}subject=${enc(konu)}&body=${enc(g)}`;
+    let href = kur(govde); const uzun = href.length > 1900;
+    if (uzun) { await copyText(govde, 'Mail metni uzun olduğu için panoya kopyalandı. Açılan pencerede metin alanına yapıştırın.'); href = kur('(Mail metni panoya kopyalandı; buraya yapıştırın.)'); }
+    const a = document.createElement('a'); a.href = href; a.click(); return { uzun, href };
   }
   const badge = (v, t) => (v === '' || v == null ? '' : `<span class="badge ${t || tone(v)}">${esc(v)}</span>`);
 
@@ -159,8 +169,8 @@
   /* ---------- modal & drawer ---------- */
   const stack = [];
   function openLayer({ title, body, foot, wide, drawer, onClose, icon: ic }) {
-    const ov = document.createElement('div'); ov.className = 'overlay';
-    const box = document.createElement('div');
+    const ov = document.createElement('div'); ov.className = 'overlay'; const ust = stack.length;
+    const box = document.createElement('div'); if (ust) { ov.style.zIndex = String(100 + ust); box.style.zIndex = String(100 + ust); } // üst üste açılan pencerede alttaki de kararır ve tıklanamaz
     box.className = drawer ? 'drawer' : `modal modal-in ${wide ? 'wide' : ''}`;
     box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true');
     box.innerHTML = `<div class="modal-head">${ic ? `<span class="kpi-icon" style="width:32px;height:32px;border-radius:8px;display:grid;place-items:center;background:var(--primary-50);color:var(--primary)">${icon(ic)}</span>` : ''}<h3>${title}</h3><button class="icon-btn" data-close aria-label="Kapat">${icon('x')}</button></div><div class="modal-body"></div>${foot ? '<div class="modal-foot"></div>' : ''}`;
@@ -423,7 +433,7 @@
       const buf = await EXCEL.run('write', { sheets: [{ name: String(name).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31) || 'Liste', filter: true, widths: cols.map((c) => Math.min(40, Math.max(10, String(c.label).length + 4))), aoa }] });
       download(`${name}.xlsx`, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
       if (!silent) { toast(`${rows.length} kayıt Excel olarak indirildi`); DB.LS.set('lastExport', new Date().toISOString()); window.dispatchEvent(new Event('db:backup')); }
-    } catch (e) { toast('Excel oluşturulamadı: ' + e.message, { type: 'error' }); }
+    } catch (e) { toast('Excel oluşturulamadı: ' + esc(e.message), { type: 'error' }); }
   }
   // .xlsx ilk sayfasını metin satırlarına çevirir (içe aktarma ekranı CSV ile aynı ayrıştırmayı kullanır)
   async function readXlsxRows(file) {
@@ -468,31 +478,35 @@
     switch (c.type) {
       case 'badge': return badge(v);
       case 'bool': return v ? `<span class="ok-ic">${icon('check', 'sm')}</span>` : '<span class="muted">—</span>';
-      case 'progress': return `<div class="progress-cell"><div class="progress" style="width:80px"><span style="width:${v}%"></span></div><span class="num">%${v}</span></div>`;
+      case 'progress': return `<div class="progress-cell"><div class="progress" style="width:80px"><span style="width:${Math.max(0, Math.min(100, Number(v) || 0))}%"></span></div><span class="num">%${esc(v == null || v === '' ? 0 : v)}</span></div>`;
       case 'link': return `<span class="cell-link">${esc(v)}</span>`;
       case 'strong': return `<span class="cell-strong">${esc(v)}</span>`;
-      case 'person': return v ? `<span class="row" style="gap:6px"><span class="avatar sm" style="width:22px;height:22px;font-size:9px">${initials(v)}</span>${esc(v)}</span>` : '';
+      case 'person': return v ? `<span class="row" style="gap:6px"><span class="avatar sm" style="width:22px;height:22px;font-size:9px">${esc(initials(v))}</span>${esc(v)}</span>` : '';
       default: return esc(cellText(c, r));
     }
   }
+  // "1.250,5" ve "1.250" binlik nokta, "0.4" ondalık nokta olarak okunur
+  const sayiOku = (t) => parseFloat(t.includes(',') || /^-?[1-9]\d{0,2}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '').replace(',', '.') : t);
   function matchFilter(c, r, f) {
     const fv = f.trim(); if (!fv) return true;
     const v = rawVal(c, r);
     if (['num', 'money', 'int'].includes(c.type)) {
-      const m = fv.match(/^([<>]=?|=)\s*([\d.,]+)$/);
-      if (m) { const n = parseFloat(m[2].replace(/\./g, '').replace(',', '.')); const x = Number(v) || 0; return m[1] === '>' ? x > n : m[1] === '>=' ? x >= n : m[1] === '<' ? x < n : m[1] === '<=' ? x <= n : x === n; }
+      const m = fv.match(/^([<>]=?|=)\s*(-?[\d.,]+)$/);
+      if (m) { const n = sayiOku(m[2]); const x = Number(v) || 0; return m[1] === '>' ? x > n : m[1] === '>=' ? x >= n : m[1] === '<' ? x < n : m[1] === '<=' ? x <= n : x === n; }
     }
     return norm(cellText(c, r)).includes(norm(fv));
   }
 
   // Liste filtreleme: hızlı durum çipi, arama, sütun filtreleri ve sıralama (ekran ve raporlar aynı mantığı kullanır)
-  function filterRows(rows, cs, chips, s = {}) {
+  const SIRA = new Intl.Collator('tr', { numeric: true });
+  function filterRows(rows, cs, chips, s = {}, bellek) {
     if (chips && s.chip && s.chip !== 'all') rows = rows.filter((r) => (chips.test ? chips.test(r, s.chip) : String(r[chips.key]) === s.chip));
-    if (s.q) { const terms = norm(s.q).split(/\s+/).filter(Boolean); rows = rows.filter((r) => { const hay = norm(cs.map((c) => cellText(c, r)).join(' ')); return terms.every((t) => hay.includes(t) || (t === 'atm' && hay.includes('bankamatik'))); }); }
+    if (s.q) { const terms = norm(s.q).split(/\s+/).filter(Boolean); const metin = (r) => norm(cs.map((c) => cellText(c, r)).join(' ')); rows = rows.filter((r) => { let hay = bellek ? bellek.get(r) : undefined; if (hay === undefined) { hay = metin(r); if (bellek) bellek.set(r, hay); } return terms.every((t) => hay.includes(t) || (t === 'atm' && hay.includes('bankamatik'))); }); }
     Object.keys(s.f || {}).forEach((k) => { const c = cs.find((x) => x.key === k); if (c && s.f[k]) rows = rows.filter((r) => matchFilter(c, r, s.f[k])); });
     if (s.sort) {
       const c = cs.find((x) => x.key === s.sort.key); const dir = s.sort.dir === 'desc' ? -1 : 1;
-      if (c) rows = rows.slice().sort((a, b) => { const va = rawVal(c, a), vb = rawVal(c, b); if (['num', 'money', 'int', 'progress'].includes(c.type)) return ((Number(va) || 0) - (Number(vb) || 0)) * dir; return String(va == null ? '' : va).localeCompare(String(vb == null ? '' : vb), 'tr', { numeric: true }) * dir; });
+      // Sıralama değeri kayıt başına bir kez hesaplanır
+      if (c) { const sayi = ['num', 'money', 'int', 'progress'].includes(c.type); const tarih = c.type === 'date'; const x = rows.map((r) => { const v = rawVal(c, r); return [sayi ? Number(v) || 0 : v == null ? '' : String(v), r]; }); x.sort(sayi ? (a, b) => (a[0] - b[0]) * dir : tarih ? (a, b) => (a[0] < b[0] ? -dir : a[0] > b[0] ? dir : 0) : (a, b) => SIRA.compare(a[0], b[0]) * dir); rows = x.map((y) => y[1]); }
     }
     return rows;
   }
@@ -500,7 +514,7 @@
   /* ---------- Aranabilir seçim kutusu (combobox) ----------
      items: [{ value, label, sub, group }] — yalnızca listeden seçilen değer kabul edilir. */
   const COMBOS = new Set();
-  function cleanCombos() { COMBOS.forEach((x) => { if (!x.input.isConnected) { x.list.remove(); COMBOS.delete(x); } }); }
+  function cleanCombos() { COMBOS.forEach((x) => { if (!x.input.isConnected) { x.list.remove(); if (x.kaldir) x.kaldir(); COMBOS.delete(x); } }); }
   let sonTab = -1e9; document.addEventListener('keydown', (e) => { if (e.key === 'Tab') sonTab = performance.now(); }, true);
   function combo(input, items, { max = 60, onPick, top = [] } = {}) {
     const wrap = document.createElement('div'); wrap.className = 'combo';
@@ -508,7 +522,7 @@
     input.setAttribute('autocomplete', 'off'); input.setAttribute('role', 'combobox'); input.setAttribute('aria-expanded', 'false');
     // Liste body'ye eklenir ve alana göre konumlanır: modal/kart taşma kırpmasından etkilenmez, alttaki alanlarla çakışmaz
     const list = document.createElement('div'); list.className = 'combo-list combo-float hide'; list.setAttribute('role', 'listbox'); document.body.appendChild(list);
-    COMBOS.add({ input, list });
+    const kayit = { input, list, kaldir: null }; COMBOS.add(kayit); const kapali = () => input.readOnly || input.disabled;
     const place = () => { const r = input.getBoundingClientRect(); const below = innerHeight - r.bottom - 12; const h = Math.min(320, Math.max(160, below > 200 ? below : r.top - 12)); list.style.left = `${Math.round(r.left)}px`; list.style.width = `${Math.round(r.width)}px`; list.style.maxHeight = `${h}px`; if (below > 200 || below >= r.top) { list.style.top = `${Math.round(r.bottom + 4)}px`; list.style.bottom = ''; } else { list.style.top = ''; list.style.bottom = `${Math.round(innerHeight - r.top + 4)}px`; } };
     const caret = document.createElement('button'); caret.type = 'button'; caret.className = 'combo-caret'; caret.tabIndex = -1; caret.setAttribute('aria-label', 'Listeyi aç'); caret.innerHTML = icon('chevDown', 'sm'); wrap.appendChild(caret);
     let shown = []; let act = 0; let picked = items.find((x) => x.value === input.value) || null;
@@ -523,23 +537,24 @@
       let g = null;
       list.innerHTML = shown.length ? shown.map((x, i) => { const grp = topSet.has(x.value) ? 'Önerilen' : (pri.length ? 'Tümü' : null); const head = grp && grp !== g ? `<div class="combo-grp">${esc(grp)}</div>` : ''; g = grp; return `${head}<div class="combo-opt ${i === act ? 'on' : ''} ${picked && picked.value === x.value ? 'sel' : ''}" data-i="${i}" role="option"><b>${esc(x.label)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</div>`; }).join('') + (total > shown.length ? `<div class="combo-more">${total - shown.length} sonuç daha — aramayı daraltın</div>` : '') : '<div class="combo-more">Eşleşen kayıt yok</div>';
     }
-    const open = () => { cleanCombos(); if (!input.isConnected) return; draw(); place(); list.classList.remove('hide'); const loop = () => { if (list.classList.contains('hide') || !input.isConnected) return; place(); requestAnimationFrame(loop); }; requestAnimationFrame(loop); input.setAttribute('aria-expanded', 'true'); const on = list.querySelector('.on'); on && on.scrollIntoView({ block: 'nearest' }); };
+    const open = () => { cleanCombos(); if (!input.isConnected || kapali()) return; draw(); place(); list.classList.remove('hide'); const loop = () => { if (list.classList.contains('hide') || !input.isConnected) return; place(); requestAnimationFrame(loop); }; requestAnimationFrame(loop); input.setAttribute('aria-expanded', 'true'); const on = list.querySelector('.on'); on && on.scrollIntoView({ block: 'nearest' }); };
     const close = () => { list.classList.add('hide'); input.setAttribute('aria-expanded', 'false'); if (!input.isConnected) list.remove(); };
     const onMove = () => { if (!list.classList.contains('hide')) { if (!input.isConnected) close(); else place(); } };
-    window.addEventListener('scroll', onMove, true); window.addEventListener('resize', onMove);
+    window.addEventListener('scroll', onMove, true); window.addEventListener('resize', onMove); kayit.kaldir = () => { window.removeEventListener('scroll', onMove, true); window.removeEventListener('resize', onMove); };
     const pick = (x) => { picked = x; input.value = x.value; input.classList.remove('invalid'); close(); onPick && onPick(x); input.dispatchEvent(new Event('change', { bubbles: true })); };
     // Pencere açılınca gelen otomatik odakta liste açılmaz (alttaki alanları kapatmasın); tıklayınca, yazınca veya Tab ile gelince açılır
     input.addEventListener('focus', () => { if (!picked && performance.now() - sonTab < 200) open(); });
     input.addEventListener('mousedown', () => { if (list.classList.contains('hide')) setTimeout(open, 0); });
     input.addEventListener('input', () => { picked = null; open(); });
     input.addEventListener('keydown', (e) => {
+      if (kapali()) return;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (list.classList.contains('hide')) open(); act = Math.max(0, Math.min(shown.length - 1, act + (e.key === 'ArrowDown' ? 1 : -1))); list.querySelectorAll('.combo-opt').forEach((o, i) => o.classList.toggle('on', i === act)); const on = list.querySelector('.on'); on && on.scrollIntoView({ block: 'nearest' }); }
       else if (e.key === 'Enter') { if (!list.classList.contains('hide') && shown[act]) { e.preventDefault(); pick(shown[act]); } }
       else if (e.key === 'Escape') { if (!list.classList.contains('hide')) { e.stopPropagation(); close(); } }
       else if (e.key === 'Tab') close();
     });
     list.addEventListener('mousedown', (e) => { e.preventDefault(); const o = e.target.closest('[data-i]'); if (o) pick(shown[+o.dataset.i]); });
-    caret.addEventListener('mousedown', (e) => { e.preventDefault(); if (list.classList.contains('hide')) { input.focus(); open(); } else close(); });
+    caret.addEventListener('mousedown', (e) => { e.preventDefault(); if (kapali()) return; if (list.classList.contains('hide')) { input.focus(); open(); } else close(); });
     input.addEventListener('blur', () => { setTimeout(close, 120); if (!picked) { const ex = items.find((x) => norm(x.value) === norm(input.value.trim()) || norm(x.label) === norm(input.value.trim())); if (ex) pick(ex); } });
     return { value: () => (picked ? picked.value : null), item: () => picked, set: (v) => { const x = items.find((i) => i.value === v); if (x) { picked = x; input.value = x.value; } } };
   }
@@ -587,12 +602,14 @@
       <div data-host></div>`;
     const host = root.querySelector('[data-host]');
     const search = root.querySelector('[data-grid-search]');
+    let ara = new WeakMap(), araV = null; // arama metinleri: her tuşta yeniden kurulmaz, veri değişince yenilenir
     let deb; search.addEventListener('input', () => { clearTimeout(deb); deb = setTimeout(() => { st.q = search.value; st.page = 1; refresh(); }, 120); });
 
     function filtered() {
       let rows = o.rows();
       const p = st.preset && presets.find((x) => x.id === st.preset); if (p) rows = rows.filter(p.test);
-      rows = filterRows(rows, o.columns, o.chips, st);
+      if (araV !== DB.hafiza('grid', () => ({}))) { araV = DB.hafiza('grid', () => ({})); ara = new WeakMap(); }
+      rows = filterRows(rows, o.columns, o.chips, st, ara);
       // Geciken işler, kullanıcı başka bir sıralama seçmediyse en üstte
       if (o.lateFirst && !st.sort) { const late = [], rest = []; rows.forEach((r) => (o.lateFirst(r) ? late : rest).push(r)); rows = late.concat(rest); }
       return rows;
@@ -661,7 +678,8 @@
     function renderChips() {
       const el = root.querySelector('[data-chips]'); if (!el) return; if (!o.chips) { el.remove(); return; }
       const all = o.rows(); const opts = o.chips.options || [...new Set(all.map((r) => r[o.chips.key]))].filter(Boolean).map((v) => ({ value: v, label: capsLabel(v) }));
-      const count = (v) => (o.chips.test ? all.filter((r) => o.chips.test(r, v)).length : all.filter((r) => String(r[o.chips.key]) === v).length);
+      const say = new Map(); if (!o.chips.test) all.forEach((r) => { const k = String(r[o.chips.key]); say.set(k, (say.get(k) || 0) + 1); });
+      const count = (v) => (o.chips.test ? all.filter((r) => o.chips.test(r, v)).length : say.get(v) || 0);
       el.innerHTML = `<button class="chip ${st.chip === 'all' ? 'on' : ''}" data-chip="all">Tümü <span class="count">${fmtInt(all.length)}</span></button>` + opts.map((x) => `<button class="chip ${st.chip === x.value ? 'on' : ''}" data-chip="${esc(x.value)}">${esc(x.label)} <span class="count">${fmtInt(count(x.value))}</span></button>`).join('');
       el.onclick = (e) => { const b = e.target.closest('[data-chip]'); if (!b) return; st.chip = b.dataset.chip; st.page = 1; el.querySelectorAll('.chip').forEach((c) => c.classList.toggle('on', c === b)); refresh(); };
     }
@@ -707,7 +725,8 @@
       if (!rows.length || (!sums.length && !extra)) { tf.innerHTML = ''; return; }
       const fi = cs.findIndex((c) => c.sum); const lead = fi < 0 ? cs.length : Math.max(1, fi);
       const tot = (c) => rows.reduce((s0, r) => s0 + (Number(rawVal(c, r)) || 0), 0);
-      tf.innerHTML = `<tr><td class="cb"></td><td class="tot-l" colspan="${lead}" title="${selRows.length ? 'Seçili kayıtların toplamı' : 'Ekrandaki filtreye uyan tüm kayıtların toplamı (yalnızca bu sayfa değil)'}"><div class="tot-row"><span class="tot-n">${selRows.length ? 'Seçili' : 'Toplam'} · ${fmtInt(rows.length)} Kayıt</span>${extra}</div></td>${cs.slice(lead).map((c) => (c.sum ? `<td class="right num">${c.type === 'money' ? fmtNum(tot(c)) : fmtNum(tot(c), c.dec ?? 2)}</td>` : '<td></td>')).join('')}</tr>`;
+      const topYaz = (c) => (c.type === 'int' ? fmtInt(tot(c)) : fmtNum(tot(c), c.type === 'money' ? 2 : c.dec ?? 2));
+      tf.innerHTML = `<tr><td class="cb"></td><td class="tot-l" colspan="${lead}" title="${selRows.length ? 'Seçili kayıtların toplamı' : 'Ekrandaki filtreye uyan tüm kayıtların toplamı (yalnızca bu sayfa değil)'}"><div class="tot-row"><span class="tot-n">${selRows.length ? 'Seçili' : 'Toplam'} · ${fmtInt(rows.length)} Kayıt</span>${fi === 0 ? `<b class="num">${topYaz(cs[0])}</b>` : ''}${extra}</div></td>${cs.slice(lead).map((c) => (c.sum ? `<td class="right num">${topYaz(c)}</td>` : '<td></td>')).join('')}</tr>`;
     }
     function syncAll() { renderTotals(); const all = host.querySelector('[data-all]'); if (!all) return; const pr = currentPage(); all.checked = pr.length > 0 && pr.every((r) => st.sel.has(keyOf(r))); all.indeterminate = !all.checked && pr.some((r) => st.sel.has(keyOf(r))); }
     function renderBody() {
@@ -735,8 +754,8 @@
     function renderBulk() {
       const b = root.querySelector('[data-bulk]');
       if (!st.sel.size) { b.classList.add('hide'); return; }
-      b.classList.remove('hide');
-      b.innerHTML = `${icon('checkCircle', 'sm')}<span>${st.sel.size} kayıt seçildi</span><span class="grow"></span><button class="btn btn-sm" data-b="export">${icon('download', 'sm')}Seçilenleri indir</button><button class="btn btn-sm" data-b="cmp" ${st.sel.size < 2 || st.sel.size > 4 ? 'disabled title="Karşılaştırmak için 2–4 kayıt seçin"' : 'title="Seçilen kayıtları yan yana karşılaştır"'}>${icon('columns', 'sm')}Karşılaştır (2–4 Kayıt)</button>${(o.bulk || []).map((x, i) => `<button class="btn btn-sm" data-b="${i}">${icon(x.icon || 'check', 'sm')}${esc(x.label)}</button>`).join('')}<button class="btn btn-sm btn-ghost" data-b="clear">Seçimi temizle</button>`;
+      b.classList.remove('hide'); const gor = new Set(lastRows.map(keyOf)); const gizli = [...st.sel].filter((k) => !gor.has(k)).length; // işlem, filtre dışında kalan seçimleri de kapsar
+      b.innerHTML = `${icon('checkCircle', 'sm')}<span>${st.sel.size} kayıt seçildi${gizli ? ` <small class="muted">(${gizli} tanesi filtre dışında)</small>` : ''}</span><span class="grow"></span><button class="btn btn-sm" data-b="export">${icon('download', 'sm')}Seçilenleri indir</button><button class="btn btn-sm" data-b="cmp" ${st.sel.size < 2 || st.sel.size > 4 ? 'disabled title="Karşılaştırmak için 2–4 kayıt seçin"' : 'title="Seçilen kayıtları yan yana karşılaştır"'}>${icon('columns', 'sm')}Karşılaştır (2–4 Kayıt)</button>${(o.bulk || []).map((x, i) => `<button class="btn btn-sm" data-b="${i}">${icon(x.icon || 'check', 'sm')}${esc(x.label)}</button>`).join('')}<button class="btn btn-sm btn-ghost" data-b="clear">Seçimi temizle</button>`;
       b.onclick = (e) => {
         const t = e.target.closest('[data-b]'); if (!t) return; const sel = o.rows().filter((r) => st.sel.has(keyOf(r)));
         if (t.dataset.b === 'export') exportCSV(o.title || 'liste', exportCols(), sel);
@@ -928,7 +947,7 @@
     closeDp(); if (src.disabled || src.readOnly) return;
     const cur = VAL.get.call(src); const base = isoOk(cur) ? new Date(`${cur}T12:00`) : new Date(DB && DB.TODAY ? DB.TODAY : Date.now());
     // Seçilebilir yıllar: mevcut yılın 25 yıl öncesinden 5 yıl sonrasına (her yıl kendiliğinden kayar)
-    const Y0 = (DB && DB.TODAY ? new Date(DB.TODAY) : new Date()).getFullYear(); const yMin = Y0 - 25, yMax = Y0 + 5;
+    const Y0 = (DB && DB.TODAY ? new Date(DB.TODAY) : new Date()).getFullYear(); const yMin = Y0 - 75, yMax = Y0 + 15;
     let y = Math.min(yMax, Math.max(yMin, base.getFullYear())), mo = base.getMonth();
     const el = document.createElement('div'); el.className = 'trdp'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Tarih seç');
     const min = src.min || '', max = src.max || ''; const today = DB && DB.iso ? DB.iso(DB.TODAY) : isoOf(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
@@ -991,5 +1010,5 @@
   if (document.body) startDate(); else document.addEventListener('DOMContentLoaded', startDate);
   window.addEventListener('resize', () => closeDp()); document.addEventListener('scroll', (e) => { if (dpOpen && !dpOpen.el.contains(e.target)) closeDp(); }, true);
 
-  window.UI = { icon, esc, copyText, countdown, capsLabel, fmtDate, fmtNum, fmtInt, fmtMoney, fmtCompact, relDate, daysBetween, norm, initials, tone, badge, toast, modal, drawer, confirmBox, dropdown, closeDropdown, vbar, hbar, donut, line, renderMap, exportCSV, exportXLSX: exportCSV, readXlsxRows, fieldId, toCSV, download, parseCSV, readFile, cellText, Grid, filterRows, combo, edgeScroll, tour, tourActive: () => !!activeTour, SER, layers: stack, toTrDate: toTr, parseTrDate: parseTr };
+  window.UI = { icon, esc, copyText, countdown, capsLabel, fmtDate, fmtNum, fmtInt, fmtMoney, fmtCompact, relDate, daysBetween, norm, initials, tone, badge, toast, modal, drawer, confirmBox, dropdown, closeDropdown, vbar, hbar, donut, line, renderMap, exportCSV, exportXLSX: exportCSV, readXlsxRows, fieldId, toCSV, download, parseCSV, readFile, cellText, Grid, filterRows, combo, mailAc, edgeScroll, tour, tourActive: () => !!activeTour, SER, layers: stack, toTrDate: toTr, parseTrDate: parseTr };
 })();

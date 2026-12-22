@@ -37,17 +37,18 @@
     const people = () => { const m = new Map(); rows.forEach((p) => { if (p.mimar) m.set(p.mimar, (m.get(p.mimar) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 7).map((x) => x[0]); };
     let scrollKeep = 0;
     // Önce bugün süren, sonra başlayacak, en son bitmiş projeler
-    const grp = (p) => (pStart(p) <= T && pEnd(p) >= T ? 0 : pStart(p) > T ? 1 : 2);
 
     function draw() {
       rows = rows.map((r) => DB.get('projeler', r.kod) || r); // güncellenen kayıtlar
-      const list0 = rows.filter((p) => (st.who === 'all' || p.mimar === st.who) && Number.isFinite(pStart(p)) && pEnd(p)).sort((a, b) => grp(a) - grp(b) || pStart(a) - pStart(b));
+      // Başlangıç ve bitiş proje başına bir kez hesaplanır
+      const BB = new Map(rows.map((p) => { const a = pStart(p), b = pEnd(p); return [p, { a, b, g: a <= T && b >= T ? 0 : a > T ? 1 : 2 }]; })); const bas = (p) => BB.get(p).a, bit = (p) => BB.get(p).b;
+      const list0 = rows.filter((p) => (st.who === 'all' || p.mimar === st.who) && Number.isFinite(bas(p)) && bit(p)).sort((a, b) => BB.get(a).g - BB.get(b).g || bas(a) - bas(b));
       // "Tümü": listelenen projelerin ilk gününden son gününe kadar tek ekranda (her çubuk kendi başlangıç ve bitişinde)
       let S, days;
-      if (!st.weeks && list0.length) { const sub = list0.slice(0, st.limit); const a = Math.min(...sub.map(pStart), T), b = Math.max(...sub.map(pEnd), T); S = mondayOf(a - 2); days = Math.ceil((b - S + 4) / 7) * 7; }
+      if (!st.weeks && list0.length) { const sub = list0.slice(0, st.limit); const a = Math.min(...sub.map(bas), T), b = Math.max(...sub.map(bit), T); S = mondayOf(a - 2); days = Math.ceil((b - S + 4) / 7) * 7; }
       else { S = st.start; days = (st.weeks || 8) * 7; }
       const E = S + days - 1;
-      const vis = list0.filter((p) => pStart(p) <= E && pEnd(p) >= S);
+      const vis = list0.filter((p) => bas(p) <= E && bit(p) >= S);
       const list = vis.slice(0, st.limit);
       const ppl = ctx.single ? [] : people();
       const avail = Math.max(320, (host.clientWidth || 900) - (ctx.single ? 200 : 250) - 34);
@@ -96,7 +97,7 @@
     }
 
     function commit(p, patch, msg) {
-      DB.update('projeler', p.kod, patch);
+      if (!DB.update('projeler', p.kod, patch)) { draw(); return; } // kaydı başkası düzenliyor: bildirim gösterildi, çubuk yerine döner
       if (APP.undoToast) APP.undoToast(msg, () => APP.rerender()); else toast(msg);
       if (ctx.onChange) ctx.onChange(); else draw();
     }
@@ -136,12 +137,12 @@
           const mode = e.target.closest('.gt-h') ? (e.target.closest('.gt-h').classList.contains('l') ? 'l' : 'r') : 'move';
           const x0 = e.clientX; const l0 = el.offsetLeft, w0 = el.offsetWidth; let dd = 0, moved = false;
           const p = DB.get('projeler', el.dataset.p); const z = el.dataset.z ? items(p).find((y) => y.id === el.dataset.z) : null;
-          const a = z ? dn(z.tarih) : dn(p.baslangic); const b = z ? endOf(z) : (dn(p.hedefBitis) ?? a);
+          if (!p || (el.dataset.z && !z)) { draw(); return; } const a = z ? dn(z.tarih) : dn(p.baslangic) ?? pStart(p); const b = z ? endOf(z) : (dn(p.hedefBitis) ?? pEnd(p));
           const tip = document.createElement('div'); tip.className = 'gt-tip';
           const kids = el.dataset.drag === 'p' && mode === 'move' ? [...root.querySelectorAll(`.gt-ibar[data-p="${CSS.escape(el.dataset.p)}"]`)].map((k) => [k, k.offsetLeft]) : [];
           const move = (ev) => {
             const dx = ev.clientX - x0; if (!moved && Math.abs(dx) < 4) return;
-            if (!moved) { if (!can()) { up(); YETKI.deny('insaat'); return; } moved = true; try { el.setPointerCapture(e.pointerId); } catch (_) { /* yapay olaylarda yakalama yok */ } el.classList.add('dragging'); root.classList.add('gt-dragging'); el.parentNode.appendChild(tip); }
+            if (!moved) { if (!can()) { up({ type: 'pointercancel' }); YETKI.deny('insaat'); return; } moved = true; try { el.setPointerCapture(e.pointerId); } catch (_) { /* yapay olaylarda yakalama yok */ } el.classList.add('dragging'); root.classList.add('gt-dragging'); el.parentNode.appendChild(tip); }
             dd = Math.round(dx / dw);
             if (mode === 'move') { el.style.left = `${l0 + dd * dw}px`; kids.forEach(([k, kl]) => { k.style.left = `${kl + dd * dw}px`; }); }
             else if (mode === 'l') { const d2 = Math.min(dd, b - a); dd = d2; el.style.left = `${l0 + d2 * dw}px`; el.style.width = `${w0 - d2 * dw}px`; }
@@ -163,7 +164,7 @@
           document.addEventListener('pointermove', move); document.addEventListener('pointerup', up); document.addEventListener('pointercancel', up);
         });
         el.addEventListener('keydown', (e) => {
-          if (e.key === 'Enter') { const p = DB.get('projeler', el.dataset.p); const z = el.dataset.z ? items(p).find((y) => y.id === el.dataset.z) : null; if (z && window.PAGES && PAGES.zamanDialog) PAGES.zamanDialog(p, z, {}, () => (ctx.onChange ? ctx.onChange() : draw())); else if (!z && ctx.onRow) ctx.onRow(p); return; }
+          if (e.key === 'Enter') { const p = DB.get('projeler', el.dataset.p); if (!p) return; const z = el.dataset.z ? items(p).find((y) => y.id === el.dataset.z) : null; if (z && window.PAGES && PAGES.zamanDialog) PAGES.zamanDialog(p, z, {}, () => (ctx.onChange ? ctx.onChange() : draw())); else if (!z && ctx.onRow) ctx.onRow(p); return; }
           if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault();
           if (!can()) { YETKI.deny('insaat'); return; }
           const id = el.dataset.z || el.dataset.p; const kind = el.dataset.drag;

@@ -35,7 +35,8 @@ function doPost(e) {
 
     var opts = { name: 'İşleyiş Portal Raporlama' };
     if (b.b64) {
-      var mime = b.mime || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+      if (String(b.b64).length > 28 * 1024 * 1024) return out_({ ok: false, error: 'ek dosya çok büyük (en fazla 20 MB)' });
+      var mime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'; // yalnızca Excel eki gönderilir
       opts.attachments = [Utilities.newBlob(Utilities.base64Decode(String(b.b64)), mime, String(b.filename || 'rapor.xlsx'))];
     }
     if (b.html) opts.htmlBody = String(b.html); // renkli tablo içeren mailler (haftalık tadilat programı)
@@ -74,7 +75,7 @@ function kilitAdim_(S, op, a, now) {
   Object.keys(S.q).forEach(function (k) { if (!S.l[k]) promote(k); });
   var m = a.me || {}, k = a.key, sonuc = { ok: true };
   // Kayıt anahtarı yalnızca güvenli karakterler; önbellek sınırı aşılmasın diye kilit / sıra sayısı sınırlı
-  if (k != null && !/^[\w:.\-\u00C0-\u017F]{1,120}$/.test(String(k))) return { S: S, sonuc: { ok: false, error: 'geçersiz anahtar' } };
+  if (k != null && !/^\w+:[\w:.\-\u00C0-\u017F]{1,120}$/.test(String(k))) return { S: S, sonuc: { ok: false, error: 'geçersiz anahtar' } };
   if ((op === 'al' || op === 'sira') && Object.keys(S.l).length + Object.keys(S.q).length > 400) return { S: S, sonuc: { ok: false, error: 'kilit sınırı doldu' } };
   function qOut(kk) { if (S.q[kk]) { S.q[kk] = S.q[kk].filter(function (x) { return x.tab !== m.tab; }); if (!S.q[kk].length) delete S.q[kk]; } }
   if (op === 'al') {

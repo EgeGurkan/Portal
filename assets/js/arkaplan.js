@@ -111,12 +111,15 @@ void main(){
   let tanitim = 0, tanitildi = false;
 
   /* ---------------- Çizim döngüsü: sakinken saniyede ~20 kare, iz varken tam hız ---------------- */
+  let hareket = 0, tema = ''; ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((t) => window.addEventListener(t, () => { const n = performance.now(), dur = n - hareket > 120000; hareket = n; if (dur && cv) uyan(); }, { passive: true, capture: true })); window.addEventListener('focus', () => { if (cv) uyan(); });
   let onceki = 0, bekle = 0, raf = 0, yavas = 0, mod = '', bos = false;
   const sil = () => { mg.globalCompositeOperation = 'source-over'; mg.fillStyle = '#000'; mg.fillRect(0, 0, mk.width, mk.height); canli = 0; tanitim = 0; son = null; };
   function kare(z) {
     raf = 0; const giris = girisMi(), app = !!document.getElementById('app'), sakin = AZ_HAREKET.matches; const goster = (app || giris) && !sakin;
     kok.classList.toggle('arkaplan-var', goster); kok.classList.toggle('arkaplan-giris', goster && giris); kok.classList.toggle('blueprint-acik', goster && app && acik());
-    if (!goster || document.hidden) { if (W && !goster) { sil(); mod = ''; } zamanla(600); return; }
+    if (!goster || document.hidden) { if (W && !goster) { sil(); mod = ''; } if (!document.hidden) zamanla(1500); return; } // gizli sekmede durur; görünür olunca uyanır
+    // Pencere odakta değilken veya 2 dakikadır hareket yokken son kare ekranda kalır, yeniden çizilmez (işlemci ve pil)
+    if (!giris && mod === 'portal' && canli <= 0 && !tanitim && W === innerWidth && H === innerHeight && tema === kok.dataset.theme && (!document.hasFocus() || performance.now() - hareket > 120000)) { zamanla(1000); return; } tema = kok.dataset.theme;
     if (W !== innerWidth || H !== innerHeight || !W) { boyut(); bos = false; } const koyu = kok.dataset.theme === 'dark'; const m = giris ? 'giris' : 'portal'; if (mod !== m) { mod = m; tanitildi = false; bos = false; sil(); }
     const dt = Math.min(120, z - (onceki || z)); onceki = z; const ev = evde();
     if (ev && !tanitildi) { tanitildi = true; tanitim = z + 700; plan(); son = null; } if (tanitim && ev && z > tanitim) { const p = (z - tanitim) / 1900; if (p >= 1) { tanitim = 0; son = null; } else firca(W * (1.02 - p * 0.95), H * (0.2 + 0.13 * Math.sin(p * 7)), 0.42); }
@@ -130,7 +133,7 @@ void main(){
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, 3); AP.kare++;
     // Zayıf cihazda çözünürlük kademeli düşer
     if (canli > 0 && dt > 48) { if (++yavas > 45 && kalite > 0.5) { kalite *= 0.75; yavas = 0; boyut(); } } else if (yavas) yavas--;
-    if (canli > 0 || tanitim) raf = requestAnimationFrame(kare); else zamanla(48);
+    if (canli > 0 || tanitim) raf = requestAnimationFrame(kare); else zamanla(66);
   }
   const zamanla = (ms) => { clearTimeout(bekle); bekle = setTimeout(() => { bekle = 0; if (!raf) raf = requestAnimationFrame(kare); }, ms); };
   const uyan = () => { if (raf) return; clearTimeout(bekle); bekle = 0; raf = requestAnimationFrame(kare); };
