@@ -49,7 +49,7 @@ flowchart LR
 | Modül | İçerik |
 | --- | --- |
 | **İnşaat Yönetimi** | Projeler, faturalar, raporlar |
-| **Emlak Yönetimi** | Bina ve şube kartları, gayrimenkuller, vergi ödemeleri, şube reklamları, DASK, erişilebilirlik |
+| **Emlak Yönetimi** | Bina ve şube kartları, gayrimenkuller, ihtiyaç fazlası, vergi ödemeleri, ilan ve reklam beyannameleri, şube reklamları, DASK, raporlar, erişilebilirlik |
 | **Talep Yönetimi** | **Talepler:** Hizmet Binası Talepleri, Açık / Kapalı-İptal Taleplerim, Tüm Hizmet Binası / Açık / Kapalı-İptal Talepler · **İş Emirleri:** Açık / Kapalı-İptal İş Emirlerim (görev ataması bekleyenler görünümüyle), Yönlendirdiğim İş Emirlerim, Tüm Açık / Kapalı-İptal İş Emirleri · **Görevler:** Aksiyon Bekleyen / Açık / Kapalı-İptal Görevlerim, Faturalanmış Görevler, Aksiyon Bekleyen / Açık / Kapalı-İptal Görevler · **Tanımlar ve Raporlar:** Firmalar ve İş Yükü, Talep ve Süre Analizi |
 | **Kibele (Satın Alma)** | Form oluşturma sihirbazı, onay akışı, tedarikçiler, kalemler, raporlar |
 | **Atölye** | Kendi çalışma tablolarınızı oluşturma, renklendirme, kaydetme ve paylaşma |
@@ -106,6 +106,11 @@ flowchart LR
 - Şube çalışanları (Yetkili, 2. Müdür, Müdür Yardımcısı, Müdür) yalnızca **Yeni Ürün** veya **Bakım / Onarım / Arıza** talebi açar ve kendi taleplerini izler; diğer modüller bu kullanıcılara kapalıdır.
 - Çalışan kendi sayılarını görür; amir olanlar **Benim / Ekibim / Tümü** kapsamını seçer (ekip: kendisine bağlı personel). Aynı kapsam üst çubuktaki eksik veri ve gecikme sayaçlarında genel müdürlük kullanıcıları için de geçerlidir.
 
+### E-posta Uyarıları
+
+- Statüsü değişen kayıtlar ilgili kişilere, onay sırası gelen kayıtlar işlemi yapacak kişiye bildirilir; aynı kişiye tek mail gider, kısa sürede geri alınan değişiklik mail üretmez.
+- E-posta servisi tanımlıysa otomatik gönderilir, değilse mailler *Diğer › E-posta Uyarıları* sayfasında hazır bekler. Bekleyenlere hatırlatma aynı sayfadan gönderilir.
+
 ### Yetkiler ve Kullanıcı Yönetimi
 
 - **Kişiye Göre Yetki:** Gayrimenkul bilgileri, bina ve şube kartları, projeler ve zaman çizelgesi, fatura girişi, satın alma formu, iş emri ve görev işlemleri ayrı yetki alanlarıdır. Örneğin mimarlar gayrimenkul bilgilerini düzenleyemez (gayrimenkul ekibi düzenler).
@@ -156,6 +161,10 @@ flowchart LR
 - **Sabit Kıymetler:** Şubenin demirbaş raporu (kategori, adet, maliyet, net defter değeri) ve Excel çıktısı.
 - **Yangın Yönetmeliği:** Envanter girilir; 2007 ve 2026 yönetmeliklerine göre 8 kriter grubunda Uygun / Uygun Değil, eksik sayısı, Md.141 muafiyeti ve madde dayanaklı sebepler otomatik hesaplanır. “Yangın Değerlendirme” Excel dosyası aynı başlıklarla içe aktarılabilir (başlık satırı otomatik bulunur).
 - **Şube kullanıcıları** menüdeki Şube Bilgileri bölümünden kendi şubelerinin sabit kıymetlerini, reklam bilgilerini ve planlarını görür.
+
+### Şube Fotoğrafları
+
+- Şube kartında fotoğraf sekmesi: sürükle bırak veya telefonda kamera, bölümlere göre süzme, kapak seçimi, büyük görünüm. Fotoğraflar küçültülerek kullanıcının tarayıcısında saklanır.
 
 ### Excel ve Raporlar
 
@@ -211,6 +220,9 @@ flowchart LR
 | `assets/js/excel.js`, `excel-worker.js` | Çok sekmeli Excel içe ve dışa aktarma |
 | `assets/js/kurallar.js` | Eksik bilgi kuralları ve yönetici notları |
 | `assets/js/atolye.js` | Atölye çalışma alanı |
+| `assets/js/uyari.js` | E-posta uyarıları (statü değişikliği, bekleyen onay, hatırlatma) |
+| `assets/js/giris.js` | Giriş ekranı (animasyonlu şantiye sahnesi) |
+| `assets/js/hareket.js`, `assets/css/hareket.css` | Dar menü önizlemesi, düğme ve pencere hareketleri, cam tema eklentileri |
 | `assets/js/asistan.js` | Portal Asistanı (kayıt ve alan eşleştirmeli sohbet, komutlar) |
 | `assets/js/yetki.js` | Kişiye göre yetkiler, yetki talepleri, kullanıcı yönetimi |
 | `assets/js/kilit.js` | Kayıt kilidi ve düzenleme sırası (eşzamanlı düzenleme koruması) |

@@ -56,6 +56,7 @@
     tedarikciler: [C('ad', 'Tedarikçi', 'strong', { w: 220 }), C('kategori', 'Kategori'), C('il', 'İl'), C('yetkili', 'Yetkili', 'person'), C('telefon', 'Telefon'), C('eposta', 'E-posta', null, { hidden: true }), C('puan', 'Puan', 'num', { dec: 1, render: (r) => stars(r.puan) }), C('aktifIs', 'Aktif İş', 'int'), C('ciro', 'Yıllık Ciro', 'money', { sum: true }), C('durum', 'Durum', 'badge'), C('sonDegerlendirme', 'Son Değerlendirme', 'date')],
     tasinmaz: [C('tarih', 'Tarih', 'date'), C('yil', 'Yıl'), C('gayrimenkulNo', 'Gayrimenkul No', 'link'), C('binaAdi', 'Bina Adı', 'strong'), C('il', 'İl'), C('islem', 'İşlem', 'badge'), C('tutar', 'Tutar', 'money', { sum: true }), C('girisYapan', 'Giriş Yapan')],
     reklam: [C('subeKod', 'Şube Kodu', 'link'), C('subeAdi', 'Şube Adı', 'strong'), C('tip', 'Reklam Tipi'), C('boy', 'Boy (m)', 'num'), C('en', 'En (m)', 'num'), C('yon', 'Tek/Çift Yön'), C('isikli', 'Işıklı/Işıksız', 'badge'), C('beyan', 'Beyan Alanı (m²)', 'num', { sum: true })],
+    beyanlar: [C('id', 'Beyan No', 'link', { w: 170 }), C('yil', 'Yıl'), C('tur', 'Beyan Türü'), C('subeKod', 'Şube Kodu'), C('subeAdi', 'Şube Adı', 'strong', { w: 180 }), C('il', 'İl'), C('belediye', 'Belediye'), C('alan', 'Reklam Alanı (m²)', 'num', { sum: true }), C('tutar', 'Vergi Tutarı', 'money', { sum: true }), C('beyanTarihi', 'Beyan Tarihi', 'date'), C('odemeTarihi', 'Ödeme Tarihi', 'date'), C('durum', 'Durum', 'badge'), C('aciklama', 'Açıklama', null, { hidden: true })],
     lokasyon: [C('kod', 'Şube/Birim Kodu', 'link'), C('ad', 'Şube/Birim Adı', 'strong'), C('tip', 'Tip'), C('il', 'İl'), C('acilis', 'Açılış Tarihi', 'date'), C('kapanis', 'Kapanış Tarihi', 'date'), C('durum', 'Durum', 'badge')],
     bolumler: [C('gayrimenkulNo', 'Gayrimenkul No', 'link'), C('binaAdi', 'Bina Adı', 'strong'), C('alanTuru', 'Alan Kullanım Türü'), C('birimAdi', 'Şube/Birim Adı'), C('birimKodu', 'Şube/Birim Kodu'), C('katNo', 'Kat No'), C('toplam', 'Toplam Kat Alanı (m²)', 'num', { sum: true }), C('kullanim', 'Kullanım Alanı (m²)', 'num', { sum: true }), C('durum', 'Alan Kullanım Durumu', 'badge'), C('yerlesme', 'Yerleştiği Tarih', 'date'), C('bosaltma', 'Boşalttığı Tarih', 'date')],
     firmalar: [C('ad', 'Firma', 'strong', { w: 200 }), C('yuk', 'Hakedişi Girilmemiş İş', 'int', { value: (r) => firmLoad(r.ad), render: (r) => loadBadge(r) }), C('toplamIs', 'Toplam Görev', 'int', { value: (r) => DB.gorevler.filter((g) => g.firma === r.ad).length }), C('kategori', 'Kategori'), C('yetkili', 'Yetkili', 'person'), C('telefon', 'Telefon'), C('eposta', 'E-posta'), C('aktif', 'Durum', 'badge'), C('aciklama', 'Açıklama', null, { hidden: true })],
@@ -470,7 +471,59 @@
   /* ---------------- Modül ağaçları ---------------- */
   const L = (id, label, cfg = {}) => ({ id, label, ...cfg });
   const G = (label, icon, items, desc) => ({ group: label, icon, items, desc });
-  const gmView = (id, label, f, desc) => L(id, label, { ds: 'gayrimenkuller', filter: f, modes: ['table', 'map'], map: mapGM, desc });
+  const gmView = (id, label, f, desc, kw) => L(id, label, { ds: 'gayrimenkuller', filter: f, modes: ['table', 'map'], map: mapGM, desc, kw });
+  // İhtiyaç fazlası listeleri: satış durumu sütunu öne alınır
+  const gmFazla = (id, label, f, desc, kw = '') => ({ ...gmView(id, label, (r) => !!r.ihtiyacFazlasi && f(r), desc, `ihtiyaç fazlası satış ${kw}`), cols: [COLS.gayrimenkuller[0], COLS.gayrimenkuller[1], C('ihtiyacFazlasiDurum', 'Satış Durumu', 'badge', { w: 150 })].concat(COLS.gayrimenkuller.slice(2)) });
+  const daskAktif = (r) => r.durum !== 'Sona Erdi' && (!r.bitis || r.bitis >= TODAY);
+  /* ---------------- İlan ve reklam beyannameleri ---------------- */
+  const beyanNo = (yil, kod, tur) => `BYN-${yil}-${kod}-${tur === 'Bankamatik' ? 'B' : 'S'}`;
+  const reklamAlan = (s, tur) => (tur === 'Bankamatik' ? 2.4 : Math.round(sumBy(s.reklamlar || [], (x) => Number(x.beyan) || 0) * 100) / 100);
+  const bankamatikliBina = () => new Set(DB.gayrimenkuller.filter((g) => g.atmLokasyonNo).map((g) => g.binaId));
+  // Bu yıl beyanı verilmemiş şubeler ve bankamatikler
+  function beyanEksik() {
+    const var0 = new Set(DB.beyanlar.filter((b) => Number(b.yil) === DB.Y).map((b) => `${b.subeKod}|${b.tur}`)); const bm = bankamatikliBina(); const out = [];
+    DB.subeler.filter((s) => s.tip === 'ŞUBE' && s.aktif).forEach((s) => ['Şube', 'Bankamatik'].forEach((tur) => {
+      if (tur === 'Bankamatik' && !bm.has(s.binaId)) return; if (var0.has(`${s.kod}|${tur}`)) return;
+      const son = DB.beyanlar.filter((b) => String(b.subeKod) === String(s.kod) && b.tur === tur).reduce((m, b) => Math.max(m, Number(b.yil) || 0), 0);
+      out.push({ satir: `${s.kod}-${tur}`, kod: s.kod, ad: s.ad, tur, il: s.il, ilce: s.ilce, alan: reklamAlan(s, tur), sonBeyan: son || '', sorumluMimar: s.sorumluMimar });
+    }));
+    return out;
+  }
+  const BEYAN_EKSIK_COLS = [C('kod', 'Şube Kodu', 'link'), C('ad', 'Şube Adı', 'strong', { w: 190 }), C('tur', 'Beyan Türü'), C('il', 'İl'), C('ilce', 'İlçe'), C('alan', 'Reklam Alanı (m²)', 'num', { sum: true }), C('sonBeyan', 'Son Beyan Yılı', 'int', { render: (r) => (r.sonBeyan ? esc(r.sonBeyan) : '<span class="muted">Hiç Verilmemiş</span>') }), C('sorumluMimar', 'Sorumlu Mimar', 'person')];
+  const beyanYeni = (s, tur, yil, ek = {}) => ({ id: beyanNo(yil, s.kod, tur), yil, tur, subeKod: s.kod, subeAdi: s.ad, il: s.il, ilce: s.ilce, belediye: `${DB.trTitle(s.ilce || s.il)} Belediyesi`, alan: reklamAlan(s, tur), tutar: 0, beyanTarihi: TODAY, odemeTarihi: '', durum: 'Ödeme Bekliyor', aciklama: '', ...ek });
+  function beyanToplu(sel, done) {
+    if (!can('gayrimenkul')) { YETKI.deny('gayrimenkul'); return; }
+    let n = 0; sel.forEach((r) => { const s = DB.get('subeler', r.kod); if (!s || DB.get('beyanlar', beyanNo(DB.Y, s.kod, r.tur))) return; DB.add('beyanlar', beyanYeni(s, r.tur, DB.Y)); n++; });
+    if (n) APP.undoToast(`${n} beyanname kaydı oluşturuldu; tutarları İlan ve Reklam Beyannameleri listesinden girebilirsiniz`); else toast('Seçilenlerin beyannamesi zaten var', { type: 'warn' });
+    done(); APP.refreshNav();
+  }
+  function beyanDialog(r0, onDone) {
+    if (!can('gayrimenkul')) { YETKI.deny('gayrimenkul'); return; }
+    const r = r0 || {}; const foot = document.createElement('div'); foot.style.display = 'contents';
+    foot.innerHTML = `<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>${icon('save', 'sm')}Kaydet</button>`;
+    const m = modal({ title: r0 ? 'Beyannameyi Düzenle' : 'Yeni İlan ve Reklam Beyannamesi', icon: 'wallet', wide: true, body: `<div class="form-grid">
+      <div class="field span-2"><label for="by_s">Şube <span class="req">*</span></label>${r0 ? `<input class="input" id="by_s" value="${esc(r.subeKod)} · ${esc(r.subeAdi)}" disabled>` : '<input class="input" id="by_s" placeholder="Şube adı veya kodu">'}</div>
+      <div class="field"><label for="by_t">Beyan Türü</label><select class="select" id="by_t" ${r0 ? 'disabled' : ''}>${['Şube', 'Bankamatik'].map((x) => `<option ${x === r.tur ? 'selected' : ''}>${x}</option>`).join('')}</select></div>
+      <div class="field"><label for="by_y">Yıl</label><input class="input" type="number" id="by_y" min="2000" max="${DB.Y + 1}" value="${esc(r.yil || DB.Y)}" ${r0 ? 'disabled' : ''}></div>
+      <div class="field"><label for="by_d">Beyan Tarihi <span class="req">*</span></label><input class="input" type="date" id="by_d" value="${esc(r.beyanTarihi || TODAY)}"></div>
+      <div class="field"><label for="by_a">Reklam Alanı (m²)</label><input class="input" type="number" step="0.01" min="0" id="by_a" value="${esc(r.alan == null ? '' : r.alan)}" placeholder="Boş bırakılırsa tabelalardan hesaplanır"></div>
+      <div class="field"><label for="by_u">Vergi Tutarı (₺)</label><input class="input" type="number" step="0.01" min="0" id="by_u" value="${esc(r.tutar == null ? '' : r.tutar)}"></div>
+      <div class="field"><label for="by_o">Ödeme Tarihi <small class="muted">(girilirse Ödendi olur)</small></label><input class="input" type="date" id="by_o" value="${esc(r.odemeTarihi || '')}"></div>
+      <div class="field span-2"><label for="by_n">Açıklama</label><textarea class="textarea" id="by_n">${esc(r.aciklama || '')}</textarea></div></div>`, foot });
+    const q = (x) => m.el.querySelector(x);
+    const cb = r0 ? null : UI.combo(q('#by_s'), DB.subeler.filter((s) => s.tip === 'ŞUBE').map((s) => ({ value: `${s.kod} · ${s.ad}`, label: `${s.kod} · ${s.ad}` })));
+    foot.querySelector('[data-ok]').onclick = () => {
+      const typed = q('#by_s').value.trim(); const s = r0 ? DB.get('subeler', r.subeKod) || { kod: r.subeKod, ad: r.subeAdi } : DB.get('subeler', String((cb && cb.value()) || typed).split(' · ')[0]) || DB.subeler.find((x) => x.ad === typed);
+      if (!s) { q('#by_s').classList.add('invalid'); toast('Listeden bir şube seçin', { type: 'error' }); return; }
+      const yil = Number(q('#by_y').value); if (!r0 && !(yil >= 2000 && yil <= DB.Y + 1)) { q('#by_y').classList.add('invalid'); toast('Geçerli bir yıl girin', { type: 'error' }); return; }
+      if (!q('#by_d').value) { q('#by_d').classList.add('invalid'); toast('Beyan tarihini girin', { type: 'error' }); return; }
+      const tur = q('#by_t').value; const odeme = q('#by_o').value; const al = q('#by_a').value;
+      const p = { beyanTarihi: q('#by_d').value, alan: al === '' ? reklamAlan(s, r.tur || tur) : Math.max(0, Number(al) || 0), tutar: Math.max(0, Number(q('#by_u').value) || 0), odemeTarihi: odeme, durum: odeme ? 'Ödendi' : 'Ödeme Bekliyor', aciklama: q('#by_n').value.trim() };
+      if (r0) { DB.update('beyanlar', r.id, p); APP.undoToast('Beyanname güncellendi'); }
+      else { if (DB.get('beyanlar', beyanNo(yil, s.kod, tur))) { toast(`${esc(s.ad)} için ${yil} yılı ${tur.toLocaleLowerCase('tr-TR')} beyannamesi zaten var`, { type: 'error', ms: 6000 }); return; } DB.add('beyanlar', beyanYeni(s, tur, yil, p)); APP.undoToast(`<b>${esc(s.ad)}</b> ${yil} beyannamesi eklendi`); }
+      m.close(); onDone && onDone();
+    };
+  }
   const projeRows = (f) => () => DB.projeler.filter(f);
   const mine = (v) => v === ME.ad;
   // Taslaklar "Oluşturduğum Talepler" listesinin en üstünde Taslak durumuyla görünür; tıklayınca sihirbazda kaldığı adımdan açılır
@@ -506,39 +559,54 @@
         L('bina-kartlari', 'Bina Kartları', { ds: 'binalar', modes: ['table', 'map'], map: mapBina, chips: { key: 'mulkiyet' }, kw: 'bina kart iskan yangın' }),
         L('sube-kartlari', 'Şube Kartları', { ds: 'subeler', modes: ['table', 'map'], map: mapSube, chips: { key: 'tip' }, kw: 'şube birim bölge erişilebilirlik engelli konsept' }),
         gmView('tum-gayrimenkuller', 'Tüm Gayrimenkuller', null),
-        G('Banka Malı (Mülk)', 'shield', [
-          gmView('mulk-hizmet', 'Mülk Hizmet Binaları', (r) => r.kategori === 'Mülk' && r.tur === 'Hizmet Binası'),
-          gmView('mulk-lojman', 'Mülk Lojmanlar', (r) => r.kategori === 'Mülk' && r.tur === 'Lojman'),
-          gmView('mulk-diger', 'Diğer Mülkler', (r) => r.kategori === 'Mülk' && r.tur === 'Diğer'),
-          gmView('ihtiyac-fazlasi', 'İhtiyaç Fazlası Gayrimenkuller', (r) => r.ihtiyacFazlasi, 'Satış veya değerlendirme sürecindeki ihtiyaç fazlası taşınmazlar'),
-          gmView('aday-gayrimenkuller', 'Aday Gayrimenkuller', (r) => r.kategori === 'Aday', 'Değerlendirme aşamasındaki, henüz edinilmemiş taşınmazlar'),
+        gmView('aday-gayrimenkuller', 'Aday Gayrimenkuller', (r) => r.kategori === 'Aday', 'Değerlendirme aşamasındaki, henüz edinilmemiş taşınmazlar', 'aday taşınmaz yeni yer'),
+        G('Mülk Gayrimenkuller', 'shield', [
+          gmView('mulk-hizmet', 'Mülk Hizmet Binaları', (r) => r.kategori === 'Mülk' && r.tur === 'Hizmet Binası', '', 'banka malı mülk'),
+          gmView('mulk-lojman', 'Mülk Lojmanlar', (r) => r.kategori === 'Mülk' && r.tur === 'Lojman', '', 'banka malı lojman gayrimenkul'),
+          gmView('mulk-diger', 'Diğer Mülkler', (r) => r.kategori === 'Mülk' && r.tur === 'Diğer', '', 'banka malı mülk'),
         ], 'Bankanın sahip olduğu taşınmazlar'),
-        G('Kiralık', 'key', [
-          gmView('kiralik-hizmet', 'Kiralık Hizmet Binaları', (r) => r.kategori === 'Kiralık' && r.tur === 'Hizmet Binası'),
-          gmView('kiralik-lojman', 'Kiralık Lojmanlar', (r) => r.kategori === 'Kiralık' && r.tur === 'Lojman'),
-          gmView('kiralik-diger', 'Diğer Kiralıklar', (r) => r.kategori === 'Kiralık' && r.tur === 'Diğer'),
+        G('İhtiyaç Fazlası', 'store', [
+          gmFazla('ihtiyac-fazlasi', 'İhtiyaç Fazlası (Tümü)', () => true, 'Satış veya değerlendirme sürecindeki tüm ihtiyaç fazlası taşınmazlar'),
+          gmFazla('satis-listesinde', 'Satış Listesinde', (r) => r.ihtiyacFazlasiDurum === 'Satılabilir', 'Satılabilir durumdaki, satış listesinde bekleyen taşınmazlar', 'satılık satılabilir'),
+          gmFazla('satisi-devam-eden', 'Satışı Devam Edenler', (r) => r.ihtiyacFazlasiDurum === 'Satış Sürecinde', 'Satış işlemleri süren taşınmazlar', 'satış sürecinde ihale'),
+          gmFazla('satilanlar', 'Satılanlar', (r) => r.ihtiyacFazlasiDurum === 'Satıldı', 'Satışı tamamlanan taşınmazlar', 'satıldı satılan'),
+        ], 'Kullanılmayan, satışı değerlendirilen banka malı taşınmazlar'),
+        G('Kiralık Gayrimenkuller', 'key', [
+          gmView('kiralik-hizmet', 'Kiralık Hizmet Binaları', (r) => r.kategori === 'Kiralık' && r.tur === 'Hizmet Binası', '', 'kira'),
+          gmView('kiralik-lojman', 'Kiralık Lojmanlar', (r) => r.kategori === 'Kiralık' && r.tur === 'Lojman', '', 'kira lojman gayrimenkul'),
+          gmView('kiralik-diger', 'Diğer Kiralıklar', (r) => r.kategori === 'Kiralık' && r.tur === 'Diğer', '', 'kira'),
         ], 'Kira ile kullanılan taşınmazlar'),
-        G('Arşiv', 'archive', [
-          gmView('arsiv-banka', 'Arşiv · Banka Malı', (r) => r.arsiv && r.mulkiyet === 'Banka Malı'),
-          gmView('arsiv-kiralik', 'Arşiv · Kiralık', (r) => r.arsiv && r.mulkiyet === 'Kiralık'),
-          gmView('arsiv-tum', 'Arşiv · Tümü', (r) => r.arsiv),
+        G('Arşiv Gayrimenkuller', 'archive', [
+          gmView('arsiv-banka', 'Arşiv · Banka Malı', (r) => r.arsiv && r.mulkiyet === 'Banka Malı', '', 'arşivdeki mülk'),
+          gmView('arsiv-kiralik', 'Arşiv · Kiralık', (r) => r.arsiv && r.mulkiyet === 'Kiralık', '', 'arşivdeki'),
+          gmView('arsiv-tum', 'Arşivdeki Gayrimenkuller (Tümü)', (r) => r.arsiv, '', 'arşiv tüm'),
         ], 'Kullanımdan çıkmış taşınmazlar'),
-        G('Vergi ve Sigorta', 'wallet', [
-          L('vergi-odemeleri', 'Emlak Vergisi Ödemeleri', { ds: 'vergi', chips: { key: 'durum' }, rowClass: (r) => (r.durum === 'Gecikmiş' ? 'overdue' : ''), kw: 'vergi ödeme çtv taksit' }),
-          L('dask-policeler', 'DASK Poliçeleri', { ds: 'dask', chips: { key: 'durum' }, rowClass: (r) => (r.durum !== 'Aktif' ? 'overdue' : ''), kw: 'sigorta deprem poliçe' }),
-        ]),
-        G('Alan ve Lokasyon Detayları', 'layers', [
-          L('gayrimenkul-bolumleri', 'Kat / Bölüm Kullanımları', { ds: 'bolumler', chips: { key: 'durum' }, kw: 'gayrimenkul bölümleri kat alan m2' }),
-          L('lokasyon-tarihleri', 'Şube Açılış / Kapanış Tarihleri', { ds: 'lokasyon', chips: { key: 'durum' }, kw: 'lokasyon' }),
+        G('Vergi ve Beyannameler', 'wallet', [
+          L('vergi-odemeleri', 'Emlak Vergisi Ödemeleri', { ds: 'vergi', chips: { key: 'durum' }, rowClass: (r) => (r.durum === 'Gecikmiş' ? 'overdue' : ''), kw: 'vergi ödeme çtv taksit ödemeler' }),
+          L('beyannameler', 'İlan ve Reklam Beyannameleri', { ds: 'beyanlar', filter: (r) => Number(r.yil) >= DB.Y, chips: { key: 'durum' }, create: 'beyan', isNew: true, desc: `${DB.Y} yılı için belediyelere verilen ilan ve reklam vergisi beyannameleri`, kw: 'ödemeler vergi reklam tabela belediye ilan bankamatik' }),
+          L('gecmis-beyannameler', 'Geçmiş İlan ve Reklam Beyannameleri', { ds: 'beyanlar', filter: (r) => Number(r.yil) < DB.Y, chips: { key: 'yil', options: [1, 2, 3].map((i) => ({ value: String(DB.Y - i), label: String(DB.Y - i) })) }, isNew: true, desc: 'Önceki yılların ilan ve reklam vergisi beyannameleri', kw: 'ödemeler vergi reklam tabela belediye ilan eski' }),
+          L('beyani-olmayan', 'Beyanı Olmayan Şube / Bankamatikler', { ds: 'subeler', key: 'satir', rows: beyanEksik, chips: { key: 'tur' }, isNew: true, desc: `${DB.Y} yılı ilan ve reklam beyanı henüz verilmemiş şube ve bankamatikler. Satıra tıklayınca şube kartı açılır; seçip toplu beyanname kaydı oluşturabilirsiniz.`, emptyText: 'Tüm şube ve bankamatiklerin bu yılki beyannamesi verilmiş.', kw: 'ilan reklam beyanı olmayan eksik beyanname vergi ödemeler', cols: BEYAN_EKSIK_COLS, bulk: [{ label: 'Beyanname Kaydı Oluştur', icon: 'plus', fn: (sel, done) => beyanToplu(sel, done) }] }),
+        ], 'Emlak vergisi taksitleri, ilan ve reklam beyannameleri'),
+        G('DASK Sigortası', 'umbrella', [
+          L('dask-policeler', 'Tüm DASK Poliçeleri', { ds: 'dask', chips: { key: 'durum' }, rowClass: (r) => (r.durum !== 'Aktif' ? 'overdue' : ''), kw: 'sigorta deprem poliçe' }),
+          L('dask-aktif', 'Aktif DASK Poliçeleri', { ds: 'dask', filter: daskAktif, chips: { key: 'durum' }, desc: 'Süresi devam eden poliçeler (bitişi yaklaşanlar dahil)', kw: 'sigorta deprem poliçe geçerli' }),
+          L('dask-pasif', 'Pasif DASK Poliçeleri', { ds: 'dask', filter: (r) => !daskAktif(r), desc: 'Süresi dolmuş poliçeler', emptyText: 'Süresi dolmuş poliçe yok.', kw: 'sigorta deprem poliçe süresi dolan sona eren' }),
+          gmView('dask-olmayan', 'DASK Sigortası Olmayan Gayrimenkuller', (r) => r.mulkiyet === 'Banka Malı' && !r.arsiv && r.ihtiyacFazlasiDurum !== 'Satıldı' && !DB.dask.some((d) => String(d.gayrimenkulNo) === String(r.no) && daskAktif(d)), 'Geçerli DASK poliçesi bulunmayan banka malı taşınmazlar', 'sigortasız poliçesiz deprem'),
+        ], 'Zorunlu deprem sigortası poliçeleri'),
+        G('Detay Bilgiler', 'layers', [
+          L('gayrimenkul-bolumleri', 'Gayrimenkul Bölümleri', { ds: 'bolumler', chips: { key: 'durum' }, kw: 'kat bölüm kullanımları alan m2' }),
+          L('lokasyon-tarihleri', 'Lokasyon Açılış / Kapanış Tarihleri', { ds: 'lokasyon', chips: { key: 'durum' }, kw: 'şube açılış kapanış' }),
+          L('sube-reklam', 'Şube Reklam Bilgileri', { ds: 'reklam', chips: { key: 'isikli' }, kw: 'reklam tabela totem tabelalar' }),
           L('sabit-kiymetler', 'Sabit Kıymetler', { ds: 'sabitKiymet', chips: { key: 'kategori' }, kw: 'demirbaş envanter amortisman sabit kıymet raporu' }),
           L('yangin-yonetmeligi', 'Yangın Yönetmeliği Değerlendirmesi', { ds: 'yangin', isNew: true, kw: 'yangın yönetmelik 2007 2026 uygun değil sprinkler kaçış', desc: 'Şube yangın envanteri 2007 ve 2026 yönetmeliklerine göre değerlendirilir. “Yangın Değerlendirme” Excel dosyası aynı başlıklarla içe aktarılabilir.', chips: { key: 'durum26', test: (r, v) => YANGIN.evaluate(r).i26 === v, options: [{ value: 'UYGUN', label: '2026 Uygun' }, { value: 'UYGUN DEĞİL', label: '2026 Uygun Değil' }, { value: 'VERİ BEKLENİYOR', label: 'Veri Bekleniyor' }] } }),
-          L('sube-reklam', 'Şube Reklam ve Tabelalar', { ds: 'reklam', chips: { key: 'isikli' }, kw: 'reklam tabela totem' }),
-        ]),
-        G('Emlak Raporları', 'chart', [
-          L('gayrimenkul-raporlari', 'Gayrimenkul Genel Raporu', { report: 'gmGenel' }),
-          L('dagilim-raporu', 'İllere Göre Dağılım', { report: 'dagilim', kw: 'gayrimenkul dağılım raporu' }),
+        ], 'Bölüm, lokasyon, reklam, demirbaş ve yangın bilgileri'),
+        G('Gayrimenkul Raporları', 'chart', [
+          L('banka-mali-raporu', 'Banka Malı Gayrimenkul Raporu', { report: 'gmBanka', isNew: true, kw: 'mülk rapor' }),
+          L('kiralik-raporu', 'Kiralık Gayrimenkul Raporu', { report: 'gmKiralik', isNew: true, kw: 'kira gideri rapor malik' }),
+          L('gayrimenkul-raporlari', 'Gayrimenkul Genel Raporu', { report: 'gmGenel', kw: 'raporları' }),
+          L('dagilim-raporu', 'Gayrimenkul Dağılım Raporu', { report: 'dagilim', kw: 'illere göre dağılım' }),
           L('ozet-raporu', 'Gayrimenkul Özet Raporu', { report: 'ozet' }),
-          L('bina-sube-kullanim', 'Bina ve Şube Kullanım Alanları', { report: 'binaSube', kw: 'doluluk m2' }),
+          L('bina-sube-kullanim', 'Bina ve Şube Bazlı Kullanım Alanı', { report: 'binaSube', kw: 'doluluk m2 alanları' }),
         ]),
       ],
     },
@@ -606,14 +674,14 @@
 
   function recordDrawer(ds, r) {
     const cols = (COLS[ds] || []).filter((c) => !c.render || c.type);
-    const title = { faturalar: `Fatura ${r.no}`, talepler: `Talep ${r.talepNo}`, isEmirleri: `İş Emri ${r.isEmriNo}`, dask: `DASK ${r.policeNo}`, vergi: 'Vergi Ödemesi', tedarikciler: r.ad, tasinmaz: 'Taşınmaz Girişi', reklam: 'Reklam Bilgisi', lokasyon: r.ad, bolumler: 'Gayrimenkul Bölümü' }[ds] || 'Kayıt';
+    const title = { faturalar: `Fatura ${r.no}`, talepler: `Talep ${r.talepNo}`, isEmirleri: `İş Emri ${r.isEmriNo}`, dask: `DASK ${r.policeNo}`, vergi: 'Vergi Ödemesi', tedarikciler: r.ad, tasinmaz: 'Taşınmaz Girişi', reklam: 'Reklam Bilgisi', lokasyon: r.ad, bolumler: 'Gayrimenkul Bölümü', beyanlar: `Beyanname ${r.id}` }[ds] || 'Kayıt';
     const kv = (COLS[ds] || []).map((c) => { let v; if (c.render) v = c.render(r); else if (c.type === 'badge') v = badge(c.value ? c.value(r) : r[c.key]); else { const raw = c.value ? c.value(r) : r[c.key]; v = esc(c.type === 'date' ? fmtDate(raw) : c.type === 'money' ? fmtMoney(raw) : c.type === 'num' ? fmtNum(raw, c.dec ?? 2) : raw == null ? '' : raw); } return `<div><span>${esc(c.label)}</span><span>${v || '<span class="muted">—</span>'}</span></div>`; }).join('');
     let related = '';
     const gm = r.gayrimenkulNo && DB.get('gayrimenkuller', r.gayrimenkulNo);
     if (gm) related += `<li><span class="li-ic">${icon('building', 'sm')}</span><div class="li-t">${linkTo('gayrimenkuller', gm, gm.binaAdi)}<small>Gayrimenkul ${esc(gm.no)}</small></div></li>`;
     if (ds === 'faturalar') { const p = DB.get('projeler', r.projeKod); if (p) related += `<li><span class="li-ic">${icon('crane', 'sm')}</span><div class="li-t">${linkTo('projeler', p, p.ad)}<small>Proje ${esc(p.kod)}</small></div></li>`; }
     if (ds === 'talepler' || ds === 'isEmirleri') { const g = DB.gorevler.find((x) => x.talepNo === r.talepNo); if (g) related += `<li><span class="li-ic">${icon('clipboard', 'sm')}</span><div class="li-t">${linkTo('gorevler', g, g.gorevNo)}<small>Görev · ${esc(g.statu)}</small></div></li>`; const s = DB.subeler.find((x) => x.ad === r.sube); if (s) related += `<li><span class="li-ic">${icon('store', 'sm')}</span><div class="li-t">${linkTo('subeler', s, s.ad)}<small>Şube kartı</small></div></li>`; }
-    if (ds === 'reklam' || ds === 'lokasyon') { const s = DB.get('subeler', r.subeKod || r.kod); if (s) related += `<li><span class="li-ic">${icon('store', 'sm')}</span><div class="li-t">${linkTo('subeler', s, s.ad)}<small>Şube kartı</small></div></li>`; }
+    if (ds === 'reklam' || ds === 'lokasyon' || ds === 'beyanlar') { const s = DB.get('subeler', r.subeKod || r.kod); if (s) related += `<li><span class="li-ic">${icon('store', 'sm')}</span><div class="li-t">${linkTo('subeler', s, s.ad)}<small>Şube kartı</small></div></li>`; }
     if (ds === 'tedarikciler') { const gs = DB.gorevler.filter((g) => r.ad.startsWith(g.firma)); related += `<li><span class="li-ic">${icon('clipboard', 'sm')}</span><div class="li-t"><b>${gs.length}</b> görev<small>Ortalama puan: ${gs.filter((g) => g.puan).length ? fmtNum(sumBy(gs.filter((g) => g.puan), (g) => g.puan) / gs.filter((g) => g.puan).length, 1) : '—'}</small></div></li>`; }
     const body = `${ds === 'faturalar' ? faFlowHtml(r) : ''}<div class="kv one">${kv}</div>${related ? `<h4 style="margin:22px 0 8px">İlişkili kayıtlar</h4><div class="card"><ul class="list-plain">${related}</ul></div>` : ''}`;
     const foot = document.createElement('div'); foot.style.display = 'contents';
@@ -630,8 +698,9 @@
       else if (!canAssign(ie)) atamaNot = `<div class="notice" style="margin-top:14px">${icon('info', 'sm')}<span>İş emri <b>${esc(ie.isEmriSahibi)}</b> üzerinde. Firmaya görevi iş emri sahibi atar.</span></div>`;
     } else if (open && ds === 'talepler' && !ie) acts += `<button class="btn btn-primary" data-a="ustlen">${icon('send', 'sm')}İş emrini üstlen ve ata</button>`;
     if (ds === 'firmalar') acts = `<button class="btn" data-close>Kapat</button><button class="btn btn-primary" data-a="firma">${icon('edit', 'sm')}Düzenle</button>`;
+    if (ds === 'beyanlar') acts = `<button class="btn" data-close>Kapat</button>${r.durum !== 'Ödendi' ? `<button class="btn btn-success" data-a="by-odendi">${icon('check', 'sm')}Ödendi</button>` : ''}<button class="btn btn-primary" data-a="by-duz">${icon('edit', 'sm')}Düzenle</button>`;
     foot.innerHTML = acts;
-    const d = drawer({ title: esc(title), body: body + atamaNot, foot, icon: { faturalar: 'receipt', talepler: 'wrench', isEmirleri: 'clipboard', dask: 'umbrella', vergi: 'wallet', tedarikciler: 'truck', firmalar: 'truck' }[ds] || 'file' });
+    const d = drawer({ title: esc(title), body: body + atamaNot, foot, icon: { faturalar: 'receipt', talepler: 'wrench', isEmirleri: 'clipboard', dask: 'umbrella', vergi: 'wallet', beyanlar: 'wallet', tedarikciler: 'truck', firmalar: 'truck' }[ds] || 'file' });
     if (ds === 'faturalar') faTargetInit(d.el, 'fd');
     // Her kaydın Ekler ve Notlar bölümü
     if (window.EKLER && DB.KEYS[ds] && r[DB.KEYS[ds]] != null) d.el.querySelector('.modal-body').appendChild(EKLER.panel(ds, r[DB.KEYS[ds]]));
@@ -639,6 +708,8 @@
       const a = e.target.closest('[data-a]'); if (!a) return;
       if (ds === 'faturalar' && a.dataset.a.startsWith('fa-')) { if (a.dataset.a === 'fa-edit') d.close(); faDo(r, a.dataset.a, () => { d.close(); APP.rerender(); APP.refreshNav(); }, d.el); return; }
       if (['ata', 'ustlen', 'kapat', 'iptal', 'firma'].includes(a.dataset.a) && !can('talep')) { YETKI.deny('talep'); return; }
+      if (a.dataset.a === 'by-duz') { d.close(); beyanDialog(r, () => APP.rerender()); return; }
+      if (a.dataset.a === 'by-odendi') { if (!can('gayrimenkul')) { YETKI.deny('gayrimenkul'); return; } DB.update('beyanlar', r.id, { durum: 'Ödendi', odemeTarihi: TODAY }); d.close(); APP.undoToast(`<b>${esc(r.subeAdi)}</b> beyannamesi ödendi olarak işaretlendi`); APP.rerender(); return; }
       if (a.dataset.a === 'ata') { d.close(); assignDialog(ie.isEmriNo); return; }
       if (a.dataset.a === 'firma') { d.close(); firmaDialog(r); return; }
       if (a.dataset.a === 'ustlen') { const e2 = { isEmriNo: DB.nextIsEmriNo(), talepNo: r.talepNo, tarih: TODAY, sube: r.sube, firma: '', isEmriSahibi: ME.ad, yonlendiren: ME.ad, durum: 'Açık', kategori: r.kategori, konu: r.konu }; DB.add('isEmirleri', e2); d.close(); assignDialog(e2.isEmriNo); return; }
@@ -672,7 +743,7 @@
     if (leaf.href) { go(leaf.href); return; }
     const route = `#/m/${mid}/${lid}`;
     if (leaf.report) { renderReport(root, hit, route); return; }
-    const create = (leaf.ds && !leaf.rows ? `<button class="btn" data-rapor title="Bu sayfayı ekrandaki arama, durum ve sütun filtreleriyle günlük, haftalık veya aylık Excel raporu olarak zamanla">${icon('calendar', 'sm')}Raporu zamanla</button>` : '') + (leaf.create && !(leaf.create === 'fatura' && !can('fatura') && window.YETKI && !YETKI.canRequest('fatura')) ? `<button class="btn btn-primary" data-create="${leaf.create}">${icon('plus', 'sm')}${{ firma: 'Yeni Firma', fatura: 'Yeni Fatura Girişi', tedarikci: 'Yeni Tedarikçi' }[leaf.create] || 'Yeni talep'}</button>` : mid === 'satinalma' ? `<a class="btn btn-primary" href="#/sa/yeni">${icon('plus', 'sm')}Yeni Form Oluştur</a>` : '');
+    const create = (leaf.ds && !leaf.rows ? `<button class="btn" data-rapor title="Bu sayfayı ekrandaki arama, durum ve sütun filtreleriyle günlük, haftalık veya aylık Excel raporu olarak zamanla">${icon('calendar', 'sm')}Raporu zamanla</button>` : '') + (leaf.create && !(leaf.create === 'fatura' && !can('fatura') && window.YETKI && !YETKI.canRequest('fatura')) ? `<button class="btn btn-primary" data-create="${leaf.create}">${icon('plus', 'sm')}${{ firma: 'Yeni Firma', fatura: 'Yeni Fatura Girişi', tedarikci: 'Yeni Tedarikçi', beyan: 'Yeni Beyanname' }[leaf.create] || 'Yeni talep'}</button>` : mid === 'satinalma' ? `<a class="btn btn-primary" href="#/sa/yeni">${icon('plus', 'sm')}Yeni Form Oluştur</a>` : '');
     root.innerHTML = `${crumbs([{ label: 'Ana Sayfa', href: '#/' }, { label: mod.label }].concat(group ? [{ label: group }] : []))}
       <div class="page-head"><div><h1>${esc(leaf.label)} <span class="count-pill num" data-count>…</span>${leaf.isNew ? '<span class="badge violet plain">Yeni</span>' : ''}</h1>${leaf.desc ? `<div class="sub">${esc(leaf.desc)}</div>` : ''}</div><div class="actions">${starBtn(route, leaf.label, mod.icon)}<button class="icon-btn pin-btn ${APP.isPinned(route) ? 'on' : ''}" data-pin title="${APP.isPinned(route) ? 'Ana Sayfadan Kaldır' : 'Ana Sayfaya Ekle (ekrandaki filtreyle)'}" aria-label="Ana Sayfaya Ekle">${icon('home')}</button>${create}</div></div>
       <div data-grid></div>`;
@@ -693,10 +764,10 @@
     APP.setGrid(g);
     const pb = root.querySelector('[data-pin]'); if (pb) pb.onclick = () => { const on = APP.togglePin({ route, mid, lid, title: leaf.label, icon: mod.icon, filtre: g.snapshot() }); pb.classList.toggle('on', on); pb.title = on ? 'Ana Sayfadan Kaldır' : 'Ana Sayfaya Ekle (ekrandaki filtreyle)'; };
     const rb = root.querySelector('[data-rapor]'); if (rb) rb.onclick = () => RAPOR.planDialog(null, null, { sayfa: `${mid}/${lid}`, filtre: g.snapshot() });
-    const cb = root.querySelector('[data-create]'); if (cb) cb.onclick = () => (cb.dataset.create === 'firma' ? (can('firma') ? firmaDialog(null, () => { g.refresh(); }) : YETKI.deny('firma')) : cb.dataset.create === 'tedarikci' ? tedarikciDialog(() => { g.refresh(); }) : cb.dataset.create === 'fatura' ? faturaDialog(null, () => { g.refresh(); APP.refreshNav(); }) : APP.newTalep({ tip: cb.dataset.create === 'bankamatik' ? 'Bankamatik' : 'Hizmet Binası' }));
+    const cb = root.querySelector('[data-create]'); if (cb) cb.onclick = () => (cb.dataset.create === 'firma' ? (can('firma') ? firmaDialog(null, () => { g.refresh(); }) : YETKI.deny('firma')) : cb.dataset.create === 'beyan' ? beyanDialog(null, () => { g.refresh(); APP.refreshNav(); }) : cb.dataset.create === 'tedarikci' ? tedarikciDialog(() => { g.refresh(); }) : cb.dataset.create === 'fatura' ? faturaDialog(null, () => { g.refresh(); APP.refreshNav(); }) : APP.newTalep({ tip: cb.dataset.create === 'bankamatik' ? 'Bankamatik' : 'Hizmet Binası' }));
   }
   /* ---------------- CSV içe aktarma ---------------- */
-  const KEY_LABEL = { binalar: 'Bina No', subeler: 'Şube/Birim Kodu', gayrimenkuller: 'Gayrimenkul No', bolumler: 'Bölüm No', projeler: 'Proje Kodu', faturalar: 'Fatura No', talepler: 'Talep No', isEmirleri: 'İş Emri No', gorevler: 'Görev Numarası', satinAlma: 'Tal.No', dask: 'Poliçe No', vergi: 'Kayıt No', tedarikciler: 'Tedarikçi No', tasinmaz: 'Kayıt No', reklam: 'Kayıt No', yangin: 'Şube Kodu', sabitKiymet: 'Kayıt No', menkuller: 'Menkul No', lokasyon: 'Şube/Birim Kodu' };
+  const KEY_LABEL = { binalar: 'Bina No', subeler: 'Şube/Birim Kodu', gayrimenkuller: 'Gayrimenkul No', bolumler: 'Bölüm No', projeler: 'Proje Kodu', faturalar: 'Fatura No', talepler: 'Talep No', isEmirleri: 'İş Emri No', gorevler: 'Görev Numarası', satinAlma: 'Tal.No', dask: 'Poliçe No', vergi: 'Kayıt No', tedarikciler: 'Tedarikçi No', tasinmaz: 'Kayıt No', reklam: 'Kayıt No', yangin: 'Şube Kodu', sabitKiymet: 'Kayıt No', menkuller: 'Menkul No', lokasyon: 'Şube/Birim Kodu', beyanlar: 'Beyan No' };
   function parseCell(c, v) {
     v = String(v == null ? '' : v).trim();
     if (!v) return '';
@@ -856,7 +927,7 @@
       tabs: [
         { label: 'Ana Bilgiler', render: (h) => { const wrap = el('<div class="grid g-main"><div data-ed></div><div class="stack" data-side></div></div>'); h.appendChild(wrap); editable(wrap.querySelector('[data-ed]'), { ds: 'gayrimenkuller', id: no, rec: g, sections: [
           { title: 'Gayrimenkul Genel Bilgileri', icon: 'info', fields: [{ k: 'no', l: 'Gayrimenkul No', ro: true }, { k: 'gmStatu', l: 'GM Statü', t: 'select', o: ['Aktif', 'Pasif'] }, { k: 'binaAdi', l: 'Bina Adı', req: true }, { k: 'tur', l: 'Bina Türü', t: 'select', o: ['Hizmet Binası', 'Lojman', 'Diğer'], req: true }, { k: 'mulkiyet', l: 'Mülkiyet Durumu', t: 'select', o: ['Banka Malı', 'Kiralık'], req: true }, { k: 'lokasyonGrubu', l: 'Lokasyon Grubu' }, { k: 'sorumluSube', l: 'Sorumlu Şube', req: true }, { k: 'bolge', l: 'Bölge', ro: true }, { k: 'il', l: 'İl', ro: true }, { k: 'ilce', l: 'İlçe', ro: true }, { k: 'adres', l: 'Adres', t: 'textarea', span: true }, { k: 'mahalle', l: 'Mahalle' }, { k: 'atmLokasyonNo', l: 'Bankamatik Lokasyon No' }, { k: 'lat', l: 'Koordinat (Enlem)', t: 'num' }, { k: 'lng', l: 'Koordinat (Boylam)', t: 'num' }] },
-          { title: 'Gayrimenkul Detay Bilgileri', icon: 'layers', fields: [{ k: 'kullanim', l: 'Gayrimenkul Kullanım Durumu', t: 'select', o: ['Kullanımda', 'Boş', 'Tadilatta', 'Tahliye Edildi', 'Kiraya Verildi'], req: true }, { k: 'kullanimaGecis', l: 'Kullanıma Geçiş Tarihi', t: 'date' }, { k: 'yapimYili', l: 'Yapım Yılı', t: 'num' }, { k: 'insaatTuru', l: 'İnşaatın Türü', t: 'select', o: ['Betonarme', 'Yığma', 'Çelik', 'Betonarme Karkas'] }, { k: 'insaatSinifi', l: 'İnşaatın Sınıfı', t: 'select', o: ['3A', '3B', '4A', '4C', '5A'] }, { k: 'binaTipi', l: 'Bina Tipi', t: 'select', o: ['Kat Kullanımlı', 'Müstakil', 'AVM İçi', 'Plaza Katı'] }, { k: 'ihtiyacFazlasi', l: 'İhtiyaç Fazlası', t: 'bool' }, { k: 'ihtiyacFazlasiDurum', l: 'İhtiyaç Fazlası Taşınmaz Durumu', t: 'select', o: ['Satılabilir', 'İGYB Satılamaz', 'Satış Sürecinde'], empty: true }, { k: 'arsiv', l: 'Arşiv', t: 'bool', ro: true }, { k: 'altKira', l: 'Alt Kira Var Mı?', t: 'bool' }, { k: 'depremIvme', l: 'Deprem İvme Değeri (g)', t: 'num' }, { k: 'takyidat', l: 'Takyidat Durumu', t: 'select', o: ['Yok', 'Var'] }, { k: 'uavt', l: 'UAVT' }, { k: 'zeminId', l: 'Zemin Id' }, { k: 'aciklama', l: 'Detay Bilgileri Açıklama', t: 'textarea', span: true }] },
+          { title: 'Gayrimenkul Detay Bilgileri', icon: 'layers', fields: [{ k: 'kullanim', l: 'Gayrimenkul Kullanım Durumu', t: 'select', o: ['Kullanımda', 'Boş', 'Tadilatta', 'Tahliye Edildi', 'Kiraya Verildi'], req: true }, { k: 'kullanimaGecis', l: 'Kullanıma Geçiş Tarihi', t: 'date' }, { k: 'yapimYili', l: 'Yapım Yılı', t: 'num' }, { k: 'insaatTuru', l: 'İnşaatın Türü', t: 'select', o: ['Betonarme', 'Yığma', 'Çelik', 'Betonarme Karkas'] }, { k: 'insaatSinifi', l: 'İnşaatın Sınıfı', t: 'select', o: ['3A', '3B', '4A', '4C', '5A'] }, { k: 'binaTipi', l: 'Bina Tipi', t: 'select', o: ['Kat Kullanımlı', 'Müstakil', 'AVM İçi', 'Plaza Katı'] }, { k: 'ihtiyacFazlasi', l: 'İhtiyaç Fazlası', t: 'bool' }, { k: 'ihtiyacFazlasiDurum', l: 'İhtiyaç Fazlası Taşınmaz Durumu', t: 'select', o: ['Satılabilir', 'İGYB Satılamaz', 'Satış Sürecinde', 'Satıldı'], empty: true }, { k: 'arsiv', l: 'Arşiv', t: 'bool', ro: true }, { k: 'altKira', l: 'Alt Kira Var Mı?', t: 'bool' }, { k: 'depremIvme', l: 'Deprem İvme Değeri (g)', t: 'num' }, { k: 'takyidat', l: 'Takyidat Durumu', t: 'select', o: ['Yok', 'Var'] }, { k: 'uavt', l: 'UAVT' }, { k: 'zeminId', l: 'Zemin Id' }, { k: 'aciklama', l: 'Detay Bilgileri Açıklama', t: 'textarea', span: true }] },
           { title: 'Tapu Bilgileri', icon: 'file', closed: true, fields: [{ k: 'tapuNo', l: 'Tapu Taşınmaz No' }, { k: 'pafta', l: 'Pafta' }, { k: 'ada', l: 'Ada' }, { k: 'parsel', l: 'Parsel' }, { k: 'mevki', l: 'Mevkii' }, { k: 'cadde', l: 'Cadde' }] },
         ] }); wrap.querySelector('[data-side]').appendChild(mapCard(g.lat, g.lng, g.binaAdi)); } },
         { label: 'Malik / Satıcı', count: g.malikler.length, render: (h) => { const draw = () => { h.innerHTML = ''; const t = miniTable([{ l: 'Malik / Satıcı', f: (m) => `<b>${esc(m.ad)}</b>` }, { l: 'Ortaklık Payı', f: (m) => esc(m.pay) }, { l: 'Vergi Durumu', f: (m) => esc(m.vergi) }, { l: 'Aktif', f: (m) => (m.aktif ? badge('Aktif') : badge('Pasif')) }, { l: 'Malik Olma Başlangıç', f: (m) => fmtDate(m.baslangic) }, { l: '', f: (m, i) => '' }], g.malikler); h.appendChild(card('Malik / Satıcı', t, { flush: true, actions: `<button class="btn btn-sm" data-add>${icon('plus', 'sm')}Ekle</button><button class="btn btn-sm" data-xl>${icon('download', 'sm')}Excel'e gönder</button>` })); h.querySelector('[data-xl]').onclick = () => UI.exportCSV(`${no}-malikler`, [{ key: 'ad', label: 'Malik' }, { key: 'pay', label: 'Pay' }, { key: 'vergi', label: 'Vergi' }, { key: 'baslangic', label: 'Başlangıç', type: 'date' }], g.malikler); h.querySelector('[data-add]').onclick = () => { const f = document.createElement('div'); f.style.display = 'contents'; f.innerHTML = '<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>Ekle</button>'; const m = modal({ title: 'Malik / Satıcı ekle', icon: 'users', body: `<div class="form-grid"><div class="field span-2"><label>Malik / Satıcı <span class="req">*</span></label><input class="input" id="mAd"></div><div class="field"><label>Ortaklık payı (x/y)</label><input class="input" id="mPay" value="1/1"></div><div class="field"><label>Vergi durumu</label><select class="select" id="mVergi"><option>Stopaj</option><option>BSMV</option><option>KDV</option></select></div><div class="field"><label>Başlangıç tarihi</label><input class="input" type="date" id="mBas" value="${TODAY}"></div></div>`, foot: f }); f.querySelector('[data-ok]').onclick = () => { const ad = m.el.querySelector('#mAd').value.trim(); if (!ad) { m.el.querySelector('#mAd').classList.add('invalid'); return; } const list = g.malikler.concat([{ ad, pay: m.el.querySelector('#mPay').value, vergi: m.el.querySelector('#mVergi').value, aktif: true, baslangic: m.el.querySelector('#mBas').value }]); DB.update('gayrimenkuller', no, { malikler: list }); m.close(); toast('Malik eklendi'); draw(); }; }; }; draw(); } },
@@ -914,7 +985,7 @@
     const bol = DB.bolumler.filter((x) => x.birimKodu === kod); const tal = DB.talepler.filter((t) => t.subeKod === kod); const gor = DB.gorevler.filter((g) => g.servis === s.ad);
     const isikli = sumBy(s.reklamlar.filter((r) => r.isikli === 'Işıklı'), (r) => r.beyan); const isiksiz = sumBy(s.reklamlar.filter((r) => r.isikli !== 'Işıklı'), (r) => r.beyan);
     detailPage(root, {
-      route: `#/r/sube/${kod}`, ic: 'store', initial: { sabit: 4, plan: 5, yangin: 6 }[params.tab] || 0, title: `${kod} · ${s.ad}`, favTitle: s.ad,
+      route: `#/r/sube/${kod}`, ic: 'store', initial: { foto: 1, sabit: 5, plan: 6, yangin: 7 }[params.tab] || 0, title: `${kod} · ${s.ad}`, favTitle: s.ad,
       crumbs: [{ label: 'Ana Sayfa', href: '#/' }, { label: 'Emlak Yönetimi', href: '#/m/emlak/sube-kartlari' }, { label: 'Şube Kartları', href: '#/m/emlak/sube-kartlari' }, { label: kod }],
       meta: `<span class="tag">${esc(s.tip)}</span>${badge(s.aktif ? 'Aktif' : 'Kapalı', s.aktif ? 'success' : 'danger')}${badge(s.mulkiyet)}${s.konsept ? `<span class="tag">Konsept ${esc(s.konsept)}</span>` : ''}<span>${icon('pin', 'sm')} ${esc(s.ilce)}/${esc(s.il)}</span>`,
       actions: `${b ? `<a class="btn" href="#/r/bina/${b.id}">${icon('building', 'sm')}Bina kartı</a>` : ''}<button class="btn btn-primary" data-newtalep>${icon('plus', 'sm')}Talep oluştur</button>`,
@@ -925,6 +996,7 @@
           { title: 'Adres Bilgileri', icon: 'pin', fields: [{ k: 'il', l: 'İl', ro: true }, { k: 'ilce', l: 'İlçe', ro: true }, { k: 'adres', l: 'Adres', t: 'textarea', span: true }] },
           { title: 'Mimari Bilgiler', icon: 'building', fields: [{ k: 'konsept', l: 'Konsept Tipi', t: 'select', o: ['SŞT', 'SŞT_D', 'ŞDP', 'ŞDP_D', 'TCYT', 'Özel', 'SŞT_Oturmalı'], empty: true }, { k: 'sonTadilat', l: 'Son Tadilat Tarihi', t: 'date' }, { k: 'sorumluMimar', l: 'Sorumlu Mimar', t: 'select', o: DB.MIMARLAR, empty: true }, { k: 'kasaOdasi', l: 'Kasa Odası', t: 'select', o: ['Zırhlı', 'Zırhsız'] }, { k: 'girisKapisi', l: 'Şube/Birim Giriş Kapısı Yönü', t: 'select', o: ['İçeri', 'Dışarı'] }, { k: 'calismaRuhsati', l: 'Çalışma Ruhsatı', t: 'yn', o: ['Evet', 'Hayır', 'Veri Yok'] }, { k: 'kiralikKasa', l: 'Kiralık Kasa Odası', t: 'bool' }, { k: 'kepenk', l: 'Kepenk', t: 'bool' }, { k: 'kursunGecirmezCam', l: 'Kurşun Geçirmez Cam', t: 'bool' }, { k: 'acilKacisKapisi', l: 'Acil Durum Kaçış Kapısı', t: 'bool' }, { k: 'acilKacisPenceresi', l: 'Acil Durum Kaçış Penceresi', t: 'bool' }, { k: 'aciklama', l: 'Açıklama', t: 'textarea', span: true }] },
         ] }); w.querySelector('[data-side]').appendChild(mapCard(s.lat, s.lng, s.ad)); } },
+        { label: 'Şube Fotoğrafları', count: EKLER.fotoCount('subeler', kod), render: (h) => h.appendChild(EKLER.fotoPanel('subeler', kod, { readOnly: !can('binaSube'), onChange: () => { const tc = root.querySelector('.tabs [data-tab="1"] .tcount'); if (tc) tc.textContent = EKLER.fotoCount('subeler', kod); kapakYaz(root, kod); } })) },
         { label: 'Erişilebilirlik', render: (h) => {
           const items = ACC.map(([k, l, pos]) => { const v = s[k]; const st = !v || v === 'Veri Yok' ? 'na' : (v === 'Var') === pos ? 'ok' : 'no'; return { k, l, v: v || 'Veri Yok', st }; });
           const miss = items.filter((x) => x.st === 'no');
@@ -940,7 +1012,12 @@
         { label: 'Talepler & Görevler', count: tal.length, render: (h) => { h.appendChild(card('Talepler', miniTable([{ l: 'Talep No', f: (r) => `<span class="cell-link">${esc(r.talepNo)}</span>` }, { l: 'Tarih', f: (r) => fmtDate(r.tarih) }, { l: 'Konu', f: (r) => esc(r.konu) }, { l: 'Öncelik', f: (r) => badge(r.oncelik) }, { l: 'Durum', f: (r) => badge(r.durum) }], tal.slice(0, 30), { onRow: (r) => recordDrawer('talepler', r) }), { flush: true })); h.appendChild(el('<div style="height:16px"></div>')); h.appendChild(card('Görevler', miniTable([{ l: 'Görev No', f: (r) => `<span class="cell-link">${esc(r.gorevNo)}</span>` }, { l: 'Firma', f: (r) => esc(r.firma) }, { l: 'Statü', f: (r) => badge(r.statu) }, { l: 'Hedef', f: (r) => hedefCell(r) }, { l: 'Hakediş', right: true, f: (r) => fmtMoney(r.hakedis) }], gor.slice(0, 30), { onRow: (r) => go(`#/r/gorev/${r.gorevNo}`) }), { flush: true })); } },
       ],
     });
-    root.querySelector('[data-newtalep]').onclick = () => APP.newTalep({ sube: s.ad });
+    root.querySelector('[data-newtalep]').onclick = () => APP.newTalep({ sube: s.ad }); kapakYaz(root, kod);
+  }
+  // Kapak fotoğrafı şube kartı başlığındaki simgenin yerinde görünür
+  async function kapakYaz(root, kod) {
+    const d = root.querySelector('.detail-icon'); if (!d) return; const u = await EKLER.kapakUrl('subeler', kod); if (d._u) URL.revokeObjectURL(d._u); d._u = u;
+    if (u) { d.innerHTML = `<img src="${u}" alt="Şube kapak fotoğrafı">`; d.classList.add('foto'); } else { d.innerHTML = icon('store', 'lg'); d.classList.remove('foto'); }
   }
 
   /* ---------------- Proje zaman çizelgesi, tadilat programı ve tadilat maili ----------------
@@ -1411,6 +1488,22 @@
   }
   const kpiRow = (html) => el(`<div class="grid g-4">${html}</div>`);
   const row2 = (...cards) => { const w = el('<div class="grid g-2"></div>'); cards.forEach((c) => w.appendChild(c)); return w; };
+  // Banka malı ve kiralık gayrimenkul raporları aynı düzende: özet, dağılımlar, öne çıkanlar ve tam liste
+  function gmMulkRapor(h, mul) {
+    const kira = mul === 'Kiralık'; const all = DB.gayrimenkuller.filter((g) => !g.arsiv && g.mulkiyet === mul && g.ihtiyacFazlasiDurum !== 'Satıldı');
+    const alan = sumBy(all, (g) => Number(g.alan) || 0); const topKira = sumBy(all, (g) => Number(g.kiraBedeli) || 0);
+    const sigortali = new Set(DB.dask.filter(daskAktif).map((d) => String(d.gayrimenkulNo))); const sig = all.filter((g) => sigortali.has(String(g.no))).length;
+    h.appendChild(kpiRow(kpi(kira ? 'Kiralık gayrimenkul' : 'Banka malı gayrimenkul', fmtInt(all.length), { ic: kira ? 'key' : 'shield' }) + kpi('Toplam alan', `${fmtInt(Math.round(alan))} m²`, { ic: 'layers' })
+      + (kira ? kpi('Aylık kira', fmtMoney(topKira), { ic: 'wallet', tone: 'warning', foot: `Yıllık ${fmtMoney(topKira * 12)}` }) + kpi('Ortalama kira / m²', fmtMoney(alan ? topKira / alan : 0), { ic: 'chart' })
+        : kpi('Geçerli DASK poliçesi', `%${all.length ? Math.round((sig / all.length) * 100) : 0}`, { ic: 'umbrella', tone: sig < all.length ? 'warning' : 'success', foot: `${fmtInt(all.length - sig)} taşınmaz sigortasız`, href: '#/m/emlak/dask-olmayan' }) + kpi('İhtiyaç fazlası', fmtInt(all.filter((g) => g.ihtiyacFazlasi).length), { ic: 'archive', tone: 'warning', href: '#/m/emlak/ihtiyac-fazlasi' }))));
+    h.appendChild(row2(card('Kullanım durumu', UI.donut(groupCount(all, (g) => g.kullanim).map((x) => ({ ...x, color: KUL_COLOR[x.label] })))), card('Bina türü', UI.donut(groupCount(all, (g) => g.tur)))));
+    h.appendChild(row2(card('İllere göre adet (ilk 10)', UI.hbar(groupCount(all, (g) => DB.trTitle(g.il)).slice(0, 10).map((x) => ({ ...x, metric: 'Gayrimenkul' })))), kira ? card('İllere göre aylık kira (ilk 10)', UI.hbar(groupSum(all, (g) => DB.trTitle(g.il), (g) => Number(g.kiraBedeli) || 0).slice(0, 10).map((x) => ({ ...x, metric: 'Aylık kira' })), { fmt: fmtMoney })) : card('İllere göre alan (m², ilk 10)', UI.hbar(groupSum(all, (g) => DB.trTitle(g.il), (g) => Number(g.alan) || 0).slice(0, 10).map((x) => ({ ...x, metric: 'm²' })), { fmt: (v) => fmtInt(Math.round(v)) }))));
+    const cols = [{ l: 'No', f: (r) => `<span class="cell-link">${esc(r.no)}</span>` }, { l: 'Bina', f: (r) => esc(r.binaAdi) }, { l: 'İl', f: (r) => esc(DB.trTitle(r.il)) }, { l: 'Bina Türü', f: (r) => esc(r.tur) }, { l: 'Kullanım', f: (r) => badge(r.kullanim) }, { l: 'Alan (m²)', right: true, f: (r) => fmtNum(r.alan) }].concat(kira ? [{ l: 'Malik', f: (r) => esc(((r.malikler || [])[0] || {}).ad || '') }, { l: 'Aylık Kira', right: true, f: (r) => fmtMoney(r.kiraBedeli) }] : [{ l: 'DASK', f: (r) => (sigortali.has(String(r.no)) ? badge('Var', 'success') : badge('Yok', 'danger')) }]);
+    const rows = all.slice().sort((a, b) => (kira ? (Number(b.kiraBedeli) || 0) - (Number(a.kiraBedeli) || 0) : (Number(b.alan) || 0) - (Number(a.alan) || 0))); const N = 60;
+    const tb = card(`${kira ? 'Kirası' : 'Alanı'} en yüksek gayrimenkuller${rows.length > N ? ` (ilk ${N} / ${fmtInt(rows.length)})` : ''}`, miniTable(cols, rows.slice(0, N), { onRow: (r) => go(`#/r/gm/${r.no}`) }), { flush: true, actions: `<button class="btn btn-sm" data-xl>${icon('download', 'sm')}Excel'e Gönder</button>` });
+    tb.querySelector('[data-xl]').onclick = () => UI.exportCSV(`${mul} Gayrimenkul Raporu`, COLS.gayrimenkuller.map((c2) => ({ ...c2, hidden: false })), rows);
+    h.appendChild(tb);
+  }
   const REPORTS = {
     gmGenel(h) {
       const all = DB.gayrimenkuller.filter((g) => !g.arsiv);
@@ -1418,6 +1511,8 @@
       h.appendChild(row2(card('İllere göre dağılım (ilk 12)', UI.hbar(groupCount(all, (g) => UI.trTitle ? g.il : g.il).slice(0, 12).map((x) => ({ ...x, label: DB.trTitle(x.label), metric: 'Gayrimenkul' })))), card('Kullanım durumu', UI.donut(groupCount(all, (g) => g.kullanim).map((x) => ({ ...x, color: KUL_COLOR[x.label] }))))));
       h.appendChild(row2(card('Mülkiyet durumu', UI.donut(groupCount(all, (g) => g.mulkiyet))), card('Bina türü', UI.donut(groupCount(all, (g) => g.tur)))));
     },
+    gmBanka(h) { gmMulkRapor(h, 'Banka Malı'); },
+    gmKiralik(h) { gmMulkRapor(h, 'Kiralık'); },
     dagilim(h) {
       const all = DB.gayrimenkuller.filter((g) => !g.arsiv); const turler = ['Hizmet Binası', 'Lojman', 'Diğer'];
       const iller = groupCount(all, (g) => g.il).map((x) => x.label);

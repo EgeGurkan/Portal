@@ -247,7 +247,7 @@
         alan: b.toplamAlan / n, kiraBedeli: mul === 'Kiralık' ? ri(25, 420) * 1000 : 0, aciklama: '',
         malikler: mul === 'Kiralık' ? [{ ad: person(), pay: '1/1', vergi: 'Stopaj', aktif: true, baslangic: iso(new Date(ri(2005, Y - 1), ri(0, 11), 1)) }] : [{ ad: 'Banka (Kurum Mülkü)', pay: '1/1', vergi: 'BSMV', aktif: true, baslangic: iso(new Date(ri(1970, 2015), 0, 1)) }],
       });
-      if (gayrimenkuller[gayrimenkuller.length - 1].ihtiyacFazlasi) { const g = gayrimenkuller[gayrimenkuller.length - 1]; g.ihtiyacFazlasiDurum = pick(['Satılabilir', 'İGYB Satılamaz', 'Satış Sürecinde']); g.aciklama = pick(['Kamulaştırma için ifraz', 'Satış değerlendirmesinde', 'Ekspertiz bekleniyor']); }
+      if (gayrimenkuller[gayrimenkuller.length - 1].ihtiyacFazlasi) { const g = gayrimenkuller[gayrimenkuller.length - 1]; g.ihtiyacFazlasiDurum = pick(['Satılabilir', 'İGYB Satılamaz', 'Satış Sürecinde', 'Satıldı']); g.aciklama = pick(['Kamulaştırma için ifraz', 'Satış değerlendirmesinde', 'Ekspertiz bekleniyor']); }
     }
   });
   // gayrimenkule sorumlu şube ata
@@ -656,9 +656,28 @@
   const MK = [['Gişe Bankosu', 'Mobilya'], ["3'lü Bekleme Koltuğu", 'Mobilya'], ['Çalışma Masası', 'Mobilya'], ['Dosya Dolabı', 'Mobilya'], ['Masaüstü Bilgisayar', 'Bilgi İşlem'], ['Monitör 24"', 'Bilgi İşlem'], ['Yazıcı', 'Bilgi İşlem'], ['Sıra Matik Cihazı', 'Bilgi İşlem'], ['Para Sayma Makinesi', 'Bankacılık Ekipmanı'], ['Bankamatik Kabini', 'Bankacılık Ekipmanı'], ['Güvenlik Kamerası', 'Güvenlik'], ['Alarm Paneli', 'Güvenlik'], ['UPS 3 kVA', 'Elektrik'], ['LED Panel Armatür', 'Elektrik'], ['Split Klima İç Ünite', 'Mekanik'], ['Cephe Tabelası', 'Reklam / Tabela'], ['Totem', 'Reklam / Tabela']];
   const menkuller = []; let mkNo = 2026000100; const mkSube = subeler.filter((x) => x.tip === 'ŞUBE');
   ['TUTOM', 'ATOM', 'Kule'].forEach((depo) => { const n = ri(18, 28); for (let k = 0; k < n; k++) { const it = pick(MK); const gitti = chance(0.15); const s = gitti ? pick(mkSube) : null; menkuller.push({ menkulNo: String(mkNo += ri(1, 37)), ad: it[0], kategori: it[1], depo, adet: it[1] === 'Mobilya' ? ri(1, 6) : 1, konum: `${'ABCDE'[ri(0, 4)]}-${ri(1, 30)}`, durum: gitti ? 'Şubeye Gönderildi' : wpick([['Depoda', 90], ['Hurda', 10]]), subeKod: s ? s.kod : '', subeAdi: s ? s.ad : '', eklenme: iso(addDays(TODAY, -ri(5, 400))), ekleyen: 'Sistem', not: '' }); } });
+  /* İlan ve reklam beyannameleri: şube tabelası ve bankamatik reklam alanı için her yıl belediyeye verilir.
+     Tutar ve durum, kayıt numarasından türetilir (rastgele sıra bozulmasın diye üreteç kullanılmaz). */
+  const beyanlar = [];
+  {
+    const kr = (t) => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 1000) / 1000; };
+    const bmBina = new Set(gayrimenkuller.filter((g) => g.atmLokasyonNo).map((g) => g.binaId));
+    subeler.filter((s) => s.tip === 'ŞUBE' && s.aktif).forEach((s) => {
+      const sAlan = s.reklamlar.reduce((t, r) => t + (Number(r.beyan) || 0), 0);
+      [['Şube', 'S', sAlan], ['Bankamatik', 'B', 2.4]].forEach(([tur, k, alan]) => {
+        if (tur === 'Bankamatik' && !bmBina.has(s.binaId)) return;
+        [Y - 2, Y - 1, Y].forEach((yil) => {
+          const id = `BYN-${yil}-${s.kod}-${k}`; const x = kr(id); if (x > (yil === Y ? 0.86 : 0.97)) return;
+          const tarih = `${yil}-01-${pad(5 + Math.floor(kr(`${id}t`) * 24))}`; const odendi = yil < Y || kr(`${id}o`) < 0.7;
+          beyanlar.push({ id, yil, tur, subeKod: s.kod, subeAdi: s.ad, il: s.il, ilce: s.ilce, belediye: `${trTitle(s.ilce || s.il)} Belediyesi`, alan: +Number(alan).toFixed(2), tutar: Math.round(alan * (60 + kr(`${id}m`) * 90)), beyanTarihi: tarih, odemeTarihi: odendi ? iso(addDays(new Date(`${tarih}T12:00`), 3 + Math.floor(kr(`${id}g`) * 20))) : '', durum: odendi ? 'Ödendi' : 'Ödeme Bekliyor', aciklama: '' });
+        });
+      });
+    });
+    beyanlar.sort((a, b) => b.yil - a.yil || (a.id < b.id ? -1 : 1));
+  }
   const ekler = []; // kayıtlara eklenen notlar ve ek dokümanlar (dosya içerikleri IndexedDB'de)
-  const DS = { kullanicilar, ekler, sabitKiymet, yangin, menkuller, yetkiTalepleri, notlar, atolyeler, degisiklikler, binalar, subeler, gayrimenkuller, bolumler, projeler, faturalar, talepler, isEmirleri, gorevler, firmalar, satinAlma, dask, vergi, tedarikciler, tasinmaz, reklam, lokasyon };
-  const KEYS = { kullanicilar: 'sicil', yetkiTalepleri: 'id', ekler: 'id', sabitKiymet: 'id', yangin: 'subeKod', menkuller: 'menkulNo', notlar: 'id', atolyeler: 'id', degisiklikler: 'id', binalar: 'id', subeler: 'kod', gayrimenkuller: 'no', bolumler: 'id', projeler: 'kod', faturalar: 'no', talepler: 'talepNo', isEmirleri: 'isEmriNo', gorevler: 'gorevNo', firmalar: 'id', satinAlma: 'talNo', dask: 'policeNo', vergi: 'id', tedarikciler: 'id', tasinmaz: 'id', reklam: 'id', lokasyon: 'kod' };
+  const DS = { kullanicilar, ekler, sabitKiymet, yangin, menkuller, yetkiTalepleri, notlar, atolyeler, degisiklikler, binalar, subeler, gayrimenkuller, bolumler, projeler, faturalar, talepler, isEmirleri, gorevler, firmalar, satinAlma, dask, vergi, tedarikciler, tasinmaz, reklam, lokasyon, beyanlar };
+  const KEYS = { kullanicilar: 'sicil', yetkiTalepleri: 'id', ekler: 'id', sabitKiymet: 'id', yangin: 'subeKod', menkuller: 'menkulNo', notlar: 'id', atolyeler: 'id', degisiklikler: 'id', binalar: 'id', subeler: 'kod', gayrimenkuller: 'no', bolumler: 'id', projeler: 'kod', faturalar: 'no', talepler: 'talepNo', isEmirleri: 'isEmriNo', gorevler: 'gorevNo', firmalar: 'id', satinAlma: 'talNo', dask: 'policeNo', vergi: 'id', tedarikciler: 'id', tasinmaz: 'id', reklam: 'id', lokasyon: 'kod', beyanlar: 'id' };
 
   // Eksik alanlı (içe aktarılmış) kayıtların ekranları bozmaması için zorunlu alanları tamamla
   const ARR_FIELDS = { subeler: ['reklamlar'], binalar: ['katlar'], gayrimenkuller: ['malikler'], satinAlma: ['kalemler', 'tarihce'], gorevler: ['yorumlar'], projeler: ['zaman'] };
@@ -678,7 +697,7 @@
   }
   // Excel'den eksik sütunla eklenen kayıtlar: bilinen metin alanları boş, tutar / oran alanları 0 sayılır (ekranda NaN / undefined çıkmaz)
   const SIFIR = new Set(['butce', 'gerceklesen', 'ilerleme', 'm2', 'hakedis', 'tutar', 'kdv', 'toplam', 'prim', 'alan', 'toplamAlan', 'ortakAlan', 'aktifIs', 'ciro']);
-  const TAMAMLA = new Set(['projeler', 'gorevler', 'subeler', 'binalar', 'gayrimenkuller', 'satinAlma', 'faturalar', 'talepler', 'isEmirleri', 'dask', 'vergi', 'firmalar', 'tedarikciler', 'bolumler']);
+  const TAMAMLA = new Set(['projeler', 'gorevler', 'subeler', 'binalar', 'gayrimenkuller', 'satinAlma', 'faturalar', 'talepler', 'isEmirleri', 'dask', 'vergi', 'firmalar', 'tedarikciler', 'bolumler', 'beyanlar']);
   const alanlar = {};
   function tamamla(ds, r) {
     if (!DEMO || !TAMAMLA.has(ds) || !DEMO[ds] || !DEMO[ds].length) return;
@@ -749,6 +768,11 @@
       const all = await tx('readonly', (st) => st.getAll());
       const keys = await tx('readonly', (st) => st.getAllKeys());
       keys.forEach((k, i) => { if (k === 'meta') meta = all[i]; else if (String(k).startsWith('ds:')) { const n = k.slice(3); if (DS[n] && Array.isArray(all[i])) { DS[n].length = 0; all[i].forEach((r) => DS[n].push(normalize(n, r))); } } });
+      // Örnek veri yeni bir listeden önce yüklendiyse o listenin örnek kayıtları da eklenir (gerçek veriye dokunulmaz)
+      if (!keys.includes('ds:beyanlar') && DS.subeler.length) {
+        const ad = new Map(DEMO.subeler.map((s) => [String(s.kod), s.ad]));
+        if (DS.subeler.every((s) => ad.get(String(s.kod)) === s.ad)) { DEMO.beyanlar.forEach((r) => DS.beyanlar.push(normalize('beyanlar', { ...r }))); markDirty('beyanlar'); }
+      }
     } catch (e) { console.error('IndexedDB açılamadı', e); }
     return hasData();
   }
@@ -792,15 +816,17 @@
     if (!group) { group = { ops: [], t: Date.now() }; undoStack.push(group); if (undoStack.length > 30) undoStack.shift(); queueMicrotask(() => { group = null; }); }
     group.ops.push(op);
   }
+  // Uyarı modülüne haber verir (geri almada kaynak 'Geri Al' olur; bekleyen mail güncel değere göre yeniden hesaplanır)
+  const duyur = (ds, id, tur, prev) => window.dispatchEvent(new CustomEvent('db:change', { detail: { ds, id: String(id), tur, prev: prev || {}, kaynak: auditSrc } }));
   function update(ds, id, patch) {
     const r = get(ds, id); if (!r) return null; if (!replaying && window.KILIT && KILIT.engel(ds, id)) return null; // başkasının düzenlediği kayıt
     const prev = {}; let changed = false;
     Object.keys(patch).forEach((k) => { if (sv(r[k]) !== sv(patch[k])) { prev[k] = r[k] === undefined ? null : JSON.parse(JSON.stringify(r[k])); audit(ds, id, k, r[k], patch[k]); changed = true; } });
     Object.assign(r, patch); compute(ds, r); markDirty(ds);
-    if (changed) rec({ t: 'u', ds, id: String(id), prev });
+    if (changed) { rec({ t: 'u', ds, id: String(id), prev }); duyur(ds, id, 'u', prev); }
     return r;
   }
-  function add(ds, rec0) { compute(ds, rec0); DS[ds].unshift(rec0); markDirty(ds); const id = rec0[KEYS[ds]]; audit(ds, id, '(kayıt)', '', 'Eklendi'); rec({ t: 'a', ds, id: String(id) }); return rec0; }
+  function add(ds, rec0) { compute(ds, rec0); DS[ds].unshift(rec0); markDirty(ds); const id = rec0[KEYS[ds]]; audit(ds, id, '(kayıt)', '', 'Eklendi'); rec({ t: 'a', ds, id: String(id) }); duyur(ds, id, 'a'); return rec0; }
   function remove(ds, id) { if (!replaying && window.KILIT && KILIT.engel(ds, id)) return false; const i = DS[ds].findIndex((r) => String(r[KEYS[ds]]) === String(id)); if (i < 0) return false; const [old] = DS[ds].splice(i, 1); markDirty(ds); audit(ds, id, '(kayıt)', 'Mevcut', 'Silindi', old); rec({ t: 'r', ds, id: String(id), rec: old, i }); return true; }
   function undo() {
     const g = undoStack.pop(); if (!g) return null;

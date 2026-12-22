@@ -390,6 +390,8 @@
     // Toplu soru: kesin kimlik (kod / numara) yoksa ve soru bir kaydın alanını sormuyorsa sayma / listeleme
     const t0 = ent.list[0];
     if (!(t0 && t0.s >= 100) && !(t0 && t0.s >= 6 && matchField(t0.ds, qn)) && !followUp) { const ag = aggregate(q, qn); if (ag) return ag; }
+    // Menü sayfası sorusu: “DASK sigortası olmayan gayrimenkuller”, “satılanlar listesi nerede?”
+    if (!(t0 && t0.s >= 6) && !followUp && !wantsIssues) { const pg = sayfaBul(qn); if (pg) return pg; }
     const prev = recOf(ctx);
     let list = ent.list; const top = list[0];
     // Takip sorusu: zayıf eşleşme veya açık bağlam ifadesi varsa önceki kayıt kullanılır
@@ -405,6 +407,23 @@
       return `Birden fazla kayıt eşleşti. Hangisini kastettiniz?<div class="as-choices">${[best, ...close].map((x) => `<button class="as-choice" data-as-pick="${esc(x.ds)}|${esc(ID(x.ds, x.r))}" data-as-q="${esc(q)}"><b>${esc(DSETS[x.ds].title(x.r))}</b><small>${esc(DSETS[x.ds].tur)} · ${esc(DSETS[x.ds].idLbl)}: ${esc(ID(x.ds, x.r))}${x.r.il ? ` · ${esc(x.r.ilce ? `${x.r.ilce}/${x.r.il}` : x.r.il)}` : ''}</small></button>`).join('')}</div>`;
     }
     return answerFor(best.ds, best.r, q, qn, wantsIssues);
+  }
+  // Menü başlıkları arasında arama: sorudaki anlamlı kelimelerin hepsi başlıkta (veya anahtar kelimelerinde) geçmeli
+  const SAYFA_BOS = new Set(['sayfa', 'sayfasi', 'sayfasini', 'ekran', 'ekrani', 'menu', 'menusu', 'menude', 'nerede', 'nerde', 'ac', 'acar', 'git', 'goster', 'listele', 'liste', 'listesi', 'kac', 'tane', 'var', 'mi', 'mu', 'hangi', 'hangileri', 'neler', 'ne', 'nasil', 'bul', 'bana', 'misin', 'lutfen', 've', 'ile', 'icin', 'ilgili', 'su', 'bu', 'toplam', 'sayisi', 'tum', 'butun']);
+  function sayfaBul(qn) {
+    if (APP.isSubeUser && APP.isSubeUser()) return null;
+    const ks = qn.trim().split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !SAYFA_BOS.has(w)); if (!ks.length) return null;
+    const istek = /\b(sayfa\w*|ekran\w*|menu\w*|nerede|nerde|ac|git)\b/.test(qn); if (ks.length < 2 && !istek) return null;
+    const kok = (w) => (w.length > 6 ? w.replace(/(lerin|larin|leri|lari|ler|lar|nin|si|i)$/, '') : w);
+    const hits = PAGES.LEAVES.filter((x) => !x.leaf.yonetici || APP.isYonetici()).map((x) => {
+      const ad = norm(x.leaf.label); const hay = norm(`${x.leaf.label} ${x.group || ''} ${x.mod.label} ${x.leaf.kw || ''}`);
+      if (!ks.every((w) => hay.includes(kok(w)))) return null;
+      return { x, p: ks.filter((w) => ad.includes(kok(w))).length * 10 - ad.length / 50 };
+    }).filter(Boolean).sort((a, b) => b.p - a.p);
+    if (!hits.length || (hits[0].p < 5 && !istek)) return null;
+    const sat = (x) => { const l = x.leaf; const href = l.href || `#/m/${x.mod.id}/${l.id}`; let n = null; if (l.ds) { try { n = (l.rows ? l.rows() : l.filter ? DB[l.ds].filter(l.filter) : DB[l.ds]).length; } catch (e) { n = null; } } return { href, n, ad: l.label, yol: [x.mod.label, x.group].filter(Boolean).join(' › ') }; };
+    const b = sat(hits[0].x); const diger = hits.slice(1, 5).map((h) => sat(h.x));
+    return `<div class="as-q-title">${esc(b.ad)} · <span class="muted">${esc(b.yol)}</span></div>${b.n != null ? `<div class="as-val"><b>${fmtInt(b.n)}</b> kayıt</div>` : ''}<a class="btn btn-sm as-link" href="${b.href}">Sayfayı Aç ${icon('arrowRight', 'sm')}</a>${diger.length ? `<p class="as-note" style="margin-top:10px">Benzer başlıklar</p><ul class="as-list">${diger.map((d) => `<li><a class="as-link" href="${d.href}">${esc(d.ad)}</a>${d.n != null ? `<span class="muted">${fmtInt(d.n)}</span>` : ''}</li>`).join('')}</ul>` : ''}`;
   }
   function answerFor(ds, r, q, qn = qnorm(q), wantsIssues = /\b(eksik|uyari)/.test(qn)) {
     if (wantsIssues) return answerIssues(ds, r);
@@ -477,8 +496,8 @@
     box.innerHTML = `<div class="as-empty"><div class="as-ill">${icon('compass', 'lg')}</div><b>Merhaba ${esc(String(DB.ME.ad || '').split(' ')[0])}, ne öğrenmek istersiniz?</b><p>${desc}</p>${ex.length ? `<div class="as-chips" data-notc>${ex.map((x) => `<button class="chip" data-as-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}</div>`;
     syncTrash();
   }
-  function open() { if (el.classList.contains('open')) return; NT.close(); if (!hasChat()) renderEmpty(); el.classList.add('open'); el.querySelector('.as-fab').setAttribute('aria-expanded', 'true'); setTimeout(() => el.querySelector('.as-in').focus(), 60); }
-  function close() { el.classList.remove('open'); el.querySelector('.as-fab').setAttribute('aria-expanded', 'false'); }
+  function open() { if (el.classList.contains('open')) return; NT.close(); if (!hasChat()) renderEmpty(); el.classList.add('open'); if (window.HAREKET) HAREKET.panel(el.querySelector('.as-panel'), el.querySelector('.as-fab'), true); el.querySelector('.as-fab').setAttribute('aria-expanded', 'true'); setTimeout(() => el.querySelector('.as-in').focus(), 60); }
+  function close() { if (!el.classList.contains('open')) return; el.classList.remove('open'); if (window.HAREKET) HAREKET.panel(el.querySelector('.as-panel'), el.querySelector('.as-fab'), false); el.querySelector('.as-fab').setAttribute('aria-expanded', 'false'); }
   AS.open = open; AS.close = close; AS.toggle = () => (el && el.classList.contains('open') ? close() : open());
   AS.ask = (q) => { if (!el) return null; open(); ask(q); return el.querySelector('.as-msg.bot:last-child'); };
   AS.answer = (q) => respond(q); // test ve otomasyon için: yalnızca cevap HTML'i
@@ -624,10 +643,10 @@
   NT.open = () => {
     if (!el || el.classList.contains('notes')) return;
     close(); const l = ntOrder(ntAll()); if (!l.some((n) => n.id === ntCur)) ntCur = l.length ? l[0].id : null;
-    el.classList.add('notes'); el.querySelector('.nt-fab').setAttribute('aria-expanded', 'true'); ntSide(); ntEdit();
+    el.classList.add('notes'); el.querySelector('.nt-fab').setAttribute('aria-expanded', 'true'); ntSide(); ntEdit(); if (window.HAREKET) HAREKET.panel(el.querySelector('.nt-panel'), el.querySelector('.nt-fab'), true);
     if (!ntCur) ntNew(); else setTimeout(() => { const t = el.querySelector('.nt-text'); if (t) t.focus(); }, 60);
   };
-  NT.close = () => { if (!el || !el.classList.contains('notes')) return; ntWheelClose(); ntFlush(); ntPrune(null); el.classList.remove('notes'); el.querySelector('.nt-fab').setAttribute('aria-expanded', 'false'); };
+  NT.close = () => { if (!el || !el.classList.contains('notes')) return; ntWheelClose(); ntFlush(); ntPrune(null); el.classList.remove('notes'); if (window.HAREKET) HAREKET.panel(el.querySelector('.nt-panel'), el.querySelector('.nt-fab'), false); el.querySelector('.nt-fab').setAttribute('aria-expanded', 'false'); };
   NT.list = ntAll;
   NT.bind = () => {
     el.querySelector('.nt-fab').onclick = () => (el.classList.contains('notes') ? NT.close() : NT.open());

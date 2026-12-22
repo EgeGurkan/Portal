@@ -1,0 +1,119 @@
+/* =========================================================
+   Giriş ekranı: sıvı gibi akan beyaz yüzey, kat kat yükselen bina ve çalışan kule vinç.
+   Şifremi unuttum'a geçince yüzey karşı tarafa akar; girişte tüm ekranı kaplayıp portala açılır.
+   Yüzeyin iki kenarı yaylarla bağlı noktalardan oluşur, her karede yumuşak bir eğriyle çizilir.
+   ========================================================= */
+(function () {
+  'use strict';
+  const { icon, esc, toast } = UI; const LS = DB.LS;
+  const GIRIS = window.GIRIS = {};
+  const RM = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+
+  /* ---------------- Şantiye sahnesi ---------------- */
+  const kat = (i) => {
+    const y = 330 - i * 38; const w = [0, 1, 2, 3, 4].map((k) => `<rect class="gs-cam" style="--c:${(i * 5 + k * 3) % 11}" x="${166 + k * 30}" y="${y + 9}" width="17" height="19" rx="3"/>`).join('');
+    return `<g class="gs-kat" style="--k:${i}"><rect x="152" y="${y}" width="164" height="38" fill="${i % 2 ? '#3f7fd6' : '#2f6cc0'}"/><rect x="146" y="${y - 3}" width="176" height="6" rx="3" fill="#dfe9fb"/>${w}</g>`;
+  };
+  const kafes = (x, y0, y1, w) => { let d = ''; for (let y = y0; y < y1; y += w) d += `M${x} ${y}l${w} ${w}M${x + w} ${y}l${-w} ${w}`; return d; };
+  const kafesY = (y, x0, x1, h) => { let d = ''; for (let x = x0; x < x1; x += h) d += `M${x} ${y + h}l${h / 2} ${-h}l${h / 2} ${h}`; return d; };
+  const SAHNE = `<svg class="gs" viewBox="0 0 520 470" aria-hidden="true">
+    <defs><clipPath id="gsk"><circle cx="260" cy="232" r="198"/></clipPath><linearGradient id="gsg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#cfe2ff"/><stop offset="1" stop-color="#f3f7ff"/></linearGradient></defs>
+    <circle class="gs-daire" cx="260" cy="232" r="198" fill="url(#gsg)"/>
+    <g clip-path="url(#gsk)">
+      <circle class="gs-gunes" cx="150" cy="128" r="30" fill="#ffd36b"/>
+      <g class="gs-bulut b1" fill="#fff"><circle cx="110" cy="190" r="14"/><circle cx="130" cy="182" r="19"/><circle cx="152" cy="191" r="13"/><rect x="100" y="190" width="62" height="14" rx="7"/></g>
+      <g class="gs-bulut b2" fill="#fff"><circle cx="330" cy="96" r="11"/><circle cx="347" cy="89" r="15"/><circle cx="364" cy="97" r="10"/><rect x="322" y="96" width="50" height="11" rx="5"/></g>
+      <g class="gs-sehir" fill="#b6cdf0"><rect x="70" y="270" width="44" height="130"/><rect x="118" y="232" width="34" height="170"/><rect x="330" y="250" width="40" height="150"/><rect x="376" y="212" width="38" height="190"/><rect x="418" y="286" width="46" height="120"/></g>
+      <rect x="40" y="368" width="440" height="90" fill="#e4b77a"/><rect x="40" y="368" width="440" height="7" fill="#f3cd97"/>
+    </g>
+    <g class="gs-bina">${[0, 1, 2, 3, 4].map(kat).join('')}
+      <g class="gs-kat gs-iskelet" style="--k:5" stroke="#8aa4cc" stroke-width="5" stroke-linecap="round"><path d="M160 173v-34M196 173v-34M234 173v-34M272 173v-34M308 173v-34M154 139h160"/><g stroke="#e88c30" stroke-width="2.5"><path d="M160 136v-11M196 136v-11M234 136v-11M272 136v-11M308 136v-11"/></g></g></g>
+    <g class="gs-vinc">
+      <path d="M392 368V96M412 368V96" stroke="#f0a02c" stroke-width="5"/><path d="${kafes(392, 112, 360, 20)}" stroke="#f0a02c" stroke-width="2.6" fill="none"/><rect x="376" y="360" width="52" height="12" rx="3" fill="#5b6880"/>
+      <g class="gs-kol"><path d="M402 52 196 92M402 52l68 40" stroke="#c27a14" stroke-width="2.4"/><path d="M392 96l10-46 10 46z" fill="#f0a02c"/><path d="M190 92h290M190 106h290" stroke="#f0a02c" stroke-width="4.5"/><path d="${kafesY(93, 194, 468, 13)}" stroke="#f0a02c" stroke-width="2" fill="none"/><rect x="446" y="100" width="32" height="28" rx="4" fill="#5b6880"/>
+        <rect x="386" y="104" width="32" height="28" rx="5" fill="#fff" stroke="#f0a02c" stroke-width="4"/><rect x="391" y="110" width="14" height="13" rx="2" fill="#8fc0ff"/>
+        <g class="gs-araba"><rect x="222" y="104" width="26" height="8" rx="3" fill="#3b4a66"/><g class="gs-salla"><path class="gs-halat" d="M235 112v44" stroke="#3b4a66" stroke-width="2"/><g class="gs-yuk"><path d="M235 154l-24 14M235 154l24 14" stroke="#3b4a66" stroke-width="2"/><rect x="205" y="168" width="60" height="12" rx="3" fill="#e2683c"/><path d="M225 168v12M245 168v12" stroke="#fff" stroke-opacity=".6" stroke-width="2"/></g></g></g></g>
+    </g>
+    <g class="gs-kamyon"><rect x="60" y="338" width="62" height="26" rx="4" fill="#f0a02c"/><path d="M62 338c8-14 22-18 30-12 8-8 22-2 28 12z" fill="#c98b4a"/><path d="M124 344h20l12 14v12h-32z" fill="#1d3a72"/><path d="M130 348h12l8 10h-20z" fill="#a9d0ff"/><rect x="56" y="362" width="102" height="7" rx="3" fill="#33415c"/><g class="gs-teker"><circle cx="78" cy="372" r="11" fill="#27324a"/><path d="M78 365v14M71 372h14" stroke="#93a3bf" stroke-width="3"/></g><g class="gs-teker"><circle cx="138" cy="372" r="11" fill="#27324a"/><path d="M138 365v14M131 372h14" stroke="#93a3bf" stroke-width="3"/></g></g>
+    <g class="gs-koni"><path d="M352 384l9-30h6l9 30z" fill="#ee6a2c"/><path d="M356.500 370h15" stroke="#fff" stroke-width="5"/><rect x="346" y="382" width="36" height="6" rx="3" fill="#d95616"/></g>
+    <g class="gs-uc u1"><path d="M52 118a30 26 0 0 1 60 0z" fill="#ffc53d"/><path d="M76 94h12v24H76z" fill="#f0a81a"/><rect x="44" y="116" width="76" height="8" rx="4" fill="#f0a81a"/></g>
+    <g class="gs-uc u2"><g transform="rotate(14 460 330)"><rect x="428" y="312" width="70" height="46" rx="5" fill="#2a78d6"/><path d="M436 322h26v26h-26zM468 322h22M468 332h22M468 342h14M449 322v12h13" stroke="#cfe2ff" stroke-width="2.4" fill="none"/></g></g>
+    <g class="gs-uc u3"><g class="gs-disli"><circle cx="452" cy="80" r="17" fill="none" stroke="#8aa4cc" stroke-width="8"/><g stroke="#8aa4cc" stroke-width="7" stroke-linecap="round"><path d="M452 56v-3M452 107v-3M428 80h-3M479 80h-3M435 63l-2-2M471 99l-2-2M435 97l-2 2M471 61l-2 2"/></g></g></g>
+    <g class="gs-uc u4"><rect x="22" y="256" width="34" height="15" rx="3" fill="#e2683c"/><rect x="40" y="273" width="34" height="15" rx="3" fill="#cf5a30"/><rect x="4" y="273" width="33" height="15" rx="3" fill="#cf5a30"/></g>
+  </svg>`;
+
+  /* ---------------- Sıvı yüzey ---------------- */
+  const N = 9;
+  function Sivi(kart, yol) {
+    const yap = () => Array.from({ length: N }, () => ({ v: 0, h: 0 }));
+    const s = { L: yap(), R: yap(), hedef: 'gel', t0: performance.now(), raf: 0, dik: false, w: 0, h: 0 };
+    // Kenar hedefleri: ana eksendeki konum oranı (0–1); dalga genişliği ekrana göre
+    const H = { bos: [-0.16, -0.12], gel: [-0.12, 0.56], unut: [0.44, 1.12], dolu: [-0.2, 1.2] };
+    const olc = () => { const r = kart.getBoundingClientRect(); s.w = kart.clientWidth || r.width; s.h = kart.clientHeight || r.height; s.dik = kart.classList.contains('dik'); };
+    const oran = () => { if (!s.dik) return H[s.hedef]; const ust = Math.min(0.5, (kart.querySelector('.gr-tanit').offsetHeight - 14) / Math.max(1, s.h)); return { bos: H.bos, gel: [-0.12, ust], unut: [1 - ust, 1.12], dolu: H.dolu }[s.hedef]; };
+    const hedefle = (i, sag, t) => { const uz = s.dik ? s.h : s.w; const A = s.dik ? 13 : Math.min(40, s.w * 0.042); const o = oran()[sag ? 1 : 0]; const f = i / (N - 1); return uz * o + A * Math.sin(f * 5.4 + (sag ? 0.5 : 2.4) + Math.sin(t * 0.55) * 0.35) + A * 0.28 * Math.sin(f * 11 + t * 1.1); };
+    const egri = (ps) => { let d = ''; for (let i = 0; i < ps.length - 1; i++) { const p0 = ps[i - 1] || ps[i], p1 = ps[i], p2 = ps[i + 1], p3 = ps[i + 2] || p2; d += `C${(p1[0] + (p2[0] - p0[0]) / 6).toFixed(1)} ${(p1[1] + (p2[1] - p0[1]) / 6).toFixed(1)} ${(p2[0] - (p3[0] - p1[0]) / 6).toFixed(1)} ${(p2[1] - (p3[1] - p1[1]) / 6).toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`; } return d; };
+    const ciz = () => {
+      const enine = s.dik ? s.w : s.h; const p = (e, i) => { const a = -30 + (enine + 60) * (i / (N - 1)); return s.dik ? [a, e.v] : [e.v, a]; };
+      const l = s.L.map(p), r = s.R.map(p).reverse();
+      yol.setAttribute('d', `M${l[0][0].toFixed(1)} ${l[0][1].toFixed(1)}${egri(l)}L${r[0][0].toFixed(1)} ${r[0][1].toFixed(1)}${egri(r)}Z`);
+    };
+    const adim = (t) => {
+      if (!yol.isConnected) return; const zaman = (t - s.t0) / 1000; const dt = Math.min(0.6, Math.max(0.001, (t - (s.son || t)) / 1000)); s.son = t; const kac = Math.max(2, Math.ceil(dt / 0.009));
+      // Önce giden kenar sert, arkadan gelen yumuşak yayla bağlıdır: yüzey uzayıp toparlanır
+      const sagaGit = s.hedef === 'unut' || s.hedef === 'dolu';
+      [['L', false], ['R', true]].forEach(([k, sag]) => s[k].forEach((e, i) => {
+        const on = sag === sagaGit; const geri = Math.sin((i / (N - 1)) * Math.PI); const K = (on ? 84 : 46) + geri * (on ? 44 : 24); const D = 2 * Math.sqrt(K) * 0.8;
+        const hd = hedefle(i, sag, zaman); for (let q = 0; q < kac; q++) { const a = -K * (e.v - hd) - D * e.h; e.h += a * (dt / kac); e.v += e.h * (dt / kac); }
+      }));
+      ciz(); s.raf = requestAnimationFrame(adim);
+    };
+    const otur = () => { [['L', false], ['R', true]].forEach(([k, sag]) => s[k].forEach((e, i) => { e.v = hedefle(i, sag, 0); e.h = 0; })); ciz(); };
+    olc(); const ilk = s.hedef; s.hedef = 'bos'; otur(); s.hedef = ilk;
+    if (RM.matches) otur(); else s.raf = requestAnimationFrame(adim);
+    return { git: (h) => { s.hedef = h; if (RM.matches) otur(); }, olc: () => { const once = s.dik; olc(); if (RM.matches || once !== s.dik) otur(); }, dur: () => cancelAnimationFrame(s.raf) };
+  }
+
+  /* ---------------- Ekran ---------------- */
+  GIRIS.render = ({ marka, giris }) => {
+    const otMsg = sessionStorage.getItem('ip.otMsg'); const hat = LS.get('sonKullanici', '') || '';
+    const alan = (id, l, ic, tip, ac, ph, ek = '') => `<div class="gr-alan"><label for="${id}">${l}</label><div class="gr-gir">${icon(ic, 'sm')}<input id="${id}" type="${tip}" autocomplete="${ac}" placeholder="${ph}" required>${ek}</div></div>`;
+    document.body.innerHTML = `<div class="login gr"><div class="gr-hava" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <main class="gr-kart"><svg class="gr-yuzey" aria-hidden="true"><path/></svg>
+        <section class="gr-tanit"><div class="gr-marka"><span class="brand-mark" aria-hidden="true">${marka}</span><div><b>İşleyiş Portal</b><small>İnşaat ve Gayrimenkul Yönetimi</small></div></div><div class="gr-sahne">${SAHNE}</div><p class="gr-soz">İnşaat, gayrimenkul ve satın alma süreçleriniz tek yerde.</p></section>
+        <form class="login-box gr-form gr-giris" novalidate><h1>Oturum Açın</h1><p class="sub">Kurumsal kullanıcı adınız veya sicil numaranızla giriş yapın.</p>
+          ${alan('lu', 'Kullanıcı', 'user', 'text', 'username', 'Kullanıcı adı / sicil')}
+          ${alan('lp', 'Şifre', 'lock', 'password', 'current-password', '••••••••', `<button type="button" class="gr-goz" id="pwT" aria-label="Şifreyi göster">${icon('eye', 'sm')}</button>`)}
+          <div class="err hide" id="lerr" role="alert"></div>
+          <div class="login-meta"><label class="check"><input type="checkbox" id="lr" ${hat ? 'checked' : ''}> Kullanıcı adımı hatırla</label><a href="#" id="forgot">Şifremi unuttum</a></div>
+          <button class="gr-btn" type="submit"><span>Giriş Yap</span>${icon('arrowRight', 'sm')}</button>
+          ${otMsg ? `<div class="gr-not">${icon('clock', 'sm')}<span>${esc(otMsg)} dakika hareketsizlik nedeniyle oturumunuz kapatıldı. Lütfen yeniden giriş yapın.</span></div>` : ''}
+          <div class="gr-not">${icon('info', 'sm')}<span>Demo sürümü: herhangi bir kullanıcı adı ve şifreyle giriş yapabilirsiniz. Veriler örnek amaçlıdır.</span></div></form>
+        <form class="gr-form gr-unut" novalidate inert><h1>Şifre Sıfırlama</h1><p class="sub">Kullanıcı adınızı girin; kayıtlı kurumsal e-posta adresinize sıfırlama bağlantısı gönderilecek.</p>
+          ${alan('fu', 'Kullanıcı Adı / Sicil', 'user', 'text', 'username', 'Kullanıcı adı / sicil')}
+          <button class="gr-btn" type="submit"><span>Bağlantı Gönder</span>${icon('send', 'sm')}</button><button type="button" class="gr-geri">${icon('arrowRight', 'sm')}Girişe Dön</button></form>
+      </main></div>`;
+    const $ = (s) => document.querySelector(s); const kart = $('.gr-kart'), f = $('.gr-giris'), g = $('.gr-unut'), u = $('#lu'), p = $('#lp'), fu = $('#fu'), err = $('#lerr');
+    const boy = () => { const dik = innerWidth < 760 && innerHeight > innerWidth * 0.95; kart.classList.toggle('dik', dik); };
+    boy(); const siv = Sivi(kart, $('.gr-yuzey path')); const ro = new ResizeObserver(() => { if (!kart.isConnected) { ro.disconnect(); return; } boy(); siv.olc(); }); ro.observe(kart); ro.observe(document.documentElement);
+    requestAnimationFrame(() => requestAnimationFrame(() => kart.classList.add('hazir')));
+    const gec = (unut) => { kart.classList.toggle('unut', unut); siv.git(unut ? 'unut' : 'gel'); f.inert = unut; g.inert = !unut; g.classList.remove('tamam'); const h = unut ? fu : u.value ? p : u; if (unut && !fu.value) fu.value = u.value.trim(); setTimeout(() => h.isConnected && h.focus({ preventScroll: true }), RM.matches ? 0 : 420); };
+    const hata = (form, inp, t) => { inp.closest('.gr-gir').classList.add('invalid'); inp.focus(); if (t) { err.textContent = t; err.classList.remove('hide'); } form.classList.remove('salla'); void form.offsetWidth; form.classList.add('salla'); };
+    document.querySelectorAll('.gr-gir input').forEach((i) => i.addEventListener('input', () => { i.closest('.gr-gir').classList.remove('invalid'); err.classList.add('hide'); }));
+    $('#pwT').onclick = () => { p.type = p.type === 'password' ? 'text' : 'password'; $('#pwT').innerHTML = icon(p.type === 'password' ? 'eye' : 'eyeOff', 'sm'); $('#pwT').setAttribute('aria-label', p.type === 'password' ? 'Şifreyi göster' : 'Şifreyi gizle'); };
+    $('#forgot').onclick = (e) => { e.preventDefault(); gec(true); };
+    $('.gr-geri').onclick = () => gec(false);
+    g.onsubmit = (e) => { e.preventDefault(); if (!fu.value.trim()) { hata(g, fu); return; } const b = g.querySelector('.gr-btn'); if (b.classList.contains('ok')) return; b.classList.add('ok'); b.innerHTML = `${icon('check', 'sm')}<span>Gönderildi</span>`; toast('Sıfırlama bağlantısı gönderildi (demo)'); setTimeout(() => { if (!b.isConnected) return; b.classList.remove('ok'); b.innerHTML = `<span>Bağlantı Gönder</span>${icon('send', 'sm')}`; gec(false); }, 1700); };
+    let gidiyor = false;
+    f.onsubmit = (e) => {
+      e.preventDefault(); if (gidiyor) return; const bu = !u.value.trim(), bp = !p.value.trim();
+      if (bu || bp) { hata(f, bu ? u : p, 'Kullanıcı adı ve şifre zorunludur.'); return; }
+      gidiyor = true; LS.set('sonKullanici', $('#lr').checked ? u.value.trim() : ''); sessionStorage.removeItem('ip.otMsg'); u.blur(); p.blur();
+      const bitir = () => { siv.dur(); ro.disconnect(); giris(); if (RM.matches) return; const d = document.createElement('div'); d.className = 'gr-perde'; d.setAttribute('aria-hidden', 'true'); d.innerHTML = `<span class="brand-mark">${marka}</span>`; document.body.appendChild(d); setTimeout(() => d.remove(), 900); };
+      if (RM.matches) { bitir(); return; } kart.classList.add('gidiyor'); siv.git('dolu'); setTimeout(bitir, 720);
+    };
+    // Sahne fareyi hafifçe izler
+    if (!RM.matches && matchMedia('(hover: hover)').matches) kart.addEventListener('pointermove', (e) => { const r = kart.getBoundingClientRect(); kart.style.setProperty('--px', ((e.clientX - r.left) / r.width - 0.5).toFixed(3)); kart.style.setProperty('--py', ((e.clientY - r.top) / r.height - 0.5).toFixed(3)); });
+    u.value = hat; (hat ? p : u).focus({ preventScroll: true });
+  };
+})();

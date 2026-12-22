@@ -76,7 +76,7 @@
   const CSYN = [[/\b(metrekare|metre kare|m2)\b/g, 'm²'], [/\bkodu\b/g, 'kodu'], [/\badi\b/g, 'adı']];
   // Tablolar arası bağlar: satırın kendi kaydındaki anahtar alanla diğer tablodaki kayıt bulunur
   const REL = { subeler: { binalar: 'binaId' }, gayrimenkuller: { binalar: 'binaId' }, projeler: { binalar: 'binaId', subeler: 'kullaniciKodu' }, talepler: { subeler: 'subeKod' }, faturalar: { projeler: 'projeKod' }, satinAlma: { projeler: 'projeKod' }, bolumler: { binalar: 'binaId', gayrimenkuller: 'gayrimenkulNo', subeler: 'birimKodu' }, dask: { gayrimenkuller: 'gayrimenkulNo' }, vergi: { gayrimenkuller: 'gayrimenkulNo' } };
-  const BUILD_DS = ['subeler', 'binalar', 'gayrimenkuller', 'projeler', 'faturalar', 'talepler', 'isEmirleri', 'gorevler', 'satinAlma', 'dask', 'vergi', 'bolumler', 'tedarikciler', 'firmalar'];
+  const BUILD_DS = ['subeler', 'binalar', 'gayrimenkuller', 'projeler', 'faturalar', 'talepler', 'isEmirleri', 'gorevler', 'satinAlma', 'dask', 'vergi', 'beyanlar', 'bolumler', 'tedarikciler', 'firmalar'];
   function findField(concept, prefer) {
     let n = norm(concept); CSYN.forEach(([re, to]) => { n = n.replace(re, norm(to)); }); n = n.replace(/[^a-z0-9²\s/]/g, ' ').replace(/\s+/g, ' ').trim(); if (!n) return null;
     const toks = n.split(' ').filter((t) => t.length > 1 || t === '²');

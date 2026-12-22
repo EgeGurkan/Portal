@@ -12,7 +12,7 @@
   const TODAY = () => DB.iso(DB.TODAY);
 
   const AREAS = [
-    { id: 'gayrimenkul', l: 'Gayrimenkul Bilgileri', d: 'Gayrimenkul kartları, kira / tapu bilgileri, vergi, DASK, kat-bölüm kullanımları', ic: 'building' },
+    { id: 'gayrimenkul', l: 'Gayrimenkul Bilgileri', d: 'Gayrimenkul kartları, kira / tapu bilgileri, vergi, beyanname, DASK, kat-bölüm kullanımları', ic: 'building' },
     { id: 'binaSube', l: 'Bina ve Şube Kartları', d: 'Bina ve şube kartlarındaki mimari ve teknik alanlar', ic: 'store' },
     { id: 'insaat', l: 'Projeler ve Zaman Çizelgesi', d: 'Proje bilgileri, ekip, tarihler, zaman çizelgesi ve tadilat maili', ic: 'crane' },
     { id: 'fatura', l: 'Fatura Girişi', d: 'Faturanın ilk verilerini girme / düzenleme, Excel ile içe aktarma ve Kibele eşleştirmesi', ic: 'receipt' },
@@ -22,7 +22,7 @@
     { id: 'firma', l: 'Yeni Firma Ekleme', d: 'Görev atanabilen firmalara (Firmalar ve İş Yükü) yeni firma ekleme ve Excel ile içe aktarma', ic: 'truck' },
   ];
   const AREA = Object.fromEntries(AREAS.map((a) => [a.id, a]));
-  const DS_AREA = { gayrimenkuller: 'gayrimenkul', dask: 'gayrimenkul', vergi: 'gayrimenkul', tasinmaz: 'gayrimenkul', bolumler: 'gayrimenkul', binalar: 'binaSube', subeler: 'binaSube', reklam: 'binaSube', lokasyon: 'binaSube', projeler: 'insaat', faturalar: 'fatura', satinAlma: 'satinalma', tedarikciler: 'tedarikci', talepler: 'talep', isEmirleri: 'talep', gorevler: 'talep', firmalar: 'firma', yangin: 'binaSube', sabitKiymet: 'binaSube', menkuller: 'binaSube' };
+  const DS_AREA = { gayrimenkuller: 'gayrimenkul', dask: 'gayrimenkul', vergi: 'gayrimenkul', tasinmaz: 'gayrimenkul', bolumler: 'gayrimenkul', beyanlar: 'gayrimenkul', binalar: 'binaSube', subeler: 'binaSube', reklam: 'binaSube', lokasyon: 'binaSube', projeler: 'insaat', faturalar: 'fatura', satinAlma: 'satinalma', tedarikciler: 'tedarikci', talepler: 'talep', isEmirleri: 'talep', gorevler: 'talep', firmalar: 'firma', yangin: 'binaSube', sabitKiymet: 'binaSube', menkuller: 'binaSube' };
   Y.AREAS = AREAS; Y.AREA = AREA; Y.DS_AREA = DS_AREA;
 
   const isAdminRole = (u) => !!u && DB.YONETICI_ROLLER.includes(u.rol);

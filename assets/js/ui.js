@@ -14,6 +14,9 @@
     truck: '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2M15 18H9M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.62l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/>',
     chart: '<path d="M3 3v18h18"/><path d="M18 17V9M13 17V5M8 17v-3"/>',
     search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    image: '<rect width="18" height="18" x="3" y="3" rx="3"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
+    camera: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z"/><circle cx="12" cy="13" r="3"/>',
+    mail: '<rect width="20" height="16" x="2" y="4" rx="3"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
     bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2m-7.07-14.07 1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
     moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
@@ -82,7 +85,7 @@
     hash: '<path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>',
     dot: '<circle cx="12" cy="12" r="3"/>',
   };
-  const icon = (n, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.dot}</svg>`;
+  const icon = (n, cls = '') => `<svg class="i i-${n} ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || P.dot}</svg>`;
 
   /* ---------- biçimlendirme ---------- */
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -106,16 +109,30 @@
   }
   const badge = (v, t) => (v === '' || v == null ? '' : `<span class="badge ${t || tone(v)}">${esc(v)}</span>`);
 
-  /* ---------- toast ---------- */
+  /* ---------- toast ----------
+     Süre çubuğu görünür; fare üzerindeyken, odaktayken veya sekme arkadayken süre durur (okunmadan kaybolmaz).
+     Aynı bildirim yeniden gelirse üst üste yığılmaz, sayısı artar. Yana kaydırınca veya çarpıyla kapanır. */
   function toast(msg, opts = {}) {
     let host = document.querySelector('.toasts');
     if (!host) { host = document.createElement('div'); host.className = 'toasts'; host.setAttribute('role', 'status'); host.setAttribute('aria-live', 'polite'); document.body.appendChild(host); }
-    const el = document.createElement('div');
-    el.className = `toast ${opts.type || ''}`;
-    el.innerHTML = `<span class="t-ic">${icon(opts.type === 'error' ? 'xCircle' : opts.type === 'warn' ? 'alert' : 'checkCircle')}</span><span>${msg}</span>${opts.action ? `<button>${esc(opts.action)}</button>` : ''}`;
-    if (opts.action) el.querySelector('button').onclick = () => { opts.onAction && opts.onAction(); el.remove(); };
-    host.appendChild(el);
-    setTimeout(() => { el.style.transition = 'opacity .3s'; el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, opts.ms || 3600);
+    const key = `${opts.type || ''}|${msg}|${opts.action || ''}`; const ex = [...host.children].find((x) => x._key === key && !x._git);
+    if (ex) { ex._n = (ex._n || 1) + 1; const n = ex.querySelector('.t-n'); n.textContent = `×${ex._n}`; n.hidden = false; n.classList.remove('zip'); void n.offsetWidth; n.classList.add('zip'); ex._opts = opts; ex._bas(); return; }
+    const el = document.createElement('div'); el._key = key; el._opts = opts; const ms = opts.ms || (opts.action ? 6500 : 3800);
+    el.className = `toast ${opts.type || ''}`; el.style.setProperty('--ms', `${ms}ms`);
+    el.innerHTML = `<span class="t-ic">${icon(opts.type === 'error' ? 'xCircle' : opts.type === 'warn' ? 'alert' : 'checkCircle')}</span><span class="t-m">${msg}</span><span class="t-n num" hidden></span>${opts.action ? `<button type="button" class="t-a">${esc(opts.action)}</button>` : ''}<button type="button" class="t-x" aria-label="Bildirimi kapat">${icon('x', 'sm')}</button><span class="t-s" aria-hidden="true"></span>`;
+    let t = 0, kalan = ms, t0 = 0; const dur = new Set(); if (document.hidden) dur.add('sekme');
+    const kapat = () => { if (el._git) return; el._git = true; clearTimeout(t); document.removeEventListener('visibilitychange', gor); el.classList.add('git'); setTimeout(() => el.remove(), 240); };
+    const isle = () => { clearTimeout(t); if (el._git) return; if (dur.size) { if (t0) { kalan -= Date.now() - t0; t0 = 0; } el.classList.add('durdu'); return; } el.classList.remove('durdu'); t0 = Date.now(); t = setTimeout(kapat, Math.max(400, kalan)); };
+    const durdur = (k, v) => { if (v) dur.add(k); else dur.delete(k); isle(); }; const gor = () => { if (!el.isConnected) { document.removeEventListener('visibilitychange', gor); return; } durdur('sekme', document.hidden); };
+    el._bas = () => { kalan = ms; t0 = 0; const s = el.querySelector('.t-s'); s.style.animation = 'none'; void s.offsetWidth; s.style.animation = ''; isle(); };
+    if (opts.action) el.querySelector('.t-a').onclick = () => { const o = el._opts; kapat(); o.onAction && o.onAction(); };
+    el.querySelector('.t-x').onclick = kapat;
+    el.addEventListener('pointerenter', (e) => { if (e.pointerType !== 'touch') durdur('fare', true); }); el.addEventListener('pointerleave', () => durdur('fare', false));
+    el.addEventListener('focusin', () => durdur('odak', true)); el.addEventListener('focusout', () => durdur('odak', false));
+    let x0 = null; el.addEventListener('pointerdown', (e) => { if (!e.target.closest('button')) { x0 = e.clientX; durdur('cek', true); } });
+    const birak = (e) => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 70) { el.style.setProperty('--gx', `${dx > 0 ? 120 : -120}%`); kapat(); } else { el.style.transform = ''; durdur('cek', false); } };
+    el.addEventListener('pointermove', (e) => { if (x0 == null) return; el.style.transform = `translateX(${e.clientX - x0}px)`; }); el.addEventListener('pointerup', birak); el.addEventListener('pointercancel', birak); el.addEventListener('pointerleave', birak);
+    document.addEventListener('visibilitychange', gor); host.appendChild(el); while (host.children.length > 5) host.firstChild.remove(); isle();
   }
 
   // Tamamı büyük harfli kod değerlerini okunur yapar: "ŞUBE" → "Şube", "GM BİRİMİ" → "GM Birimi" (değerin kendisi değişmez)
@@ -167,7 +184,9 @@
       foot.innerHTML = `<button class="btn" data-close>Vazgeç</button><button class="btn ${danger ? 'btn-danger' : 'btn-primary'}" data-ok>${esc(okLabel)}</button>`;
       let ok = false;
       const l = modal({ title, wide: String(text).length > 1200, body: `<div style="margin:0;color:var(--text-2)">${text}</div>`, foot, onClose: () => res(ok) });
-      foot.querySelector('[data-ok]').onclick = () => { ok = true; l.close(); };
+      const b = foot.querySelector('[data-ok]'); const tamam = () => { if (ok) return; ok = true; l.close(); };
+      // Silme gibi geri dönüşü zor işlemler basılı tutularak onaylanır (klavyeyle Enter yeterli)
+      if (danger && window.HAREKET) { HAREKET.basiliTut(b, tamam); b.insertAdjacentHTML('beforebegin', '<small class="tut-ipucu muted">Onaylamak için basılı tutun</small>'); } else b.onclick = tamam;
     });
   }
 
