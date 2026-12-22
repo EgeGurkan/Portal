@@ -9,8 +9,8 @@
   'use strict';
   const LS = DB.LS; const S = window.SES = { sayac: { bas: 0, gez: 0, yaz: 0 } };
   S.tikAcik = () => LS.get('sesTik', true) !== false; S.yazAcik = () => LS.get('sesYaz', false) === true;
-  // Ses gücü: 0-100, varsayılan 25. Uyarı zili (oturum sonu) bu ayardan etkilenmez.
-  S.guc = () => { const v = Number(LS.get('sesGuc', 25)); return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 25; };
+  // Ses gücü: 0-100, varsayılan 5. Uyarı zili (oturum sonu) bu ayardan etkilenmez.
+  S.guc = () => { const v = Number(LS.get('sesGuc', 5)); return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 5; };
   // hz0 → hz1: hızla kalınlaşan gövde (tokluk); vur: ilk milisaniyedeki yumuşak temas; ses: güç %100 iken düzey
   const TUR = { bas: { hz0: 330, hz1: 135, sn: 0.05, son: 0.011, vur: 0.22, ses: 0.6 }, gez: { hz0: 300, hz1: 150, sn: 0.034, son: 0.007, vur: 0.14, ses: 0.24 }, yaz: { hz0: 250, hz1: 120, sn: 0.032, son: 0.0065, vur: 0.3, ses: 0.15 } };
   let ctx = null; const tampon = {};
