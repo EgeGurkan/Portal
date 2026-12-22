@@ -266,3 +266,5 @@ html:not(.arkaplan-var) #arkaplan, html.az-hareket #arkaplan { display: none; }
 .yazdiriliyor *, .yazdiriliyor { transition: none !important; }
 /* Kilitli seçim kutusunda (ör. şube kullanıcısının kendi şubesi) açma oku gösterilmez */
 .combo:has(> input:read-only) .combo-caret { display: none; }
+/* Ayarlar: ses gücü */
+.ses-guc { display: flex; align-items: center; gap: 14px; } .ses-guc label { white-space: nowrap; } .ses-guc input { flex: 1; min-width: 0; height: 28px; accent-color: var(--primary); cursor: pointer; } .ses-guc output { width: 44px; text-align: right; font-weight: 600; }
