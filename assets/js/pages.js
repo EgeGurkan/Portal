@@ -1740,7 +1740,7 @@
       if (act === 'addTek') { d.teknik.push({ kod: `T${d.teknik.length + 1}`, soru: '', cevap: '' }); render(); }
       if (act === 'delTek') { d.teknik.splice(+a.dataset.i, 1); autosave(); render(); }
       if (act === 'delFile') { d[a.dataset.key].splice(+a.dataset.i, 1); autosave(); render(); }
-      if (act === 'addOnayci') { const v = root.querySelector('#w_so').value; if (!v) return; if (!d.sozlesmeOnaycilar.some((o) => o.ad === v)) d.sozlesmeOnaycilar.push({ ad: v, sicil: String(100000 + DB.PEOPLE.indexOf(v) * 137) }); autosave(); render(); }
+      if (act === 'addOnayci') { const so = root.querySelector('#w_so'); const v = so.value; if (!v) { so.classList.add('invalid'); so.focus(); toast('Önce listeden bir onaycı seçin', { type: 'warn' }); return; } if (d.sozlesmeOnaycilar.some((o) => o.ad === v)) toast(`${esc(v)} zaten listede`, { type: 'warn' }); else d.sozlesmeOnaycilar.push({ ad: v, sicil: String(100000 + DB.PEOPLE.indexOf(v) * 137) }); autosave(); render(); }
       if (act === 'delOnayci') { d.sozlesmeOnaycilar.splice(+a.dataset.i, 1); autosave(); render(); }
       if (act === 'yetkililer') modal({ title: 'Form yetkilileri', icon: 'users', body: `<ul class="list-plain"><li><span class="avatar sm">${ME.initials}</span><div class="li-t"><b>${esc(ME.ad)}</b><small>Dolduran · ${esc(ME.birim)}</small></div></li><li><span class="avatar sm">${d.onayci ? initials(d.onayci) : '?'}</span><div class="li-t"><b>${esc(d.onayci || 'Henüz seçilmedi')}</b><small>Onaycı yönetici</small></div></li><li><span class="avatar sm">SA</span><div class="li-t"><b>Satın Alma Bölümü</b><small>Uzman ataması onay sonrası yapılır</small></div></li></ul>` });
       if (act === 'send') {
