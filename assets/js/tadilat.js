@@ -102,7 +102,7 @@
         try { ozet.gonderildi = await RAPOR.sendMail([c.kime, c.bilgi].filter(Boolean).join(','), SUBJ, mailText(rows), undefined, undefined, mailHtml(rows)); } catch (e) { ozet.gonderildi = 'hata: ' + e.message; }
       }
       LS.set('tadilat.sonOzet', ozet);
-      toast(`Haftalık tadilat programı hazırlandı: ${ozet.eklenen} eklenen, ${ozet.degisen} değişen tarih${ozet.gonderildi ? ` · e-posta ${esc(ozet.gonderildi)}` : ''}`, { action: 'Programı Aç', onAction: () => { location.hash = '#/tadilat-programi'; }, ms: 10000 });
+      if (ozet.eklenen + ozet.degisen || ozet.gonderildi) toast(`Haftalık tadilat programı hazırlandı: ${ozet.eklenen} eklenen, ${ozet.degisen} değişen tarih${ozet.gonderildi ? ` · e-posta ${esc(ozet.gonderildi)}` : ''}`, { action: 'Programı Aç', onAction: () => { location.hash = '#/tadilat-programi'; }, ms: 10000 });
       APP.refreshNav && APP.refreshNav();
     } catch (e) { console.error(e); } finally { busy = false; }
   }

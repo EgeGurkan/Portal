@@ -53,6 +53,17 @@
   document.addEventListener('click', (e) => { if (on && !(e.target.closest && e.target.closest('.rail-pop'))) kapat(); }, true);
   window.addEventListener('hashchange', kapat); window.addEventListener('resize', kapat);
 
+  /* ---------------- Menüde ok tuşlarıyla gezinme ----------------
+     Menüde bir başlık seçiliyken yukarı / aşağı, Home / End; arama kutusunda aşağı ok ilk başlığa iner. */
+  const menuKim = (it) => it.getAttribute('href') || it.dataset.mod || it.id || it.textContent.replace(/\d+/g, '').trim();
+  document.addEventListener('keydown', (e) => {
+    const a = document.activeElement; const sb = a && a.closest && a.closest('.sidebar'); if (!sb || e.ctrlKey || e.altKey || e.metaKey) return; const ara = a.matches('input'); if (!ara && !a.matches(OGE)) return;
+    if (!ara && (e.key === 'Enter' || e.key === ' ')) { const k = menuKim(a); setTimeout(() => { if (document.activeElement !== document.body) return; const y = [...document.querySelectorAll('.sidebar .nav-item, .sidebar .nav-leaf, .sidebar .nav-group-title')].find((x) => menuKim(x) === k); if (y) y.focus({ preventScroll: true }); }, 80); return; } // menü yeniden çizilince seçim kaybolmasın
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key) || (ara && e.key !== 'ArrowDown')) return;
+    const l = [...sb.querySelectorAll('.nav-item, .nav-leaf, .nav-group-title')].filter((x) => x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden'); if (!l.length) return; e.preventDefault();
+    const i = l.indexOf(a); const y = l[ara || e.key === 'Home' ? 0 : e.key === 'End' ? l.length - 1 : Math.max(0, Math.min(l.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]; y.focus(); y.scrollIntoView({ block: 'nearest' });
+  });
+
   /* ---------------- Cam üzerinde ışık: imleci izleyen parıltı ---------------- */
   if (HOVER.matches) {
     let raf = 0, son = null;

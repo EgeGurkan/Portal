@@ -223,6 +223,7 @@ flowchart LR
 | `assets/js/uyari.js` | E-posta uyarıları (statü değişikliği, bekleyen onay, hatırlatma) |
 | `assets/js/arkaplan.js` | Hareketli arka plan (portalda topoğrafya; girişte ve istenirse ana sayfada mimari çizim) |
 | `assets/js/oturum.js` | Oturum sonu uyarısı ve taslak koruma |
+| `assets/js/ses.js` | Düğme, menü ve yazma sesleri (Ayarlar › Görünüm'den açılıp kapanır) |
 | `assets/js/giris.js` | Giriş ekranı (animasyonlu şantiye sahnesi) |
 | `assets/js/hareket.js`, `assets/css/hareket.css` | Dar menü önizlemesi, düğme ve pencere hareketleri, cam tema eklentileri |
 | `assets/js/asistan.js` | Portal Asistanı (kayıt ve alan eşleştirmeli sohbet, komutlar) |
