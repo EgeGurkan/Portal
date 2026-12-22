@@ -5,7 +5,7 @@
    Seçim değişince DOM yeniden çizilse bile mercek kaldığı yerden yeni seçime gider.
    ========================================================= */
 (function () {
-  const RM = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+  const RM = window.AZ_HAREKET;
   // [kap seçici, seçili öğe seçici, ton, sayfaya bağlı mı (anahtar rotayı içerir)]
   const G = [
     ['#nav', '.nav-leaf.active, .nav-item.active', 'nav', false],

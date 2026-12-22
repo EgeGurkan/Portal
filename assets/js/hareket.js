@@ -5,7 +5,7 @@
    ========================================================= */
 (function () {
   'use strict';
-  const RM = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+  const RM = window.AZ_HAREKET;
   const HOVER = window.matchMedia ? matchMedia('(hover: hover) and (pointer: fine)') : { matches: true };
   const { icon, esc } = UI; const H = window.HAREKET = {};
   const dar = () => { const a = document.getElementById('app'); return !!a && a.classList.contains('collapsed') && innerWidth > 900; };

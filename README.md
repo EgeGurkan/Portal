@@ -146,7 +146,7 @@ flowchart LR
 
 ### Oturum
 
-- Varsayılan 60 dakika işlem yapılmazsa oturum kapanır (2 dakika önce uyarı). Sekme kapatılıp bu süre içinde açılırsa otomatik giriş yapılır. Süre Ayarlar'dan değiştirilir veya kapatılır.
+- Varsayılan 60 dakika işlem yapılmazsa sesli uyarı çıkar ve sekme yanıp söner; 1 dakika içinde uzatılmazsa taslaklar kaydedilip oturum kapanır. Yarım kalan kart düzenlemeleri geri yüklenebilir. Sekme kapatılıp bu süre içinde açılırsa otomatik giriş yapılır. Süre Ayarlar'dan değiştirilir veya kapatılır.
 
 ### Kayıt Kilidi ve Düzenleme Sırası
 
@@ -221,6 +221,7 @@ flowchart LR
 | `assets/js/kurallar.js` | Eksik bilgi kuralları ve yönetici notları |
 | `assets/js/atolye.js` | Atölye çalışma alanı |
 | `assets/js/uyari.js` | E-posta uyarıları (statü değişikliği, bekleyen onay, hatırlatma) |
+| `assets/js/oturum.js` | Oturum sonu uyarısı ve taslak koruma |
 | `assets/js/giris.js` | Giriş ekranı (animasyonlu şantiye sahnesi) |
 | `assets/js/hareket.js`, `assets/css/hareket.css` | Dar menü önizlemesi, düğme ve pencere hareketleri, cam tema eklentileri |
 | `assets/js/asistan.js` | Portal Asistanı (kayıt ve alan eşleştirmeli sohbet, komutlar) |

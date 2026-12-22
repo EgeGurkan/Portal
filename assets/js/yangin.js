@@ -209,6 +209,9 @@
     const el = document.createElement('div');
     let editing = false; let lock = null;
     const can = () => !window.YETKI || YETKI.can('binaSube');
+    const tk = `yangin:${sube.kod}`;
+    const topla = () => { const o = {}; el.querySelectorAll('[data-yk]').forEach((i) => { o[i.dataset.yk] = i.value; }); return o; };
+    OTURUM.dinle(el, () => { if (!editing) return false; const f = OTURUM.fark(topla(), get(sube.kod) || {}); if (!Object.keys(f).length) return false; OTURUM.taslakYaz(tk, f); return true; });
     function draw() {
       const r = get(sube.kod) || { subeKod: sube.kod }; const e = evaluate(r);
       const fld = ([k, l, t, o]) => { const v = r[k] == null ? '' : r[k]; const dis = editing ? '' : 'disabled'; let inp;
@@ -216,7 +219,7 @@
         else if (t === 'textarea') inp = `<textarea class="textarea" data-yk="${k}" ${dis}>${esc(v)}</textarea>`;
         else inp = `<input class="input ${t === 'int' || t === 'num' ? 'num' : ''}" data-yk="${k}" ${t === 'int' || t === 'num' ? 'type="number" step="any" style="text-align:right"' : ''} value="${esc(v)}" ${dis}>`;
         return `<div class="field ${t === 'textarea' ? 'span-2' : ''}"><label>${esc(l)}</label>${inp}</div>`; };
-      el.innerHTML = `<div class="grid g-4" style="margin-bottom:16px">${PAGES.kpi('Tabi Olduğu Statü', `<span style="font-size:15px">${esc(e.statu)}</span>`, { ic: 'calendar' })}${PAGES.kpi('2007 Yönetmeliği', badge(e.g07, tone(e.g07)), { ic: 'shield', foot: e.h07 !== '' ? `${e.h07} kriterde eksik` : 'Envanter girilmedi' })}${PAGES.kpi('2026 Yönetmeliği', badge(e.i26, tone(e.i26)), { ic: 'shield', foot: e.j26 !== '' ? `${e.j26} kriterde eksik` : 'Envanter girilmedi' })}${PAGES.kpi('Md.141 Muafiyet', badge(e.muaf, tone(e.muaf)), { ic: 'info', foot: esc(e.gecis) })}</div>
+      el.innerHTML = `${!editing && can() ? OTURUM.notHtml(tk, 'data-yg') : ''}<div class="grid g-4" style="margin-bottom:16px">${PAGES.kpi('Tabi Olduğu Statü', `<span style="font-size:15px">${esc(e.statu)}</span>`, { ic: 'calendar' })}${PAGES.kpi('2007 Yönetmeliği', badge(e.g07, tone(e.g07)), { ic: 'shield', foot: e.h07 !== '' ? `${e.h07} kriterde eksik` : 'Envanter girilmedi' })}${PAGES.kpi('2026 Yönetmeliği', badge(e.i26, tone(e.i26)), { ic: 'shield', foot: e.j26 !== '' ? `${e.j26} kriterde eksik` : 'Envanter girilmedi' })}${PAGES.kpi('Md.141 Muafiyet', badge(e.muaf, tone(e.muaf)), { ic: 'info', foot: esc(e.gecis) })}</div>
         <div class="grid g-2" style="margin-bottom:16px"><div class="card"><div class="card-head"><h3>${icon('shield')} Kriter Bazında Durum</h3><span class="muted" style="font-size:12.5px">Kullanıcı: en yoğun kat ${e.cdKat === '' ? '—' : fmtInt(e.cdKat)} · toplam ${e.ceTop === '' ? '—' : fmtInt(e.ceTop)} kişi</span></div><div class="card-body flush"><div class="mini-wrap"><table class="mini"><thead><tr><th>Kriter</th><th>2007</th><th>2026</th></tr></thead><tbody>${e.cats.length ? e.cats.map((c) => `<tr><td>${esc(c.l)}</td><td>${badge(c.b07 ? 'Uygun Değil' : 'Uygun', c.b07 ? 'danger' : 'success')}</td><td>${badge(c.b26 ? 'Uygun Değil' : 'Uygun', c.b26 ? 'danger' : 'success')}</td></tr>`).join('') : '<tr><td colspan="3" class="muted" style="text-align:center;padding:18px">Değerlendirme için Bina / Sorumluluk Tipi, toplam alan veya bina yüksekliğini girin.</td></tr>'}</tbody></table></div></div></div>
         <div class="card"><div class="card-head"><h3>${icon('alert')} Uygunsuzluk Sebepleri</h3></div><div class="card-body"><b style="font-size:13px">2007 Yönetmeliği</b>${e.sebep07.length ? `<ul class="yg-list">${e.sebep07.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="muted" style="margin:4px 0 12px">${e.h07 === '' ? 'Veri bekleniyor.' : 'Uygunsuzluk tespit edilmedi.'}</p>`}<b style="font-size:13px">2026 Yönetmeliği</b>${e.sebep26.length ? `<ul class="yg-list">${e.sebep26.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : `<p class="muted" style="margin:4px 0 0">${e.j26 === '' ? 'Veri bekleniyor.' : 'Uygunsuzluk tespit edilmedi.'}</p>`}</div></div></div>
         ${Object.entries(BOLUM).map(([b, t]) => `<details class="card section" ${b === 'genel' || editing ? 'open' : ''}><summary>${esc(t)}${icon('chevDown', 'chev')}</summary><div class="section-body"><div class="form-grid">${F.filter((f) => f[4] === b).map(fld).join('')}</div></div></details>`).join('')}
@@ -225,13 +228,15 @@
     }
     el.addEventListener('click', (ev2) => {
       const b = ev2.target.closest('[data-yg]'); if (!b) return; const a = b.dataset.yg;
-      if (a === 'edit') { (async () => { if (window.KILIT && !lock) { lock = await KILIT.al('yangin', sube.kod, { ad: `${sube.ad} yangın envanteri`, el, reopen: () => { const eb = (el.isConnected ? el : document).querySelector('[data-yg=edit]'); eb && eb.click(); } }); if (!lock) return; } editing = true; draw(); window.KILIT && KILIT.ciz(); })(); }
-      if (a === 'cancel') { editing = false; if (lock) { lock.birak(); lock = null; } draw(); }
+      if (a === 'tsil') { OTURUM.taslakSil(tk); draw(); return; }
+      const geri = a === 'tgeri' ? OTURUM.taslak(tk) : null;
+      if (a === 'edit' || geri) { (async () => { if (window.KILIT && !lock) { lock = await KILIT.al('yangin', sube.kod, { ad: `${sube.ad} yangın envanteri`, el, reopen: () => { const eb = (el.isConnected ? el : document).querySelector('[data-yg=edit]'); eb && eb.click(); } }); if (!lock) return; } editing = true; draw(); if (geri) OTURUM.doldur(el, 'data-yk', geri.vals); window.KILIT && KILIT.ciz(); })(); }
+      if (a === 'cancel') { editing = false; OTURUM.taslakSil(tk); if (lock) { lock.birak(); lock = null; } draw(); }
       if (a === 'save') {
         const rec = { subeKod: sube.kod, subeAdi: sube.ad, binaAdi: (DB.get('binalar', sube.binaId) || {}).ad || '' };
         el.querySelectorAll('[data-yk]').forEach((i) => { const f = F.find((x) => x[0] === i.dataset.yk); rec[i.dataset.yk] = f && (f[2] === 'int' || f[2] === 'num') ? (i.value === '' ? '' : Number(i.value)) : i.value; });
         if (get(sube.kod)) DB.update('yangin', sube.kod, rec); else DB.add('yangin', rec);
-        editing = false; if (lock) { lock.birak(); lock = null; } draw(); APP.undoToast('Yangın envanteri kaydedildi ve yeniden değerlendirildi', () => APP.rerender());
+        editing = false; OTURUM.taslakSil(tk); if (lock) { lock.birak(); lock = null; } draw(); APP.undoToast('Yangın envanteri kaydedildi ve yeniden değerlendirildi', () => APP.rerender());
       }
     });
     draw();

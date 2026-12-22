@@ -875,21 +875,24 @@
   // düzenlenebilir bölüm grubu
   function editable(host, { ds, id, rec, sections, onSaved }) {
     let lock = null; const klAd = rec.ad || rec.baslik || rec.adi || String(id);
-    let editing = false;
+    let editing = false; const tk = `${ds}:${id}`; const kilitBirak = () => { if (lock) { lock.birak(); lock = null; } };
+    OTURUM.dinle(host, () => { if (!editing) return false; const f = OTURUM.fark(collectFields(host), rec); if (!Object.keys(f).length) return false; OTURUM.taslakYaz(tk, f); return true; });
     function render() {
-      host.innerHTML = sections.map((s) => `<details class="card section" ${s.closed ? '' : 'open'}><summary>${s.icon ? icon(s.icon) : ''}${esc(s.title)}${icon('chevDown', 'chev')}</summary><div class="section-body">${s.html ? s.html(rec) : `<div class="form-grid">${s.fields.map((f) => fieldHtml(f, rec[f.k], editing)).join('')}</div>`}</div></details>`).join('') +
+      host.innerHTML = (!editing && can(YETKI_DS(ds)) ? OTURUM.notHtml(tk, 'data-e') : '') + sections.map((s) => `<details class="card section" ${s.closed ? '' : 'open'}><summary>${s.icon ? icon(s.icon) : ''}${esc(s.title)}${icon('chevDown', 'chev')}</summary><div class="section-body">${s.html ? s.html(rec) : `<div class="form-grid">${s.fields.map((f) => fieldHtml(f, rec[f.k], editing)).join('')}</div>`}</div></details>`).join('') +
         `<div class="editbar"><span class="kl-info" data-kl-info="${esc(`${ds}:${id}`)}"></span>${!can(YETKI_DS(ds)) ? YETKI.lockHtml(YETKI_DS(ds)) : editing ? `<span class="muted">${icon('edit', 'sm')} Düzenleme modundasınız</span><button class="btn" data-e="cancel">Vazgeç</button><button class="btn btn-primary" data-e="save">${icon('save', 'sm')}Kaydet</button>` : `<button class="btn" data-e="edit">${icon('edit', 'sm')}Düzenle</button>`}</div>`;
       sections.forEach((s, i) => { if (s.after) s.after(host.querySelectorAll('.section')[i], rec); }); window.KILIT && KILIT.ciz();
     }
     host.addEventListener('click', (e) => {
       const b = e.target.closest('[data-e]'); if (!b) return;
-      if (b.dataset.e === 'edit') { (async () => { if (window.KILIT && !lock) { lock = await KILIT.al(ds, id, { ad: klAd, el: host, reopen: () => { const eb = (host.isConnected ? host : document).querySelector('[data-e=edit]'); eb && eb.click(); } }); if (!lock) return; } editing = true; render(); const f = host.querySelector('[data-k]:not([disabled])'); f && f.focus(); })(); }
-      if (b.dataset.e === 'cancel') { editing = false; if (lock) { lock.birak(); lock = null; } render(); }
+      if (b.dataset.e === 'tsil') { OTURUM.taslakSil(tk); render(); toast('Kaydedilen taslak silindi'); return; }
+      const geri = b.dataset.e === 'tgeri' ? OTURUM.taslak(tk) : null;
+      if (b.dataset.e === 'edit' || geri) { (async () => { if (window.KILIT && !lock) { lock = await KILIT.al(ds, id, { ad: klAd, el: host, reopen: () => { const eb = (host.isConnected ? host : document).querySelector('[data-e=edit]'); eb && eb.click(); } }); if (!lock) return; } editing = true; render(); if (geri) { OTURUM.doldur(host, 'data-k', geri.vals); toast('Değişiklikler geri yüklendi; kontrol edip Kaydet’e basın', { ms: 6000 }); } const f = host.querySelector('[data-k]:not([disabled])'); f && f.focus(); })(); }
+      if (b.dataset.e === 'cancel') { editing = false; OTURUM.taslakSil(tk); kilitBirak(); render(); }
       if (b.dataset.e === 'save') {
         const vals = collectFields(host); let bad = null;
         sections.forEach((s) => (s.fields || []).forEach((f) => { if (f.req && (vals[f.k] === '' || vals[f.k] == null)) { const i = host.querySelector(`[data-k="${f.k}"]`); i && i.classList.add('invalid'); bad = bad || i; } }));
         if (bad) { bad.focus(); toast('Zorunlu alanları doldurun', { type: 'error' }); return; }
-        DB.update(ds, id, vals); editing = false; if (lock) { lock.birak(); lock = null; } render(); APP.undoToast('Değişiklikler kaydedildi', () => APP.rerender()); onSaved && onSaved();
+        DB.update(ds, id, vals); editing = false; OTURUM.taslakSil(tk); kilitBirak(); render(); APP.undoToast('Değişiklikler kaydedildi', () => APP.rerender()); onSaved && onSaved();
       }
     });
     render();
@@ -1586,6 +1589,8 @@
     let saved = !isNewDraft; let saveT;
     const persist = (silent) => { d.updated = TODAY; const all = DB.LS.get('drafts', []).filter((x) => x.id !== d.id); all.unshift(d); DB.LS.set('drafts', all); saved = true; const a = root.querySelector('[data-autosave]'); if (a) { const n = new Date(); a.innerHTML = `${icon('checkCircle', 'sm')} Taslak kaydedildi · ${String(n.getHours()).padStart(2, '0')}:${String(n.getMinutes()).padStart(2, '0')}`; } if (!silent) toast('Taslak olarak kaydedildi'); APP.refreshNav(); };
     const autosave = () => { clearTimeout(saveT); const a = root.querySelector('[data-autosave]'); if (a) a.innerHTML = `${icon('clock', 'sm')} Kaydediliyor…`; saveT = setTimeout(() => { if (d.konu || d.kalemler.some((k) => k.kalem)) persist(true); else if (a) a.innerHTML = ''; }, 700); };
+    let kirli = false; root.addEventListener('input', () => { kirli = true; }); root.addEventListener('change', () => { kirli = true; });
+    const wz = root; OTURUM.dinle(wz, () => { if (!kirli || !root.querySelector('.wizard-foot')) return false; clearTimeout(saveT); persist(true); return true; });
     const totals = () => { const net = sumBy(d.kalemler, (k) => (Number(k.tutar) || 0)); const brut = sumBy(d.kalemler, (k) => (Number(k.tutar) || 0) * (1 + (Number(k.kdv) || 0) / 100)); return { net, kdv: brut - net, brut }; };
     const valid = (i) => {
       const e = [];

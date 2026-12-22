@@ -7,7 +7,7 @@
   'use strict';
   const { icon, esc, toast } = UI; const LS = DB.LS;
   const GIRIS = window.GIRIS = {};
-  const RM = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+  const RM = window.AZ_HAREKET;
 
   /* ---------------- Şantiye sahnesi ---------------- */
   const kat = (i) => {
@@ -87,7 +87,7 @@
           <div class="err hide" id="lerr" role="alert"></div>
           <div class="login-meta"><label class="check"><input type="checkbox" id="lr" ${hat ? 'checked' : ''}> Kullanıcı adımı hatırla</label><a href="#" id="forgot">Şifremi unuttum</a></div>
           <button class="gr-btn" type="submit"><span>Giriş Yap</span>${icon('arrowRight', 'sm')}</button>
-          ${otMsg ? `<div class="gr-not">${icon('clock', 'sm')}<span>${esc(otMsg)} dakika hareketsizlik nedeniyle oturumunuz kapatıldı. Lütfen yeniden giriş yapın.</span></div>` : ''}
+          ${otMsg ? `<div class="gr-not">${icon('clock', 'sm')}<span>${esc(otMsg)} dakika hareketsizlik nedeniyle oturumunuz kapatıldı. Lütfen yeniden giriş yapın.${sessionStorage.getItem('ip.otTaslak') ? ' Taslaklarınız kaydedildi.' : ''}</span></div>` : ''}
           <div class="gr-not">${icon('info', 'sm')}<span>Demo sürümü: herhangi bir kullanıcı adı ve şifreyle giriş yapabilirsiniz. Veriler örnek amaçlıdır.</span></div></form>
         <form class="gr-form gr-unut" novalidate inert><h1>Şifre Sıfırlama</h1><p class="sub">Kullanıcı adınızı girin; kayıtlı kurumsal e-posta adresinize sıfırlama bağlantısı gönderilecek.</p>
           ${alan('fu', 'Kullanıcı Adı / Sicil', 'user', 'text', 'username', 'Kullanıcı adı / sicil')}
@@ -108,7 +108,7 @@
     f.onsubmit = (e) => {
       e.preventDefault(); if (gidiyor) return; const bu = !u.value.trim(), bp = !p.value.trim();
       if (bu || bp) { hata(f, bu ? u : p, 'Kullanıcı adı ve şifre zorunludur.'); return; }
-      gidiyor = true; LS.set('sonKullanici', $('#lr').checked ? u.value.trim() : ''); sessionStorage.removeItem('ip.otMsg'); u.blur(); p.blur();
+      gidiyor = true; LS.set('sonKullanici', $('#lr').checked ? u.value.trim() : ''); sessionStorage.removeItem('ip.otMsg'); sessionStorage.removeItem('ip.otTaslak'); u.blur(); p.blur();
       const bitir = () => { siv.dur(); ro.disconnect(); giris(); if (RM.matches) return; const d = document.createElement('div'); d.className = 'gr-perde'; d.setAttribute('aria-hidden', 'true'); d.innerHTML = `<span class="brand-mark">${marka}</span>`; document.body.appendChild(d); setTimeout(() => d.remove(), 900); };
       if (RM.matches) { bitir(); return; } kart.classList.add('gidiyor'); siv.git('dolu'); setTimeout(bitir, 720);
     };

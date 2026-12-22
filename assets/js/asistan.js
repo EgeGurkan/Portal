@@ -516,7 +516,7 @@
         <header class="as-head"><span class="as-logo">${icon('edit', 'sm')}</span><div><b>Notlarım</b><small>Siz silene kadar bu tarayıcıda saklanır</small></div><span class="grow"></span><button class="icon-btn sm" data-nt="new" title="Yeni not" aria-label="Yeni not">${icon('plus', 'sm')}</button><button class="icon-btn sm nt-del" data-nt="del" title="Notu sil" aria-label="Notu sil">${icon('trash', 'sm')}</button><button class="icon-btn sm" data-nt="close" title="Kapat (Esc)" aria-label="Kapat">${icon('x', 'sm')}</button></header>
         <div class="nt-body"><nav class="nt-side" aria-label="Notlar"></nav><div class="nt-edit"></div></div>
       </section>`;
-    document.body.appendChild(el); renderEmpty(); NT.bind();
+    document.body.appendChild(el); renderEmpty(); NT.bind(); { const kok = el; OTURUM.dinle(kok, () => { if (el === kok && kok.classList.contains('notes')) ntFlush(); return false; }); }
     const fab = el.querySelector('.as-fab');
     fab.onclick = () => { clearTimeout(hoverT); fab.classList.remove('arming'); el.classList.contains('open') ? close() : open(); };
     // Düğmenin üzerinde 2 saniye beklenirse pencere açılır
