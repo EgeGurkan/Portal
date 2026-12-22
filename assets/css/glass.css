@@ -26,6 +26,7 @@
   --glass-edge: rgba(255, 255, 255, .78);
   --glass-hi: inset 0 1px 0 rgba(255, 255, 255, .85);
   --glass-strong: rgba(250, 250, 248, .86);
+  --pencere: #faf9f7;                /* açılan pencere, menü, takvim: düz zemin */
   --glass-blur: saturate(160%) blur(22px);
   --primary-50: rgba(29, 58, 114, .08);
   --shadow-sm: 0 1px 2px rgba(30, 28, 24, .05), 0 6px 20px rgba(30, 28, 24, .05);
@@ -51,6 +52,7 @@
   --glass-edge: rgba(255, 255, 255, .12);
   --glass-hi: inset 0 1px 0 rgba(255, 255, 255, .08);
   --glass-strong: rgba(32, 33, 38, .86);
+  --pencere: #202126;
   --primary-50: rgba(110, 156, 240, .14);
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
   --shadow-md: 0 12px 32px rgba(0, 0, 0, .45);
@@ -78,9 +80,9 @@ h1, h2, h3, h4, .brand-text b, .kpi .value, .hero h1, .gauge-val { font-family: 
   border: 1px solid var(--glass-edge);
   box-shadow: var(--glass-hi), var(--shadow-sm);
 }
-.modal, .drawer, .dropdown, .palette, .tour-card, .chart-tip, .bnav-pop {
-  background: var(--glass-strong);
-  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+/* Açılan pencereler saydam değildir: arkadaki yazılar içeriğe karışmaz */
+.modal, .drawer, .dropdown, .palette, .tour-card, .chart-tip, .bnav-pop, .trdp, :root[data-theme] .trdp, :root[data-theme] .nt-wheel, .combo-list.combo-float {
+  background: var(--pencere);
   border: 1px solid var(--glass-edge);
   box-shadow: var(--glass-hi), var(--shadow-lg);
 }
@@ -272,8 +274,7 @@ table.mini tfoot td { background: var(--surface-2); }
 @media print { body::before { display: none; } .card, .sidebar, .topbar { backdrop-filter: none; box-shadow: none; } }
 
 /* Portal Asistanı ve üst bar sayaçları: buzlu cam yüzey */
-.as-panel, .nt-panel { background: var(--glass-strong, var(--surface)); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border-color: var(--glass-edge, var(--border)); box-shadow: 0 24px 60px rgba(10, 20, 50, .28), var(--glass-hi, none); }
-:root[data-theme="dark"] .as-panel, :root[data-theme="dark"] .nt-panel { background: rgba(28, 30, 36, .88); }
+.as-panel, .nt-panel { background: var(--pencere); border-color: var(--glass-edge, var(--border)); box-shadow: 0 24px 60px rgba(10, 20, 50, .28), var(--glass-hi, none); }
 .as-fab { -webkit-backdrop-filter: saturate(160%) blur(12px); backdrop-filter: saturate(160%) blur(12px); }
 .radar-pill, .vtab { -webkit-backdrop-filter: saturate(150%) blur(10px); backdrop-filter: saturate(150%) blur(10px); }
 @media print { .as-panel, .as-fab { display: none !important; } }
