@@ -190,7 +190,7 @@ flowchart LR
 ### Teknik
 
 - **Çevrimdışı Çalışma (PWA):** `manifest.webmanifest` ve `sw.js` ile uygulama kurulabilir; internet kesildiğinde arayüz önbellekten açılır, veriler zaten tarayıcıdadır.
-- **Sekmeler Arası Eşitleme:** Portal birden fazla sekmede açıksa bir sekmede kaydedilen veri diğerlerine anında yansır; veriler birbirini ezmez.
+- **Sekmeler Arası Eşitleme ve Yeni Veri Uyarısı:** Portal birden fazla sekmede açıksa bir sekmede kaydedilen veri diğerlerine arka planda alınır; veriler birbirini ezmez. Açık sayfa 5, 15, 30 veya 60 dakikada bir (Ayarlar › Görünüm) kontrol edilir; o sayfayı ilgilendiren yeni veri varsa Yenile düğmeli bir uyarı çıkar. Yenilerken arama, filtre ve sayfa numarası korunur. Veriler tarayıcıda saklandığı için başka bilgisayarlardaki girişler ortak bir sunucu bağlanmadan görülemez.
 - **IndexedDB Depolama:** Veri kümeleri ve hazır rapor dosyaları IndexedDB'de tutulur; localStorage yalnızca küçük tercihler için kullanılır.
 
 ## Gizlilik ve Güvenlik
@@ -224,6 +224,7 @@ flowchart LR
 | `assets/js/arkaplan.js` | Hareketli arka plan (portalda topoğrafya; girişte ve istenirse ana sayfada mimari çizim) |
 | `assets/js/oturum.js` | Oturum sonu uyarısı ve taslak koruma |
 | `assets/js/ses.js` | Düğme, menü ve yazma sesleri (Ayarlar › Görünüm'den açılıp kapanır) |
+| `assets/js/yenile.js` | Açık sayfada yeni veri uyarısı |
 | `assets/js/giris.js` | Giriş ekranı (animasyonlu şantiye sahnesi) |
 | `assets/js/hareket.js`, `assets/css/hareket.css` | Dar menü önizlemesi, düğme ve pencere hareketleri, cam tema eklentileri |
 | `assets/js/asistan.js` | Portal Asistanı (kayıt ve alan eşleştirmeli sohbet, komutlar) |

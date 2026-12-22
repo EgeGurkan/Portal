@@ -128,11 +128,11 @@
     const key = `${opts.type || ''}|${msg}|${opts.action || ''}`; const ex = [...host.children].find((x) => x._key === key && !x._git);
     if (ex) { ex._n = (ex._n || 1) + 1; const n = ex.querySelector('.t-n'); n.textContent = `×${ex._n}`; n.hidden = false; n.classList.remove('zip'); void n.offsetWidth; n.classList.add('zip'); ex._opts = opts; ex._bas(); return; }
     const el = document.createElement('div'); el._key = key; el._opts = opts; const ms = opts.ms || (opts.action ? 6500 : 3800);
-    el.className = `toast ${opts.type || ''}`; el.style.setProperty('--ms', `${ms}ms`);
+    el.className = `toast ${opts.type || ''}${opts.kalici ? ' kalici' : ''}`; el.style.setProperty('--ms', `${ms}ms`);
     el.innerHTML = `<span class="t-ic">${icon(opts.type === 'error' ? 'xCircle' : opts.type === 'warn' ? 'alert' : 'checkCircle')}</span><span class="t-m">${msg}</span><span class="t-n num" hidden></span>${opts.action ? `<button type="button" class="t-a">${esc(opts.action)}</button>` : ''}<button type="button" class="t-x" aria-label="Bildirimi kapat">${icon('x', 'sm')}</button><span class="t-s" aria-hidden="true"></span>`;
-    let t = 0, kalan = ms, t0 = 0; const dur = new Set(); if (document.hidden) dur.add('sekme');
+    let t = 0, kalan = ms, t0 = 0; const dur = new Set(); if (document.hidden) dur.add('sekme'); if (opts.kalici) dur.add('kalici'); // kalıcı bildirim yalnızca düğmesiyle kapanır
     const kapat = () => { if (el._git) return; el._git = true; clearTimeout(t); document.removeEventListener('visibilitychange', gor); el.classList.add('git'); setTimeout(() => el.remove(), 240); };
-    const isle = () => { clearTimeout(t); if (el._git) return; if (dur.size) { if (t0) { kalan -= Date.now() - t0; t0 = 0; } el.classList.add('durdu'); return; } el.classList.remove('durdu'); t0 = Date.now(); t = setTimeout(kapat, Math.max(400, kalan)); };
+    el._kapat = kapat; const isle = () => { clearTimeout(t); if (el._git) return; if (dur.size) { if (t0) { kalan -= Date.now() - t0; t0 = 0; } el.classList.add('durdu'); return; } el.classList.remove('durdu'); t0 = Date.now(); t = setTimeout(kapat, Math.max(400, kalan)); };
     const durdur = (k, v) => { if (v) dur.add(k); else dur.delete(k); isle(); }; const gor = () => { if (!el.isConnected) { document.removeEventListener('visibilitychange', gor); return; } durdur('sekme', document.hidden); };
     el._bas = () => { kalan = ms; t0 = 0; const s = el.querySelector('.t-s'); s.style.animation = 'none'; void s.offsetWidth; s.style.animation = ''; isle(); };
     if (opts.action) el.querySelector('.t-a').onclick = () => { const o = el._opts; kapat(); o.onAction && o.onAction(); };
@@ -142,7 +142,7 @@
     let x0 = null; el.addEventListener('pointerdown', (e) => { if (!e.target.closest('button')) { x0 = e.clientX; durdur('cek', true); } });
     const birak = (e) => { if (x0 == null) return; const dx = e.clientX - x0; x0 = null; if (Math.abs(dx) > 70) { el.style.setProperty('--gx', `${dx > 0 ? 120 : -120}%`); kapat(); } else { el.style.transform = ''; durdur('cek', false); } };
     el.addEventListener('pointermove', (e) => { if (x0 == null) return; el.style.transform = `translateX(${e.clientX - x0}px)`; }); el.addEventListener('pointerup', birak); el.addEventListener('pointercancel', birak); el.addEventListener('pointerleave', birak);
-    document.addEventListener('visibilitychange', gor); host.appendChild(el); while (host.children.length > 5) host.firstChild.remove(); isle();
+    document.addEventListener('visibilitychange', gor); host.appendChild(el); while (host.children.length > 5) ([...host.children].find((x) => !x.classList.contains('kalici')) || host.firstChild).remove(); isle(); return el;
   }
 
   // Tamamı büyük harfli kod değerlerini okunur yapar: "ŞUBE" → "Şube", "GM BİRİMİ" → "GM Birimi" (değerin kendisi değişmez)
@@ -828,7 +828,7 @@
     renderChips();
     renderViews();
     refresh();
-    return { refresh: () => { renderChips(); renderViews(); if (st.mode === 'table') { buildHead(); } refresh(); }, focusSearch: () => search.focus(), state: st, snapshot, apply: applyState, rows: filtered, summaryText, count: () => filtered().length };
+    return { refresh: () => { renderChips(); renderViews(); if (st.mode === 'table') { buildHead(); } refresh(); }, focusSearch: () => search.focus(), state: st, snapshot, kimlikler: () => o.rows().map(keyOf), apply: applyState, rows: filtered, summaryText, count: () => filtered().length };
   }
 
   /* ---------- sürüklerken kenarda kaydırma ----------

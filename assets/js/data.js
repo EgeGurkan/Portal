@@ -768,8 +768,25 @@
   async function reloadKeys(keys) {
     if (dirty.size) await flush();
     const vals = await tx('readonly', (st) => { const out = {}; keys.forEach((k) => { const rq = st.get('ds:' + k); rq.onsuccess = () => { out[k] = rq.result; }; }); return { get result() { return out; } }; });
-    keys.forEach((k) => { if (DS[k] && Array.isArray(vals[k])) { DS[k].length = 0; vals[k].forEach((r) => DS[k].push(normalize(k, r))); degisti(k, true); } });
+    window.dispatchEvent(new Event('db:disOncesi')); const biliniyor = keys.includes('degisiklikler') ? new Set(DS.degisiklikler.map((h) => h.id)) : null;
+    keys.forEach((k) => {
+      if (!DS[k] || !Array.isArray(vals[k])) return;
+      // Kayıt nesneleri yerinde güncellenir: açık kart ve listeler eski kopyayla değil güncel değerle çalışır
+      const key = KEYS[k]; const eski = new Map(DS[k].map((r) => [String(r[key]), r])); DS[k].length = 0;
+      vals[k].forEach((r0) => { const r = normalize(k, r0); const id = String(r[key]); const e = eski.get(id); if (!e) { DS[k].push(r); return; } eski.delete(id); Object.keys(e).forEach((a) => { if (!(a in r)) delete e[a]; }); DS[k].push(Object.assign(e, r)); });
+      degisti(k, true);
+    });
+    // Dışarıdan gelen değişikliklerin listesi (yeni veri uyarısı bunu kullanır)
+    const gelen = biliniyor ? DS.degisiklikler.filter((h) => !biliniyor.has(h.id)) : [];
+    window.dispatchEvent(new CustomEvent('db:dis', { detail: { kayitlar: gelen, hepsi: gelen.some((h) => h.ds === '_veri') } }));
     try { const m = await tx('readonly', (st) => st.get('meta')); if (m) meta = m; } catch (e) { /* yok say */ }
+  }
+  // Kaçırılmış bir haber var mı: kayıtlı değişiklik geçmişi bellektekiyle karşılaştırılır, yeni olanların tabloları okunur
+  async function disKontrol() {
+    if (dirty.size) await flush(); const l = await tx('readonly', (st) => st.get('ds:degisiklikler')); if (!Array.isArray(l)) return 0;
+    const var0 = new Set(DS.degisiklikler.map((h) => h.id)); const yeni = l.filter((h) => !var0.has(h.id)); if (!yeni.length) return 0;
+    const keys = yeni.some((h) => h.ds === '_veri') ? Object.keys(DS) : [...new Set(yeni.map((h) => h.ds).concat('degisiklikler'))].filter((k) => DS[k]);
+    await reloadKeys(keys); window.dispatchEvent(new CustomEvent('db:external', { detail: { keys } })); return yeni.length;
   }
   if (BC) BC.onmessage = (e) => { const d = e.data || {}; if (d.from === TAB_ID) return; if (d.type === 'ds' && Array.isArray(d.keys)) reloadKeys(d.keys.filter((k) => DS[k])).then(() => window.dispatchEvent(new CustomEvent('db:external', { detail: { keys: d.keys } }))); if (d.type === 'reload') window.dispatchEvent(new CustomEvent('db:external', { detail: { keys: Object.keys(DS), full: true } })); };
   // localStorage tercihleri (favoriler, ana sayfa düzeni, tema…) başka sekmede değişirse
@@ -888,5 +905,5 @@
   function nextGorevNo() { return `BO-${Y}-G${maxNo(DS.gorevler, 'gorevNo', '-G') + 1}`; }
   function nextFirmaId() { return `FRM-${maxNo(DS.firmalar, 'id', '-') + 1}`; }
 
-  window.DB = { computed: COMPUTED, ...DS, DS, KEYS, ME, ROLLER, YONETICI_ROLLER, DISIPLINLER, ADRES, PEOPLE, YONETICILER, UZMANLAR, MIMARLAR, BIRIMLER, FIRMS, KATEGORI, KATEGORI_SA, BIRIM_OLCU, SA_PHASES, SA_PHASE, PROJE_TUR, PROJE_TUR_ESKI, isTadilat, LOC, TODAY, Y, iso, ago, ahead, addDays, trTitle, trUpper, LS, get, grup, hafiza, tazele: () => degisti(), sonIslem, update, add, remove, upsert, normalize, snapshotInfo, resetAll, DEMO, load, hasData, replaceData, clearData, metaInfo, flush, undo, canUndo, lastUndoAge, withSource, history, saveInfo, KV, nextSaNo, nextTalepNo, nextIsEmriNo, nextGorevNo, nextFirmaId, buildHistory };
+  window.DB = { computed: COMPUTED, ...DS, DS, KEYS, ME, ROLLER, YONETICI_ROLLER, DISIPLINLER, ADRES, PEOPLE, YONETICILER, UZMANLAR, MIMARLAR, BIRIMLER, FIRMS, KATEGORI, KATEGORI_SA, BIRIM_OLCU, SA_PHASES, SA_PHASE, PROJE_TUR, PROJE_TUR_ESKI, isTadilat, LOC, TODAY, Y, iso, ago, ahead, addDays, trTitle, trUpper, LS, get, grup, hafiza, tazele: () => degisti(), sonIslem, update, add, remove, upsert, normalize, snapshotInfo, resetAll, DEMO, load, hasData, replaceData, clearData, metaInfo, flush, disKontrol, undo, canUndo, lastUndoAge, withSource, history, saveInfo, KV, nextSaNo, nextTalepNo, nextIsEmriNo, nextGorevNo, nextFirmaId, buildHistory };
 })();
