@@ -26,7 +26,7 @@
   --glass-edge: rgba(255, 255, 255, .78);
   --glass-hi: inset 0 1px 0 rgba(255, 255, 255, .85);
   --glass-strong: rgba(250, 250, 248, .86);
-  --pencere: #faf9f7;                /* açılan pencere, menü, takvim: düz zemin */
+  --pencere: #faf9f7;                /* arkası bulanıklaştırılmayan küçük pencereler: düz zemin */
   --glass-blur: saturate(160%) blur(22px);
   --primary-50: rgba(29, 58, 114, .08);
   --shadow-sm: 0 1px 2px rgba(30, 28, 24, .05), 0 6px 20px rgba(30, 28, 24, .05);
@@ -80,8 +80,15 @@ h1, h2, h3, h4, .brand-text b, .kpi .value, .hero h1, .gauge-val { font-family: 
   border: 1px solid var(--glass-edge);
   box-shadow: var(--glass-hi), var(--shadow-sm);
 }
-/* Açılan pencereler saydam değildir: arkadaki yazılar içeriğe karışmaz */
-.modal, .drawer, .dropdown, .palette, .tour-card, .chart-tip, .bnav-pop, .trdp, :root[data-theme] .trdp, :root[data-theme] .nt-wheel, .combo-list.combo-float {
+/* Buzlu cam pencereler (bilinçli tasarım): arkaları güçlü biçimde bulanıklaştırıldığı için arkadaki yazı okunmaz */
+.modal, .drawer, .dropdown, .palette, .tour-card, .bnav-pop {
+  background: var(--glass-strong);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-edge);
+  box-shadow: var(--glass-hi), var(--shadow-lg);
+}
+/* Küçük pencereler ve kart içindeki ipuçları düz zeminlidir: bulanıklık ya yoktur ya da kart içinde çalışmaz, arkadaki yazı sızardı */
+.chart-tip, .trdp, :root[data-theme] .trdp, :root[data-theme] .nt-wheel, .pb-ghost, .pin-ghost {
   background: var(--pencere);
   border: 1px solid var(--glass-edge);
   box-shadow: var(--glass-hi), var(--shadow-lg);
@@ -156,6 +163,7 @@ a.kpi:hover { transform: translateY(-4px); border-color: var(--glass-edge); box-
 
 /* Sekmeler → cam hap (pill) çubuğu */
 .tabs {
+  background: var(--pencere); -webkit-backdrop-filter: none; backdrop-filter: none;
   top: calc(var(--topbar-h) + 22px); border-radius: 99px; padding: 4px; gap: 2px; margin-bottom: 18px; width: max-content; max-width: 100%;
 }
 .tabs button { border: 0; border-radius: 99px; padding: 8px 16px; margin: 0; transition: background .18s ease, color .18s ease; }
@@ -163,7 +171,7 @@ a.kpi:hover { transform: translateY(-4px); border-color: var(--glass-edge); box-
 
 /* ---------- Tablolar ---------- */
 table.dt thead th, table.dt tfoot td, table.dt thead tr.filters th {
-  background: var(--glass-strong); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px);
+  background: var(--pencere); /* satırlar altından kayar; kart içinde bulanıklık çalışmadığı için düz zemin */
 }
 table.dt tbody tr:hover td, table.mini tbody tr.click:hover td { background: var(--surface-3); }
 table.mini th { background: transparent; text-transform: none; color: var(--text-3); }
@@ -181,7 +189,8 @@ table.mini tfoot td { background: var(--surface-2); }
 .quick a .qi, .list-plain .li-ic, .notif .n-ic, .palette-item .pi-ic { border-radius: 10px; }
 .notif .n-ic { border-radius: 50%; }
 .file-row, .acc-item { border-radius: 14px; }
-.editbar { background: transparent; }
+/* Kaydırırken içerik bu öğelerin altından geçer: düz zemin olmazsa alttaki yazı düğme ve sekmelere karışır */
+.editbar { background: transparent; } .editbar .btn:not(.btn-primary):not(.btn-danger):not(.btn-success), .wizard-foot { background: var(--pencere); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .wizard-foot { border-radius: 22px; }
 .timeline .t-dot, .stepper .st .n { background: var(--bg-solid); }
 
@@ -268,13 +277,15 @@ table.mini tfoot td { background: var(--surface-2); }
   .modal { border-radius: 24px 24px 0 0; }
 }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  :root { --surface: rgba(255, 255, 255, .9); }
-  :root[data-theme="dark"] { --surface: rgba(30, 31, 36, .94); }
+  :root { --surface: rgba(255, 255, 255, .9); --glass-strong: var(--pencere); }
+  :root[data-theme="dark"] { --surface: rgba(30, 31, 36, .94); --glass-strong: var(--pencere); }
 }
+/* İşletim sisteminde "saydamlığı azalt" açıksa pencereler düz zeminli olur */
+@media (prefers-reduced-transparency: reduce) { :root, :root[data-theme="dark"] { --glass-strong: var(--pencere); } }
 @media print { body::before { display: none; } .card, .sidebar, .topbar { backdrop-filter: none; box-shadow: none; } }
 
 /* Portal Asistanı ve üst bar sayaçları: buzlu cam yüzey */
-.as-panel, .nt-panel { background: var(--pencere); border-color: var(--glass-edge, var(--border)); box-shadow: 0 24px 60px rgba(10, 20, 50, .28), var(--glass-hi, none); }
+.as-panel, .nt-panel { background: var(--glass-strong, var(--surface)); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); border-color: var(--glass-edge, var(--border)); box-shadow: 0 24px 60px rgba(10, 20, 50, .28), var(--glass-hi, none); }
 .as-fab { -webkit-backdrop-filter: saturate(160%) blur(12px); backdrop-filter: saturate(160%) blur(12px); }
 .radar-pill, .vtab { -webkit-backdrop-filter: saturate(150%) blur(10px); backdrop-filter: saturate(150%) blur(10px); }
 @media print { .as-panel, .as-fab { display: none !important; } }

@@ -37,7 +37,7 @@ void main(){
   let cv, gl, U, tM, tB, mk, mg, dpr = 1, W = 0, H = 0, kalite = 1; const T0 = performance.now() - Math.random() * 60000;
 
   /* ---------------- Mimari çizim (vektör çizgiler) ---------------- */
-  function cizim(w, h, tohum) {
+  function cizim(w, h, tohum, sira) {
     const c = document.createElement('canvas'); const o = Math.min(1.5, Math.min(2, window.devicePixelRatio || 1), 2560 / Math.max(w, h)); c.width = Math.round(w * o); c.height = Math.round(h * o); const g = c.getContext('2d'); g.scale(o, o);
     const r = () => { tohum = (tohum * 16807) % 2147483647; return tohum / 2147483647; }; const ara = (a, b) => a + (b - a) * r();
     const cz = (a, ps, kapa, lw = 1) => { g.globalAlpha = a; g.lineWidth = lw; g.beginPath(); ps.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); if (kapa) g.closePath(); g.stroke(); };
@@ -100,7 +100,7 @@ void main(){
       ['KOLON VE TEMEL DETAYI', 260, (px, pw) => { const X = (k) => px + pw * k, Y = (k) => py + pb * k; kutu(0.9, X(0.38), Y(0), pw * 0.24, pb * 0.62, 1.5); cz(0.9, [[X(0.38), Y(0.62)], [X(0.05), Y(0.76)], [X(0.05), Y(0.92)], [X(0.95), Y(0.92)], [X(0.95), Y(0.76)], [X(0.62), Y(0.62)]], false, 1.5); [0.41, 0.47, 0.53, 0.59].forEach((k) => cz(0.7, [[X(k), Y(0)], [X(k), Y(0.86)], [X(k) + (k < 0.5 ? -14 : 14), Y(0.86)]], false, 1.3)); for (let q = 0.05; q < 0.6; q += 0.07) cz(0.5, [[X(0.395), Y(q)], [X(0.605), Y(q)]]); for (let i = 0; i < 11; i++) yay(0.7, X(0.1 + i * 0.08), Y(0.885), 2.6, 0, 7); tara(0.32, X(0), Y(0.92), pw, pb * 0.08, 10); cz(0.6, [[X(0.6), Y(0.2)], [X(0.76), Y(0.12)], [X(0.98), Y(0.12)]]); yaz('Ø16 / 20', X(0.87), Y(0.12) - 5, 0.85); cz(0.6, [[X(0.41), Y(0.4)], [X(0.24), Y(0.34)], [X(0.02), Y(0.34)]]); yaz('C30/37', X(0.13), Y(0.34) - 5, 0.85); }],
       ['ÇALIŞMA ALANI YERLEŞİMİ', 400, (px, pw) => { const X = (k) => px + pw * k, Y = (k) => py + pb * k; [0, 5].forEach((d) => kutu(0.9, px + d, py + d, pw - 2 * d, pb - 2 * d, 1.5)); duvar(X(0.68), Y(0), X(0.68), Y(0.34)); duvar(X(0.68), Y(0.5), X(0.68), Y(1)); kapi(X(0.68), Y(0.34), pb * 0.14, 0); oval(0.8, X(0.84), Y(0.5), pw * 0.07, pb * 0.26); for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283; yay(0.6, X(0.84) + Math.cos(a) * pw * 0.1, Y(0.5) + Math.sin(a) * pb * 0.35, 5, 0, 7); } for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) { const mx = X(0.07 + a * 0.2), my = Y(0.1 + b * 0.3), e = pw * 0.14, f = pb * 0.08; kutu(0.75, mx, my, e, f); kutu(0.75, mx, my + f, e, f); [0.28, 0.72].forEach((k) => { yay(0.55, mx + e * k, my - 7, 4.5, 0, 7); yay(0.55, mx + e * k, my + 2 * f + 7, 4.5, 0, 7); kutu(0.45, mx + e * k - 6, my + 3, 12, 4); }); } yaz('TOPLANTI', X(0.84), Y(0.5) + 3); yaz('AÇIK OFİS', X(0.34), Y(0.96)); }],
     ];
-    const planSec = torba(PLAN.map((_, i) => i)); let px = ara(20, 70); while (px < w - 90) {
+    let ps = 0; const sr = sira || PLAN.map((_, i) => i); const planSec = () => sr[ps++ % sr.length]; let px = ara(20, 70); while (px < w - 90) {
       const [ad, en0, ciz] = PLAN[planSec()]; const pw = en0 * ara(0.9, 1.08); ciz(px, pw); olcu(px, px + pw, py + pb + 22, 24); yaz(ad, px + pw / 2, py + pb + 38, 0.95);
       if (r() < 0.4) { const cx = px + pw + 66, cy = py + pb * 0.5; [40, 33, 8].forEach((q) => yay(0.6, cx, cy, q, 0, 7)); for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; cz(0.45, [[cx + Math.cos(a) * 33, cy + Math.sin(a) * 33], [cx + Math.cos(a) * (i % 6 ? 37 : 46), cy + Math.sin(a) * (i % 6 ? 37 : 46)]]); } cz(0.8, [[cx, cy - 30], [cx + 6, cy], [cx - 6, cy]], true); yaz('K', cx, cy - 50, 0.9); px += 116; }
       px += pw + ara(54, 86);
@@ -127,8 +127,16 @@ void main(){
   const girisMi = () => !!document.querySelector('.login.gr'); const acik = () => DB.LS.get('blueprint', false) === true;
   // Çizimin çıkabileceği ekran: giriş ekranı veya (ayar açıksa) ana sayfa
   const evde = () => girisMi() || (acik() && /^(#\/?)?(\?.*)?$/.test(location.hash) && !!document.querySelector('#app'));
-  let tohum = 0, planT = 0;
-  function plan(yeni) { const k = `${W}x${H}`; if (cizimVar === k && !yeni) return; if (yeni || !tohum) { tohum = 1 + Math.floor(Math.random() * 2147483000); planT = performance.now(); } cizimVar = k; AP.tohum = tohum; gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tB); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cizim(W, H, tohum)); }
+  let tohum = 0, planT = 0, sira = null;
+  /* Her girişte başka bir birleşim: 10 çizimden ekrana sığacak kadarı seçilir. Son gösterilen birleşimler (bu tarayıcıda) tekrarlanmaz
+     ve bir öncekiyle ortak çizim olabildiğince azdır. */
+  function birlestir() {
+    const k = Math.max(1, Math.min(6, Math.round(W / 480))); const an = (l) => l.slice(0, k).sort((a, b) => a - b).join(''); let gec = DB.LS.get('bpSon', []); if (!Array.isArray(gec)) gec = [];
+    const yakin = new Set(gec.slice(0, k === 1 ? 6 : 24)); const son0 = new Set(String(gec[0] || '').split('')); let iyi = null, puan = 1e9;
+    for (let d = 0; d < 40; d++) { const l = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]; for (let i = 9; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } const ortak = l.slice(0, k).filter((x) => son0.has(String(x))).length; const p = (yakin.has(an(l)) ? 100 : 0) + Math.max(0, ortak - Math.floor(k / 3)) + Math.random() * 0.5; if (p < puan) { puan = p; iyi = l; } }
+    DB.LS.set('bpSon', [an(iyi)].concat(gec).slice(0, 24)); AP.birlesim = an(iyi); return iyi;
+  }
+  function plan(yeni) { const k = `${W}x${H}`; if (cizimVar === k && !yeni) return; if (yeni || !tohum) { tohum = 1 + Math.floor(Math.random() * 2147483000); planT = performance.now(); sira = birlestir(); } cizimVar = k; AP.tohum = tohum; gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tB); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cizim(W, H, tohum, sira)); }
 
   /* ---------------- Fırça: farenin izi ---------------- */
   let son = null, farede = -1e9, canli = 0; // canli: izin kaç ms daha sürdüğü
@@ -158,7 +166,7 @@ void main(){
   let tanitim = 0, tanitildi = false;
 
   /* ---------------- Çizim döngüsü: sakinken saniyede ~20 kare, iz varken tam hız ---------------- */
-  let hareket = 0, tema = ''; ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((t) => window.addEventListener(t, () => { const n = performance.now(), dur = n - hareket > 120000; hareket = n; if (dur && cv) uyan(); }, { passive: true, capture: true })); window.addEventListener('focus', () => { if (cv) uyan(); });
+  let hareket = 0, tema = ''; ['pointermove', 'pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((t) => window.addEventListener(t, () => { const n = performance.now(), dur = n - hareket > 120000; hareket = n; if (dur && cv) uyan(); }, { passive: true, capture: true })); ['focus', 'hashchange'].forEach((t) => window.addEventListener(t, () => { if (cv) uyan(); }));
   let onceki = 0, evdeydi = false, solT = 0, bekle = 0, raf = 0, yavas = 0, mod = '', bos = false;
   const sil = () => { mg.globalCompositeOperation = 'source-over'; mg.fillStyle = '#000'; mg.fillRect(0, 0, mk.width, mk.height); canli = 0; tanitim = 0; son = null; izler.length = 0; };
   function kare(z) {
@@ -166,8 +174,8 @@ void main(){
     kok.classList.toggle('arkaplan-var', goster); kok.classList.toggle('arkaplan-giris', goster && giris); kok.classList.toggle('blueprint-acik', goster && app && acik());
     if (!goster || document.hidden) { if (W && !goster) { sil(); mod = ''; } if (!document.hidden) zamanla(1500); return; } // gizli sekmede durur; görünür olunca uyanır
     // Pencere odakta değilken veya 2 dakikadır hareket yokken son kare ekranda kalır, yeniden çizilmez (işlemci ve pil)
-    if (!giris && mod === 'portal' && canli <= 0 && !tanitim && W === innerWidth && H === innerHeight && tema === kok.dataset.theme && (!document.hasFocus() || performance.now() - hareket > 120000)) { zamanla(1000); return; } tema = kok.dataset.theme;
-    if (W !== innerWidth || H !== innerHeight || !W) { boyut(); bos = false; } const koyu = kok.dataset.theme === 'dark'; const m = giris ? 'giris' : 'portal'; if (mod !== m) { mod = m; tanitildi = false; bos = false; sil(); }
+    if (!giris && mod === 'portal' && canli <= 0 && !tanitim && W === innerWidth && H === innerHeight && tema === kok.dataset.theme && evde() === evdeydi && (!document.hasFocus() || performance.now() - hareket > 120000)) { zamanla(1000); return; } tema = kok.dataset.theme;
+    if (W !== innerWidth || H !== innerHeight || !W) { boyut(); bos = false; } const koyu = kok.dataset.theme === 'dark'; const m = giris ? 'giris' : 'portal'; if (mod !== m) { mod = m; tanitildi = false; evdeydi = false; bos = false; sil(); }
     const dt = Math.min(120, z - (onceki || z)); onceki = z; const ev = evde();
     if (ev && !evdeydi && W) { if (canli > 0) sil(); plan(true); } if (!ev) izler.length = 0; evdeydi = ev; // ekrana her dönüşte başka bir çizim
     if (ev && !tanitildi) { tanitildi = true; tanitim = z + 700; plan(); son = null; } if (tanitim && ev && z > tanitim) { const p = (z - tanitim) / 1900; if (p >= 1) { tanitim = 0; son = null; } else firca(W * (1.02 - p * 0.95), H * (0.2 + 0.13 * Math.sin(p * 7)), 0.42); }

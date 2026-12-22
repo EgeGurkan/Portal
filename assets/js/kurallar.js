@@ -113,6 +113,8 @@
       ? `<div class="warn-panel"><div class="wp-head">${icon('alert', 'sm')}<b>Uyarılar ve Dikkat Çekilmesi Gereken Noktalar</b><span class="badge warning plain">${its.length} eksik</span></div><p class="wp-sum"><b>${esc(NAME[ds](r))}</b> — ${its.map((x) => `${esc(x.l)} (${esc(KISA[x.d])})`).join(', ')}.</p><div class="wp-list">${its.map((x) => `<span class="wp-item ${x.d === my ? 'mine' : ''}" title="Alan kimliği: ${esc(UI.fieldId(x.f))}${x.sorumlu ? ' · Sorumlu: ' + esc(x.sorumlu) : ''}"><i>${esc(KISA[x.d])}</i>${esc(x.l)}${x.sorumlu ? ` · <small>${esc(x.sorumlu)}</small>` : ''}</span>`).join('')}</div></div>`
       : `<div class="warn-panel ok"><div class="wp-head">${icon('checkCircle', 'sm')}<b>Uyarılar ve Dikkat Çekilmesi Gereken Noktalar</b><span class="badge success plain">Eksik veri yok</span></div></div>`;
     head.insertAdjacentHTML('afterend', html);
+    // Kaydırırken sabit kalan uyarı kutusunun yüksekliği: kart sekmeleri kutunun altına yerleşir, arkasında kalmaz
+    const wp = head.nextElementSibling; if (its.length && wp && window.ResizeObserver) { const ro = new ResizeObserver(() => { if (!wp.isConnected) { ro.disconnect(); return; } page.style.setProperty('--uy-h', `${wp.offsetHeight + 8}px`); }); ro.observe(wp); }
   };
 
   /* ---------------- Aksiyon ekranı: eksik verilerim ---------------- */
