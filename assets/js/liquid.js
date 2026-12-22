@@ -21,7 +21,7 @@
   const FADE = [['.view-tabs', '.vtab.on'], ['.chips', '.chip.on']];
   const F = new Map();
   const S = new Map(); // anahtar → { lens, cur, vel, tgt, raf, host }
-  const K = 430, D = 2 * Math.sqrt(K) * 0.66; // yay: sertlik ve sönüm (hafif taşma)
+  const K0 = 430; // yay: sertlik ve sönüm (hafif taşma)
   const path = () => (location.hash || '#/').split('?')[0];
   if (/Chrome\//.test(navigator.userAgent) && !/Edg\/|OPR\//.test(navigator.userAgent) || /Edg\//.test(navigator.userAgent)) document.documentElement.classList.add('lg-refract');
 
@@ -47,6 +47,7 @@
     s.lens.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${sx.toFixed(3)}, ${sy.toFixed(3)})`;
   }
   function animate(s) {
+    const hizli = s.lens.classList.contains('lg-nav'); const K = hizli ? 1500 : K0, D = 2 * Math.sqrt(K) * (hizli ? 0.86 : 0.66); // menüde seçim beklemeden yerine oturur
     cancelAnimationFrame(s.raf); let t0 = performance.now();
     s.lens.classList.add('lg-moving'); if (s.host) s.host.setAttribute('data-glass-moving', '');
     const step = (t) => {
@@ -84,13 +85,17 @@
     const tgt = rectIn(host, act);
     if (!s) { s = { cur: { ...tgt }, vel: { x: 0, y: 0, vw: 0, vh: 0 }, tgt, lens, host }; S.set(key, s); paint(s); return; }
     const moved = Math.abs(s.tgt.x - tgt.x) > 0.5 || Math.abs(s.tgt.y - tgt.y) > 0.5 || Math.abs(s.tgt.w - tgt.w) > 0.5 || Math.abs(s.tgt.h - tgt.h) > 0.5;
+    const boyut = Math.abs(s.tgt.x - tgt.x) <= 0.5 && Math.abs(s.tgt.y - tgt.y) <= 0.5; const kayiyor = s.lens.classList.contains('lg-moving');
     const fresh = s.lens !== lens; s.lens = lens; s.host = host; s.tgt = tgt;
     if (RM.matches) { s.cur = { ...tgt }; paint(s); return; }
     if (fresh && !moved) { paint(s); return; }
+    // Menü genişler veya daralırken seçim düğmenin boyutunu aynı anda izler (yarım kalmaz)
+    const en = host.clientWidth; const enDegisti = s.en !== undefined && Math.abs(s.en - en) > 0.5; s.en = en;
+    if (tone === 'nav' && (enDegisti || (moved && boyut && !kayiyor))) { cancelAnimationFrame(s.raf); lens.classList.remove('lg-moving'); host.removeAttribute('data-glass-moving'); s.cur = { ...tgt }; s.vel = { x: 0, y: 0, vw: 0, vh: 0 }; paint(s); return; }
     // yalnızca boyut değiştiyse (ör. pencere genişliği) atlamadan yerleş
     if (!moved) { if (!s.raf || s.lens.classList.contains('lg-moving') === false) paint(s); return; }
     // çok uzak sıçramalarda (ör. menü baştan çizildi) sınırla: en fazla 600 px'ten gelir
-    const dist = Math.hypot(s.cur.x - tgt.x, s.cur.y - tgt.y); if (dist > 600) { const f = 600 / dist; s.cur.x = tgt.x + (s.cur.x - tgt.x) * f; s.cur.y = tgt.y + (s.cur.y - tgt.y) * f; }
+    const dist = Math.hypot(s.cur.x - tgt.x, s.cur.y - tgt.y); const enCok = tone === 'nav' ? 220 : 600; if (dist > enCok) { const f = enCok / dist; s.cur.x = tgt.x + (s.cur.x - tgt.x) * f; s.cur.y = tgt.y + (s.cur.y - tgt.y) * f; }
     animate(s);
   }
 
@@ -129,6 +134,8 @@
     document.addEventListener('change', queue, true);
     document.addEventListener('click', () => setTimeout(queue, 0), true);
     window.addEventListener('resize', queue);
+    // Menü genişliği animasyonla değişir: her adımda seçim ve vurgu yeniden ölçülür
+    if (window.ResizeObserver) { const ro = new ResizeObserver((es) => { sync(); es.forEach((x) => window.HAREKET && HAREKET.vurguYenile && HAREKET.vurguYenile(x.target)); }); const izle = new WeakSet(); const bak = () => ['nav', 'navFoot'].forEach((id) => { const n = document.getElementById(id); if (n && !izle.has(n)) { izle.add(n); ro.observe(n); } }); bak(); const olc = () => { sync(); if (window.HAREKET && HAREKET.vurguYenile) ['nav', 'navFoot'].forEach((id) => { const n = document.getElementById(id); if (n) HAREKET.vurguYenile(n); }); }; document.addEventListener('transitionend', (e) => { if (e.target.id === 'app') olc(); }); document.addEventListener('click', (e) => { if (e.target.closest && e.target.closest('.sidebar')) [90, 180, 300, 480].forEach((ms) => setTimeout(olc, ms)); }, true); new MutationObserver(bak).observe(document.body, { childList: true }); }
     // basılı tutunca cam büyür ve berraklaşır
     document.addEventListener('pointerdown', (e) => { const h = e.target.closest('.lg-host'); const l = h && h.querySelector(':scope > .lg-lens'); if (!l) return; l.classList.add('lg-press'); const off = () => { l.classList.remove('lg-press'); document.removeEventListener('pointerup', off, true); document.removeEventListener('pointercancel', off, true); }; document.addEventListener('pointerup', off, true); document.addEventListener('pointercancel', off, true); }, true);
   }

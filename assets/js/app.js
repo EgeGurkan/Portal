@@ -459,8 +459,9 @@
   function renderNavFoot(rp) {
     const f = $('#navFoot'); if (!f) return;
     const yp = window.YETKI && YETKI.isAdmin() ? YETKI.pending().length : 0;
-    f.innerHTML = `${window.YETKI && YETKI.isAdmin() ? `<a class="nav-item ${rp === '#/yetkiler' ? 'active' : ''}" href="#/yetkiler" title="Kullanıcılar ve Yetkiler">${icon('key')}<span class="label">Kullanıcılar ve Yetkiler</span>${yp ? `<span class="nb warn">${yp}</span>` : ''}</a>` : ''}<button class="nav-item" data-navtour title="Hızlı Gezinti Turu">${icon('compass')}<span class="label">Hızlı Gezinti Turu</span></button><a class="nav-item ${rp === '#/kilavuz' ? 'active' : ''}" href="#/kilavuz" title="Kullanım Kılavuzu">${icon('book')}<span class="label">Kullanım Kılavuzu</span></a><a class="nav-item ${rp === '#/ayarlar' ? 'active' : ''}" href="#/ayarlar" title="Ayarlar">${icon('sliders')}<span class="label">Ayarlar</span></a>`;
+    f.innerHTML = `${window.YETKI && YETKI.isAdmin() ? `<a class="nav-item ${rp === '#/yetkiler' ? 'active' : ''}" href="#/yetkiler" title="Kullanıcılar ve Yetkiler">${icon('key')}<span class="label">Kullanıcılar ve Yetkiler</span>${yp ? `<span class="nb warn">${yp}</span>` : ''}</a>` : ''}<button class="nav-item" data-navtour title="Hızlı Gezinti Turu">${icon('compass')}<span class="label">Hızlı Gezinti Turu</span></button><a class="nav-item ${rp === '#/kilavuz' ? 'active' : ''}" href="#/kilavuz" title="Kullanım Kılavuzu">${icon('book')}<span class="label">Kullanım Kılavuzu</span></a><a class="nav-item ${rp === '#/ayarlar' ? 'active' : ''}" href="#/ayarlar" title="Ayarlar">${icon('sliders')}<span class="label">Ayarlar</span></a><button type="button" class="nav-item collapse-btn" id="collapseBtn" title="${daraltAd()}">${icon('panel')}<span class="label">${daraltAd()}</span></button>`;
   }
+  const daraltAd = () => ($('#app') && $('#app').classList.contains('collapsed') ? 'Menüyü genişlet' : 'Menüyü daralt');
   APP.refreshNav = renderNav;
   // Menü ağacının tamamını küçült: tüm modüller ve alt gruplar kapanır (menü başlığına tıklayınca veya kısayolla)
   APP.collapseTree = () => {
@@ -478,7 +479,6 @@
     return `<div class="app ${LS.get('collapsed', false) ? 'collapsed' : ''}" id="app">
       <aside class="sidebar" id="sidebar" aria-label="Ana menü">
         <button type="button" class="brand" id="brandBtn" title="Ana sayfaya git ve menü ağacını küçült"><div class="brand-mark" aria-hidden="true">${BRAND_ICON}</div><div class="brand-text"><b>İşleyiş Portal</b><small>İnşaat & Gayrimenkul · Satın Alma</small></div></button>
-        <button type="button" class="collapse-btn" id="collapseBtn" title="Menüyü daralt / genişlet" aria-label="Menüyü daralt / genişlet">${icon('chevRight', 'sm')}</button>
         <div class="side-mid"><div class="side-search"><div class="input-icon">${icon('search', 'sm')}<input class="input" id="navFilter" placeholder="Menüde ara…" aria-label="Menüde ara"></div></div>
         <nav class="nav" id="nav"></nav></div>
         <div class="nav-foot" id="navFoot"></div>
@@ -523,7 +523,7 @@
       const nt = e.target.closest('[data-nt]'); if (nt) { newSubeTalep(nt.dataset.nt); return; }
       if (e.target.closest('a')) closeNav();
     });
-    $('#navFoot').addEventListener('click', (e) => { if (e.target.closest('[data-navtour]')) startTour(); if (e.target.closest('a,button')) closeNav(); });
+    $('#navFoot').addEventListener('click', (e) => { if (e.target.closest('#collapseBtn')) { if (window.HAREKET) HAREKET.onizlemeKapat(); app.classList.toggle('collapsed'); LS.set('collapsed', app.classList.contains('collapsed')); const b = $('#collapseBtn'); b.title = daraltAd(); b.querySelector('.label').textContent = daraltAd(); return; } if (e.target.closest('[data-navtour]')) startTour(); if (e.target.closest('a,button')) closeNav(); });
     // Mobilde menü sola kaydırılınca kapanır (parmakla sürüklerken menü de kayar)
     const sb = $('#sidebar'); let sx = null, sy = 0, sdx = 0, horiz = null;
     sb.addEventListener('touchstart', (e) => { if (!app.classList.contains('nav-open')) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; sdx = 0; horiz = null; }, { passive: true });
@@ -544,7 +544,6 @@
       if (bnavPopMod === mid) { closeBottomPop(); return; }
       openBottomPop(mid);
     });
-    $('#collapseBtn').onclick = () => { if (window.HAREKET) HAREKET.onizlemeKapat(); app.classList.toggle('collapsed'); LS.set('collapsed', app.classList.contains('collapsed')); };
     $('#menuBtn').onclick = openNav;
     $('#searchBtn').onclick = openPalette;
     $('#themeBtn').onclick = (e) => { const r = e.currentTarget.getBoundingClientRect(); temaYap(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', r.left + r.width / 2, r.top + r.height / 2); };
@@ -1317,7 +1316,7 @@
       if (e.target.dataset.s === 'kilit') { const v = e.target.value; const c = LS.get('rapor.mail', { url: '' }); if (v === 'servis' && !c.url) { toast('Önce Otomatik Raporlama › E-posta servisi adresini tanımlayın', { type: 'error', ms: 6000 }); e.target.value = 'yerel'; return; } LS.set('kilit.mod', v); toast(v === 'servis' ? 'Kayıt kilitleri tüm kullanıcılar arasında paylaşılacak' : 'Kayıt kilitleri bu bilgisayardaki sekmeler arasında geçerli'); }
       if (e.target.dataset.s === 'oturum') { LS.set('oturumSuresi', Number(e.target.value)); otTouch(); toast(Number(e.target.value) ? `Otomatik çıkış süresi: ${e.target.selectedOptions[0].textContent}` : 'Hareketsizlikte otomatik çıkış kapatıldı'); }
       if (e.target.dataset.s === 'hareketAz') { LS.set('hareketAz', e.target.checked); APP.hareketUygula(); toast(e.target.checked ? 'Animasyonlar azaltıldı' : 'Animasyonlar açıldı'); }
-      if (e.target.dataset.s === 'collapsed') { LS.set('collapsed', e.target.checked); $('#app').classList.toggle('collapsed', e.target.checked); }
+      if (e.target.dataset.s === 'collapsed') { LS.set('collapsed', e.target.checked); $('#app').classList.toggle('collapsed', e.target.checked); renderNavFoot('#/ayarlar'); }
       if (e.target.dataset.xg != null) root.querySelectorAll(`[data-g="${e.target.dataset.xg}"]`).forEach((x) => { x.checked = e.target.checked; });
       if (e.target.dataset.xt || e.target.dataset.xg != null) {
         root.querySelectorAll('[data-xg]').forEach((g) => { const its = [...root.querySelectorAll(`[data-g="${g.dataset.xg}"]`)]; const n = its.filter((x) => x.checked).length; g.checked = n === its.length; g.indeterminate = n > 0 && n < its.length; });

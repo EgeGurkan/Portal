@@ -18,8 +18,10 @@
     if (yeni) { v = document.createElement('span'); v.className = 'nav-hv'; v.setAttribute('aria-hidden', 'true'); host.insertBefore(v, host.firstChild); }
     const c = host.getBoundingClientRect(), r = it.getBoundingClientRect(); if (yeni || !v.classList.contains('on')) v.style.transition = 'opacity .18s';
     v.style.transform = `translate3d(${r.left - c.left - host.clientLeft + host.scrollLeft}px, ${r.top - c.top - host.clientTop + host.scrollTop}px, 0)`; v.style.width = `${r.width}px`; v.style.height = `${r.height}px`;
-    if (v.style.transition) { void v.offsetWidth; v.style.transition = ''; } v.classList.add('on');
+    if (v.style.transition) { void v.offsetWidth; v.style.transition = ''; } v.classList.add('on'); v._it = it;
   });
+  // Menü genişleyip daralırken vurgu, üzerinde durduğu düğmeyle birlikte boyut değiştirir
+  H.vurguYenile = (host) => { const v = host.querySelector(':scope > .nav-hv'); if (!v || !v._it) return; if (!v._it.isConnected) { v.classList.remove('on'); return; } const c = host.getBoundingClientRect(), r = v._it.getBoundingClientRect(); v.style.transition = 'none'; v.style.transform = `translate3d(${r.left - c.left - host.clientLeft + host.scrollLeft}px, ${r.top - c.top - host.clientTop + host.scrollTop}px, 0)`; v.style.width = `${r.width}px`; v.style.height = `${r.height}px`; void v.offsetWidth; v.style.transition = ''; };
   document.addEventListener('pointerout', (e) => { const host = e.target.closest && e.target.closest('#nav, #navFoot'); if (!host || (e.relatedTarget && e.relatedTarget.closest && e.relatedTarget.closest(OGE) && host.contains(e.relatedTarget))) return; const v = host.querySelector(':scope > .nav-hv'); if (v) v.classList.remove('on'); });
 
   /* ---------------- Dar menü: başlık önizlemesi ---------------- */
@@ -44,7 +46,7 @@
     p.addEventListener('wheel', (e) => { const b = p.querySelector('.rail-ic'); if (!b || b.scrollHeight <= b.clientHeight) e.preventDefault(); }, { passive: false });
   }
   const birazdan = () => { clearTimeout(ac); clearTimeout(kap); kap = setTimeout(kapat, 160); };
-  document.addEventListener('pointerover', (e) => { if (e.pointerType === 'touch' || !dar() || !e.target.closest || document.querySelector('.overlay')) return; const it = e.target.closest('.sidebar .nav-item'); if (!it) return; clearTimeout(kap); clearTimeout(ac); if (onEl === it) return; ac = setTimeout(() => it.isConnected && dar() && goster(it), on ? 40 : 90); });
+  document.addEventListener('pointerover', (e) => { if (e.pointerType === 'touch' || !dar() || !e.target.closest || document.querySelector('.overlay')) return; const it = e.target.closest('.sidebar .nav-item'); if (!it) return; clearTimeout(kap); clearTimeout(ac); if (onEl === it) return; ac = setTimeout(() => it.isConnected && dar() && goster(it), on ? 0 : 45); });
   document.addEventListener('pointerout', (e) => { if (!e.target.closest || !e.target.closest('.sidebar .nav-item')) return; const t = e.relatedTarget; if (t && t.closest && t.closest('.rail-pop')) { clearTimeout(ac); clearTimeout(kap); return; } if (!(t && t.closest && t.closest('.sidebar .nav-item'))) birazdan(); });
   document.addEventListener('focusin', (e) => { if (!dar()) return; const it = e.target.closest && e.target.closest('.sidebar .nav-item'); if (it && it.matches(':focus-visible')) goster(it); else if (on && !(e.target.closest && e.target.closest('.rail-pop'))) kapat(); });
   document.addEventListener('keydown', (e) => { if (!on) return; if (e.key === 'Escape') { kapat(); return; } if (e.key === 'ArrowRight' && document.activeElement === onEl) { const a = on.querySelector('a'); if (a) { e.preventDefault(); a.focus(); } } if (e.key === 'ArrowLeft' && on.contains(document.activeElement)) { e.preventDefault(); onEl.focus(); } if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && on.contains(document.activeElement)) { e.preventDefault(); const l = [...on.querySelectorAll('a')]; l[(l.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1) + l.length) % l.length].focus(); } });
