@@ -1342,6 +1342,11 @@ button.nav-item { width: 100%; border: 0; background: transparent; font: inherit
 .ek-t p { margin: 0 0 4px; white-space: pre-wrap; word-break: break-word; }
 .ek-t b { word-break: break-all; }
 .ek-empty { margin: 12px 0 0; }
+/* Not düzenleme tarihçesi */
+.pn-list .icon-btn, .ek-list .icon-btn, .note .icon-btn { flex: none; } .pn-list .li-t { flex: 1; min-width: 0; } @media (max-width: 900px), (pointer: coarse) { .note-sent button.tag { min-height: 34px; padding: 0 12px; } }
+.nd-gec { margin-top: 4px; font-size: 12px; color: var(--text-3); } .nd-gec summary { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; list-style: none; border-radius: 6px; } .nd-gec summary::-webkit-details-marker { display: none; } .nd-gec summary:hover { color: var(--text); text-decoration: underline; } .nd-gec summary svg { width: 13px; height: 13px; flex: none; }
+.nd-l { margin: 6px 0 2px; padding: 0 0 0 10px; border-left: 2px solid var(--border-strong); display: flex; flex-direction: column; gap: 6px; } .nd-l small { display: block; margin: 0; } .nd-l p { margin: 2px 0 0; font-size: 12.5px; font-weight: 400; color: var(--text-2); white-space: pre-wrap; overflow-wrap: anywhere; } .nd-gec i { font-style: normal; color: var(--text-3); }
+.yorumlar > li { position: relative; padding-right: 40px; } .yorumlar > li > .icon-btn { position: absolute; right: 0; top: 0; } .note-sent button.tag { border: 0; font: inherit; cursor: pointer; display: inline-flex; align-items: center; gap: 5px; } .note-sent button.tag:hover { color: var(--primary); } .note-sent button.tag svg { width: 12px; height: 12px; }
 /* Asistan düğmesi alttaki düzenle / kaydet düğmelerinin üstüne binmesin */
 body:has(.overlay) .asistan:not(.open):not(.notes) .as-fab, body:has(.overlay) .asistan:not(.open):not(.notes) .nt-fab { opacity: 0; pointer-events: none; }
 .editbar, .wizard-foot { padding-right: 200px; }

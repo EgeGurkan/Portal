@@ -34,8 +34,11 @@ html.lg-refract .lg-lens.lg-moving { backdrop-filter: url(#lg-refract) blur(.6px
 /* Tonlar */
 .lg-lens.lg-nav { border-radius: var(--r-inner, 12px); background: color-mix(in srgb, var(--primary) 11%, var(--lg-glass)); box-shadow: var(--lg-rim), inset 3px 0 0 var(--primary), var(--lg-shadow); }
 .lg-lens.lg-nav.lg-moving { background: color-mix(in srgb, var(--primary) 6%, var(--lg-glass-move)); box-shadow: var(--lg-rim), 0 10px 26px rgba(15, 23, 42, .14); }
-.lg-lens.lg-glass { border-radius: 10px; }
-.btn-group .lg-lens, .tabs .lg-lens { border-radius: calc(var(--radius-sm, 10px) - 2px); }
+/* Seçim kutusu kabın köşesiyle aynı eğriyi izler (kap 24 px, 4 px boşluk, kutu 20 px); kabın dışına taşan kısım ve gölge kırpılır.
+   Sekmeler iki satıra sarınca da köşedeki kutu dışarı çıkmaz. */
+.seg, .tabs { border-radius: 24px; } .seg span, .tabs button, .lg-lens.lg-glass { border-radius: 20px; }
+.btn-group { border-radius: 20px; } .btn-group button { border-radius: 0; } .btn-group .lg-lens.lg-glass { border-radius: 19px; }
+.seg, .btn-group { overflow: hidden; overflow: clip; } @media (min-width: 641px) { .tabs { overflow: clip; } }
 .lg-lens.lg-tint { background: color-mix(in srgb, var(--primary) 12%, var(--lg-glass)); box-shadow: var(--lg-rim), 0 0 0 1px color-mix(in srgb, var(--primary) 55%, transparent), var(--lg-shadow); }
 .lg-lens.lg-solid { background: var(--primary); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -1px 1px rgba(0, 0, 0, .15), 0 6px 18px color-mix(in srgb, var(--primary) 35%, transparent); }
 .lg-lens.lg-solid.lg-moving { background: color-mix(in srgb, var(--primary) 55%, transparent); }

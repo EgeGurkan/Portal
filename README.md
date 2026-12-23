@@ -174,7 +174,7 @@ flowchart LR
 - **Rapor Karşılaştırma:** Aynı zamanlamadan üretilen raporlar otomatik tanınır; yeni raporun yanında öncekine göre eklenen, çıkan ve değişen kayıt sayısı görünür, *Öncekiyle Karşılaştır* hücre bazında farkları açar ve Excel'e aktarır.
 - **Yeni Fatura Girişi:** Fatura açıklamasında Kibele numarası varsa kayıt anında forma, projeye, borç birimine ve sorumluya eşleşir.
 - **Fatura Onay Akışı:** Sorumlu mimar / mühendis ilk verileri girer, kontrol eder ve gönderir (varsayılan: Muhasebe Birimi) → muhasebe son kontrolleri yapıp müdür yardımcısına gönderir → müdür yardımcısı onaylar ve fatura ödemeler servisine gider. Her adımda gönderilecek yer seçilebilir, istenirse herhangi bir kişiye notla gönderilir. Bekleyen faturalar herkesin *Aksiyon Bekleyen Faturalarım* listesinde; müdür yardımcıları ayrıca *Onayımı Bekleyen Faturalar* listesini görür.
-- **Ekler ve Notlar:** Proje, şube, bina, gayrimenkul, görev, satın alma formu, fatura, talep ve diğer tüm kayıtlara not ve ek doküman eklenir (dosya başına 15 MB; dosyalar tarayıcıda saklanır, Excel yedeğine yalnızca liste girer).
+- **Ekler ve Notlar:** Proje, şube, bina, gayrimenkul, görev, satın alma formu, fatura, talep ve diğer tüm kayıtlara not ve ek doküman eklenir (dosya başına 15 MB; dosyalar tarayıcıda saklanır, Excel yedeğine yalnızca liste girer). Notu ekleyen kişi ve yöneticiler notu silmeden düzenler; düzenleyen, tarih ve önceki metin notun altındaki tarihçede görünür. Görev yorumları ve yönetici notları da aynı şekilde düzenlenir.
 
 ### Asistan Komutları
 
@@ -225,7 +225,7 @@ flowchart LR
 | `assets/js/uyari.js` | E-posta uyarıları (statü değişikliği, bekleyen onay, hatırlatma) |
 | `assets/js/arkaplan.js` | Hareketli arka plan (portalda topoğrafya; girişte ve istenirse ana sayfada mimari çizim) |
 | `assets/js/oturum.js` | Oturum sonu uyarısı ve taslak koruma |
-| `assets/js/ses.js` | Düğme, menü ve yazma sesleri (Ayarlar › Görünüm'den açılıp kapanır) |
+| `assets/js/ses.js` | Düğme, menü ve yazma sesleri (Ayarlar › Görünüm'den açılıp kapanır, varsayılan ses gücü %25) |
 | `assets/js/yenile.js` | Açık sayfada yeni veri uyarısı |
 | `assets/js/giris.js` | Giriş ekranı (animasyonlu şantiye sahnesi) |
 | `assets/js/hareket.js`, `assets/css/hareket.css` | Dar menü önizlemesi, düğme ve pencere hareketleri, cam tema eklentileri |

@@ -167,6 +167,22 @@
     };
   }
   K.sendDialog = sendDialog;
+  // Gönderilmiş notu gönderen kişi veya yönetici düzenler; metin, son tarih ve öncelik değişebilir
+  const notIzin = (n) => EKLER.duzen.izin(n.gonderenSicil);
+  const notDugme = (n) => (notIzin(n) ? EKLER.duzen.dugme(`data-ndz="${esc(n.id)}"`) : '');
+  function notDuzenle(id) {
+    const n = DB.get('notlar', id); if (!n || !notIzin(n)) return; const onc = n.oncelik || 'Normal';
+    EKLER.duzen.pencere({ baslik: 'Yönetici Notunu Düzenle', metin: n.metin, enAz: 3,
+      ek: `<div class="form-grid" style="margin-top:12px"><div class="field"><label for="nd_t">Son teslim tarihi <span class="req">*</span></label><input class="input" type="date" id="nd_t" value="${esc(n.sonTarih || '')}"></div><div class="field"><span class="label">Öncelik</span><div class="seg">${['Normal', 'Yüksek', 'Acil'].map((x) => `<label><input type="radio" name="nd_o" value="${x}" ${x === onc ? 'checked' : ''}><span>${x}</span></label>`).join('')}</div></div></div>`,
+      kaydet: (v, m) => {
+        const g = DB.get('notlar', id); if (!g) { toast('Bu not silinmiş', { type: 'warn' }); return true; }
+        const son = m.el.querySelector('#nd_t').value, o = (m.el.querySelector('[name=nd_o]:checked') || {}).value || onc; if (!son) { m.el.querySelector('#nd_t').classList.add('invalid'); toast('Son tarih zorunlu', { type: 'error' }); return false; }
+        const d = []; if (son !== g.sonTarih) d.push(`Son tarih: ${fmtDate(g.sonTarih) || 'yok'} → ${fmtDate(son)}`); if (o !== (g.oncelik || 'Normal')) d.push(`Öncelik: ${g.oncelik || 'Normal'} → ${o}`); if (v === g.metin && !d.length) return true;
+        if (!DB.update('notlar', id, { metin: v, sonTarih: son, oncelik: o, duzen: EKLER.duzen.ekle(g, v === g.metin ? null : g.metin, d.join(' · ')) })) return false;
+        m.close(); APP.undoToast('Not güncellendi', () => APP.rerender()); APP.rerender(); return true;
+      } });
+  }
+  K.notDuzenle = notDuzenle;
   K.send = (...a) => send(...a); // asistan komutu: "X'e şu notu ilet"
   const nextNotId = () => `NOT-${DB.notlar.reduce((mx, n) => Math.max(mx, +String(n.id).split('-')[1] || 0), 0) + 1}`;
   function send(u, metin, sonTarih, oncelik = 'Normal', extra = {}) {
@@ -182,7 +198,7 @@
     let html = '';
     if (ns.length || yon) {
       const hot = ns.some((n) => urgency(n) !== 'ok');
-      html += `<div class="card note-card ${hot ? 'hot' : ''}" id="notlar" style="margin-bottom:16px"><div class="card-head"><h3>${icon('send')} Yönetici notları ve son tarihli görevler <span class="count-pill">${ns.length}</span></h3><div class="actions">${yon ? `<button class="btn btn-sm btn-primary" data-nsend>${icon('plus', 'sm')}Not / görev gönder</button>` : ''}</div></div><div class="card-body flush">${ns.length ? `<ul class="list-plain">${ns.map((n) => { const u = urgency(n); return `<li class="note ${u}"><span class="li-ic">${icon(n.tur === 'eksik-veri' ? 'alert' : 'send', 'sm')}</span><div class="li-t"><b>${esc(n.metin)}</b><small>${esc(n.gonderen)} · ${esc(n.gonderenRol || '')} · ${fmtDate(n.olusturma)} · son tarih ${fmtDate(n.sonTarih)}${n.oncelik && n.oncelik !== 'Normal' ? ` · ${esc(n.oncelik)}` : ''}</small></div><span class="cd ${u}" data-cd="${esc(n.sonTarih)}">${kalan(n.sonTarih).txt}</span>${n.tur === 'eksik-veri' ? `<a class="btn btn-sm" href="#/eksik?n=${encodeURIComponent(n.id)}">Eksikleri aç</a>` : ''}<button class="btn btn-sm btn-ghost" data-ndone="${esc(n.id)}" title="Tamamlandı olarak işaretle">${icon('check', 'sm')}</button></li>`; }).join('')}</ul>` : '<p class="muted" style="margin:0;padding:16px 18px">Size atanmış açık not yok.</p>'}${sent.length ? `<div class="note-sent"><b>Gönderdiklerim</b>${sent.map((n) => `<span class="tag">${esc(n.alici)} · ${fmtDate(n.sonTarih)} · ${esc(n.durum)}</span>`).join('')}</div>` : ''}</div></div>`;
+      html += `<div class="card note-card ${hot ? 'hot' : ''}" id="notlar" style="margin-bottom:16px"><div class="card-head"><h3>${icon('send')} Yönetici notları ve son tarihli görevler <span class="count-pill">${ns.length}</span></h3><div class="actions">${yon ? `<button class="btn btn-sm btn-primary" data-nsend>${icon('plus', 'sm')}Not / görev gönder</button>` : ''}</div></div><div class="card-body flush">${ns.length ? `<ul class="list-plain">${ns.map((n) => { const u = urgency(n); return `<li class="note ${u}"><span class="li-ic">${icon(n.tur === 'eksik-veri' ? 'alert' : 'send', 'sm')}</span><div class="li-t"><b>${esc(n.metin)}</b><small>${esc(n.gonderen)} · ${esc(n.gonderenRol || '')} · ${fmtDate(n.olusturma)} · son tarih ${fmtDate(n.sonTarih)}${n.oncelik && n.oncelik !== 'Normal' ? ` · ${esc(n.oncelik)}` : ''}</small>${EKLER.duzen.html(n)}</div><span class="cd ${u}" data-cd="${esc(n.sonTarih)}">${kalan(n.sonTarih).txt}</span>${n.tur === 'eksik-veri' ? `<a class="btn btn-sm" href="#/eksik?n=${encodeURIComponent(n.id)}">Eksikleri aç</a>` : ''}${notDugme(n)}<button class="btn btn-sm btn-ghost" data-ndone="${esc(n.id)}" title="Tamamlandı olarak işaretle">${icon('check', 'sm')}</button></li>`; }).join('')}</ul>` : '<p class="muted" style="margin:0;padding:16px 18px">Size atanmış açık not yok.</p>'}${sent.length ? `<div class="note-sent"><b>Gönderdiklerim</b>${sent.map((n) => `<button type="button" class="tag" data-ndz="${esc(n.id)}" title="${esc(n.metin)}">${esc(n.alici)} · ${fmtDate(n.sonTarih)} · ${esc(n.durum)} ${icon('edit', 'sm')}</button>`).join('')}</div>` : ''}</div></div>`;
     }
     const my = mine();
     if (DB.ME.disiplin && DB.hasData()) {
@@ -194,6 +210,7 @@
     const box = root.querySelector('[data-kural]');
     box.addEventListener('click', (e) => {
       if (e.target.closest('[data-nsend]')) { sendDialog(); return; }
+      const dz = e.target.closest('[data-ndz]'); if (dz) { notDuzenle(dz.dataset.ndz); return; }
       const d = e.target.closest('[data-ndone]'); if (d) { DB.update('notlar', d.dataset.ndone, { durum: 'Tamamlandı', tamamlanma: TODAY }); toast('Not tamamlandı olarak işaretlendi'); APP.rerender(); }
     });
   };
@@ -228,7 +245,7 @@
   const recNotes = (ds, id) => DB.notlar.filter((n) => n.kayitDs === ds && String(n.kayitId) === String(id)).sort((a, b) => (String(a.olusturma) < String(b.olusturma) ? 1 : -1));
   K.recNotes = recNotes;
   const defaultAlici = (ds, r) => (ds === 'subeler' ? r.sorumluMimar : ds === 'projeler' ? r.mimar || r.insaatMuh : ds === 'binalar' || ds === 'gayrimenkuller' ? sorumlu(ds, r, DIS.mimar) : ds === 'gorevler' ? r.isEmriSahibi : '') || '';
-  const noteLi = (n) => { const u = urgency(n); return `<li class="${n.durum === 'Tamamlandı' ? 'done' : u}"><div class="li-t"><b>${esc(n.metin)}</b><small>${esc(n.gonderen)} (${esc(n.gonderenRol || '')}) → ${esc(n.alici)} · ${fmtDate(n.olusturma)} · son tarih ${fmtDate(n.sonTarih)}${n.durum === 'Tamamlandı' ? ` · tamamlandı ${fmtDate(n.tamamlanma)}` : ''}</small></div>${n.durum === 'Tamamlandı' ? UI.badge('Tamamlandı', 'success') : `<span class="badge ${u === 'ok' ? 'info' : 'danger'} plain" data-notc data-cd="${esc(n.sonTarih)}">${kalan(n.sonTarih).txt}</span>`}</li>`; };
+  const noteLi = (n) => { const u = urgency(n); return `<li class="${n.durum === 'Tamamlandı' ? 'done' : u}"><div class="li-t"><b>${esc(n.metin)}</b><small>${esc(n.gonderen)} (${esc(n.gonderenRol || '')}) → ${esc(n.alici)} · ${fmtDate(n.olusturma)} · son tarih ${fmtDate(n.sonTarih)}${n.durum === 'Tamamlandı' ? ` · tamamlandı ${fmtDate(n.tamamlanma)}` : ''}</small>${EKLER.duzen.html(n)}</div>${n.durum === 'Tamamlandı' ? UI.badge('Tamamlandı', 'success') : `<span class="badge ${u === 'ok' ? 'info' : 'danger'} plain" data-notc data-cd="${esc(n.sonTarih)}">${kalan(n.sonTarih).txt}</span>`}${notDugme(n)}</li>`; };
   function notesPanel(page, ds, id, r) {
     const head = page.querySelector('.detail-head'); if (!head) return;
     const ns = recNotes(ds, id); const yon = APP.isYonetici();
@@ -239,6 +256,7 @@
       ${rest.length ? `<details class="pn-arch"><summary>${icon('history', 'sm')} Önceki Notlar (${rest.length}) · kronolojik arşiv</summary><ul class="pn-list">${rest.map(noteLi).join('')}</ul></details>` : ''}</div>`;
     const wp = page.querySelector('.warn-panel'); (wp || head).insertAdjacentHTML('afterend', html);
     const box = page.querySelector('[data-pinnote]'); const add = box.querySelector('[data-pn-add]');
+    box.addEventListener('click', (e) => { const dz = e.target.closest('[data-ndz]'); if (dz) notDuzenle(dz.dataset.ndz); });
     if (add) add.onclick = () => sendDialog({ kayitDs: ds, kayitId: id, alici: defaultAlici(ds, r) });
   }
   // Yönetici brifingi: kaydın özeti, eksikler, açık işler ve son not; e-posta / Teams mesajına yapıştırmaya hazır metin

@@ -23,6 +23,25 @@
   const when = (z) => new Date(z).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const base = (ds, id) => ({ ds, kayit: String(id), ekleyen: DB.ME.ad, sicil: String(DB.ME.sicil), zaman: new Date().toISOString() });
 
+  /* ---------------- Not düzenleme ve düzenleme tarihçesi ----------------
+     Notu ekleyen kişi ve yönetici rolleri notu silmeden düzenler. Her düzenlemede kim, ne zaman ve önceki metin notun
+     "duzen" alanına yazılır (metin olarak tutulur ki Excel yedeğine de girsin). */
+  const D = E.duzen = {};
+  const KISALT = 1000, EN_COK = 20;
+  D.liste = (x) => { try { const l = JSON.parse((x && x.duzen) || '[]'); return Array.isArray(l) ? l.filter((e) => e && e.zaman) : []; } catch (e) { return []; } };
+  D.ekle = (x, eski, not) => { let l = D.liste(x).concat([{ kim: DB.ME.ad, sicil: String(DB.ME.sicil), zaman: new Date().toISOString(), ...(eski == null ? {} : { eski: String(eski).slice(0, KISALT) }), ...(not ? { not } : {}) }]).slice(-EN_COK); while (l.length > 1 && JSON.stringify(l).length > 30000) l = l.slice(1); return JSON.stringify(l); };
+  D.izin = (sicil) => String(sicil) === String(DB.ME.sicil) || APP.isYonetici();
+  D.html = (x) => { const l = D.liste(x); if (!l.length) return ''; const s = l[l.length - 1]; return `<details class="nd-gec"><summary>${icon('history', 'sm')}<span>Düzenlendi: ${when(s.zaman)} · ${esc(s.kim)}${l.length > 1 ? ` · ${l.length} kez` : ''}</span></summary><div class="nd-l">${l.slice().reverse().map((e) => `<div><small>${when(e.zaman)} · ${esc(e.kim)}</small>${e.not ? `<p>${esc(e.not)}</p>` : ''}${e.eski != null ? `<p><i>Önceki metin:</i> ${esc(e.eski)}</p>` : ''}</div>`).join('')}</div></details>`; };
+  D.dugme = (ek = '') => `<button class="icon-btn sm" type="button" ${ek} title="Notu düzenle" aria-label="Notu düzenle">${icon('edit', 'sm')}</button>`;
+  // kaydet(metin, pencere) → false dönerse pencere açık kalır
+  D.pencere = ({ baslik = 'Notu Düzenle', metin, ek = '', enAz = 1, kaydet }) => {
+    const foot = document.createElement('div'); foot.style.display = 'contents'; foot.innerHTML = `<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>${icon('save', 'sm')}Kaydet</button>`;
+    const m = UI.modal({ title: esc(baslik), icon: 'edit', foot, body: `<div class="field"><label for="nd_m">Not <span class="req">*</span></label><textarea class="textarea" id="nd_m" style="min-height:120px">${esc(metin)}</textarea></div>${ek}<p class="muted" style="font-size:12.5px;margin:10px 0 0">Düzenleme tarihi, düzenleyen kişi ve önceki metin notun altındaki tarihçeye yazılır.</p>` });
+    const ta = m.el.querySelector('#nd_m'); const tamam = () => { const v = ta.value.trim(); if (v.length < enAz) { ta.classList.add('invalid'); ta.focus(); toast('Not boş bırakılamaz', { type: 'error' }); return; } if (kaydet(v, m) !== false) m.close(); };
+    foot.querySelector('[data-ok]').onclick = tamam; ta.addEventListener('input', () => ta.classList.remove('invalid')); ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); tamam(); } });
+    return m;
+  };
+
   E.panel = (ds, id, { onChange } = {}) => {
     const el = document.createElement('div'); el.className = 'card ek-card';
     const changed = () => { draw(); if (onChange) onChange(); };
@@ -32,7 +51,7 @@
         <div class="ek-add"><textarea class="textarea" data-ek-nt placeholder="Not yazın… (Ctrl + Enter ile ekle)"></textarea>
           <div class="row ek-add-b"><label class="btn btn-sm">${icon('upload', 'sm')}Ek Doküman Ekle<input type="file" multiple hidden data-ek-file></label><span class="grow"></span><button class="btn btn-sm btn-primary" type="button" data-ek-save>${icon('send', 'sm')}Notu Ekle</button></div></div>
         <div class="ek-drop" data-ek-drop>${icon('upload', 'sm')} Dosyaları buraya sürükleyip bırakabilirsiniz (dosya başına en fazla 15 MB)</div>
-        ${xs.length ? `<ul class="ek-list">${xs.map((x) => `<li data-ek="${esc(x.id)}">${x.tur === 'dosya' ? `<span class="ek-file">${esc(ext(x.ad))}</span>` : `<span class="ek-ic">${icon('edit', 'sm')}</span>`}<div class="ek-t">${x.tur === 'dosya' ? `<b>${esc(x.ad)}</b> <small class="muted">${size(Number(x.boyut) || 0)}</small>` : `<p>${esc(x.metin)}</p>`}<small class="muted">${esc(x.ekleyen)} · ${when(x.zaman)}</small></div>${x.tur === 'dosya' ? `<button class="icon-btn sm" type="button" data-ek-dl title="İndir" aria-label="İndir">${icon('download', 'sm')}</button>` : ''}${String(x.sicil) === String(DB.ME.sicil) ? `<button class="icon-btn sm" type="button" data-ek-del title="Sil" aria-label="Sil">${icon('trash', 'sm')}</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted ek-empty">Henüz not veya ek doküman yok.</p>'}
+        ${xs.length ? `<ul class="ek-list">${xs.map((x) => `<li data-ek="${esc(x.id)}">${x.tur === 'dosya' ? `<span class="ek-file">${esc(ext(x.ad))}</span>` : `<span class="ek-ic">${icon('edit', 'sm')}</span>`}<div class="ek-t">${x.tur === 'dosya' ? `<b>${esc(x.ad)}</b> <small class="muted">${size(Number(x.boyut) || 0)}</small>` : `<p>${esc(x.metin)}</p>`}<small class="muted">${esc(x.ekleyen)} · ${when(x.zaman)}</small>${x.tur === 'not' ? D.html(x) : ''}</div>${x.tur === 'not' && D.izin(x.sicil) ? D.dugme('data-ek-duz') : ''}${x.tur === 'dosya' ? `<button class="icon-btn sm" type="button" data-ek-dl title="İndir" aria-label="İndir">${icon('download', 'sm')}</button>` : ''}${String(x.sicil) === String(DB.ME.sicil) ? `<button class="icon-btn sm" type="button" data-ek-del title="Sil" aria-label="Sil">${icon('trash', 'sm')}</button>` : ''}</li>`).join('')}</ul>` : '<p class="muted ek-empty">Henüz not veya ek doküman yok.</p>'}
       </div>`;
     }
     const saveNote = () => {
@@ -52,6 +71,13 @@
     el.addEventListener('click', async (e) => {
       if (e.target.closest('[data-ek-save]')) { saveNote(); return; }
       const li = e.target.closest('[data-ek]'); if (!li) return; const x = DB.get('ekler', li.dataset.ek); if (!x) return;
+      if (e.target.closest('[data-ek-duz]') && D.izin(x.sicil)) {
+        D.pencere({ metin: x.metin, kaydet: (v) => {
+          const g = DB.get('ekler', x.id); if (!g) { toast('Bu not silinmiş', { type: 'warn' }); return true; } if (v === g.metin) return true;
+          if (!DB.update('ekler', g.id, { metin: v, duzen: D.ekle(g, g.metin) })) return false;
+          APP.undoToast('Not güncellendi', () => { if (el.isConnected) changed(); else APP.rerender(); }); changed(); return true;
+        } }); return;
+      }
       if (e.target.closest('[data-ek-dl]')) { const v = await DB.KV.get(`ek:${x.id}`); if (!v) { toast('Dosya bu tarayıcıda bulunamadı (başka bir bilgisayarda eklenmiş olabilir)', { type: 'warn', ms: 6000 }); return; } UI.download(x.ad, new Blob([v.buf], { type: v.type || x.mime || 'application/octet-stream' })); return; }
       if (e.target.closest('[data-ek-del]') && (await confirmBox(x.tur === 'dosya' ? 'Dokümanı Sil' : 'Notu Sil', `${x.tur === 'dosya' ? `<b>${esc(x.ad)}</b>` : 'Bu not'} silinecek.`, 'Sil', true))) { if (!kaldir(x)) return; APP.undoToast('Silindi', () => { if (el.isConnected) changed(); else APP.rerender(); }); changed(); }
     });
