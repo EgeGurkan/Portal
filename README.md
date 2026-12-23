@@ -94,12 +94,20 @@ flowchart LR
 - **Brifingi Kopyala:** Kartın özet bilgilerini, eksik veri uyarılarını, açık işlerini ve notlarını e-posta / Teams mesajına hazır metin olarak panoya kopyalar.
 - **Görev Kapanış Kontrol Listesi:** Görev onaylanırken veya hakediş girilirken kategoriye göre zorunlu maddeler ve fotoğraf / doküman bağlantısı.
 - **Kural Ayarları:** Yönetici rolleri eksik veri kurallarını düzenler (uyarı metni, sorumlu disiplin, ek koşul), pasife alır, varsayılana döndürür ve yeni kural ekler.
-- **Hızlı Rol Değiştirici:** Kullanıcı menüsünden tek tıkla Mimar / Müdür Yardımcısı / Talep Sahibi görünümü.
+- **Hızlı Görünümler (sunum):** Kullanıcı menüsünden tek tıkla Çalışan / Yönetici / Talep Sahibi / Firma görünümü.
 - **Fatura Eşleştirme:** Gelen faturanın açıklamasındaki Kibele talep (T2026-…) veya sipariş (S2026-…) numarasıyla form bulunur, formdaki proje numarasıyla projeye bağlanır. Faturaya talep, sipariş ve proje numarası yazılır, borç kaydı projenin şube / bölümüne ayarlanır, fatura projenin sorumlusuna yönlendirilir ve sorumlunun bağlı olduğu müdür yardımcısı eklenir. Açılışta ve veri yüklendikten sonra otomatik çalışır; listede *Kibele ile Eşleştir* ve *Eşleşme Bekliyor* görünümü vardır.
 - **Otomasyonlar:** Her kural tek başına çalıştırılabilir ve sonuç ekranı tek tıkla açılır; *Şimdi Çalıştır* yalnızca açık kuralları çalıştırır. Yöneticiler hazır otomasyonları da yeni otomasyon penceresinin aynısıyla düzenler: adı, açıklaması, gün ayarı (DASK, vergi), çalışma mantığı (portalın hazır kuralı veya kendi koşulu), kayıt türü + koşul ve eylem (say veya kişiye not gönder). Yeni otomasyon da aynı alanlarla eklenir.
 - **Proje Zaman Çizelgesi (Gantt):** Proje Tarihleri ekranı (ve Tüm / Devam Eden / Aksiyon Bekleyen Projeler › Zaman görünümü) projeleri ve iş aşamalarını ortak bir gün ekseninde gösterir: proje çubuğu başlangıçtan hedef bitişe, elmas hizmete başlama, alt satırlarda zaman çizelgesi kayıtları (tarih → bitiş). Çubuklar sürükle-bırak ile gün gün kaydırılır, kenarlarından uzatılıp kısaltılır; proje çubuğu taşınınca işleri de taşınır. Klavyede ← → bir gün taşır, Shift ile bitişi değiştirir. Mimara göre filtre, Tümü / 4 / 8 / 16 hafta görünümü, bugün çizgisi ve gecikme etiketi vardır. Proje kartı › Zaman Çizelgesi sekmesinde aynı görünüm tek proje için açılır.
 - **Sıvı cam teması:** Yan yana (görünüm, sekme, durum çipi) ve alt alta (menü) seçimlerde vurgu yaylı bir hareketle yeni seçime kayar, hareket ederken esner ve berrak cama dönüşür. Düğmeler yaylı geri bildirim verir.
 - **Menü ağacı:** Menünün üstündeki “İşleyiş Portal” başlığına tıklamak veya Alt+M (Ayarlar › Kısayollar'dan değiştirilebilir) tüm açık modülleri ve grupları kapatır.
+
+### Firma Ekranı ve Firma Dönüşleri
+
+- **Firma tarafı (`firma.html`):** Firma yalnızca kendisine atanmış görevleri görür; not, fotoğraf ve PDF ekler, işi tamamlayınca onaya gönderir. Kararı (onaylandı / düzeltme istendi) ve açıklamasını aynı ekranda görür. Telefon için tasarlanmıştır, açık ve koyu görünümü vardır.
+- **Kurum tarafı:** Görev kartındaki *Firma Dönüşleri* sekmesinde yazışma ve dosyalar incelenir; *Görevi Onayla* veya *Düzeltme İste* ile karar verilir. Bekleyenler *Görevler › Firma Onayı Bekleyenler* listesinde ve bildirimlerdedir.
+- **Firmaya gösterilmeyenler:** Hakediş, değerlendirme, personel adları, yorumlar, ekler ve iç notlar, kontrol listesi, başka firmalar ve görevler. Görev başka firmaya yönlendirilince önceki firmanın erişimi kesilir, yeni firma önceki yazışmayı görmez.
+- **Dosya güvenliği:** Yalnızca fotoğraf ve PDF kabul edilir; tür uzantıya göre değil içeriğe göre belirlenir. Fotoğraf yeniden kaydedilir, konum bilgisi silinir. Çalışan kod içeren PDF kabul edilmez.
+- **Önemli:** Bu depodaki sürümde firma ekranı bir sunumdur; giriş doğrulanmaz ve kayıtlar tarayıcıdadır. Dış firmaların kullanımı için yetkinin sunucuda denetlendiği kurulum gerekir (`assets/js/ayar.js` › `kaynak: 'sunucu'`).
 
 ### Talep Sahipleri (Şube Kullanıcıları)
 
@@ -198,7 +206,9 @@ flowchart LR
 ## Gizlilik ve Güvenlik
 
 - Tüm veriler yalnızca kullanıcının tarayıcısında (IndexedDB) saklanır; sunucuya yüklenmez.
-- Dış bağlantılar yalnızca şunlar içindir: yazı tipi (Google Fonts), harita altlığı (Leaflet, Esri, OpenStreetMap), deprem ve hava durumu verileri (Kandilli, EMSC, Open-Meteo). Bu isteklerde portal verisi gönderilmez.
+- Dış bağlantılar yalnızca harita karoları (Esri, OpenStreetMap HOT) ile deprem ve hava durumu verileri (Kandilli, AFAD, EMSC, USGS, Open-Meteo) içindir; hava durumu için şubelerin bulunduğu il ve ilçe koordinatları sorulur. Yazı tipleri ve kitaplıklar siteyle birlikte gelir, dışarıdan betik yüklenmez.
+- İçerik güvenlik kuralı (CSP) satır içi ve yabancı betikleri engeller; sayfa başka bir sitenin çerçevesi içinde açılmaz.
+- Bu sürümde giriş doğrulanmaz ve yetkiler yalnızca arayüzde uygulanır. Gerçek yetki denetimi, portal kurum sunucusuna bağlandığında sunucuda yapılır.
 - E-posta ile rapor gönderimi isteğe bağlıdır ve kullanıcının kendi Google Apps Script hesabı üzerinden çalışır (`apps-script/RaporMail.gs`, kurulum adımları dosyanın başındadır).
 - Paylaşım, ortak Excel veri dosyası üzerinden yapılır; canlı bir sunucu yoktur.
 
@@ -209,7 +219,16 @@ flowchart LR
 | `index.html` | Giriş noktası |
 | `assets/css/app.css` | Tasarım sistemi (açık/koyu tema, duyarlı yerleşim, animasyonlar) |
 | `assets/css/glass.css` | Cam görünüm katmanı |
-| `assets/js/data.js` | Veri katmanı ve IndexedDB kalıcılığı |
+| `firma.html`, `assets/firma/` | Dış firma ekranı (kurum içi portaldan bağımsız) |
+| `assets/js/firma-donus.js`, `dosya.js` | Firma dönüşlerinin kurum tarafı, güvenli dosya hazırlığı |
+| `assets/demo/` | Örnek veri ve hızlı görünümler; tek başına kaldırılabilir ([OKUBENI](assets/demo/OKUBENI.md)) |
+| `araclar/demo-kaldir.py` | Demo bölümünü kaldıran komut |
+| `assets/js/ayar.js` | Veri kaynağı seçimi: yerel veya sunucu |
+| `assets/js/sema.js` | Veri kümeleri ve alanlar |
+| `assets/js/data.js` | Veri katmanı: kayıtlar, dizinler, değişiklik geçmişi, geri alma |
+| `assets/js/depo.js` | Yerel depo (IndexedDB, parçalı kayıt) |
+| `assets/js/kaynak-sunucu.js` | Sunucu kaynağı (yalnızca sunucu bağlıyken) |
+| `assets/js/kimlik.js` | Girişi kimin doğrulayacağı |
 | `assets/js/ui.js` | İkonlar, tablo, grafikler, pencereler, bildirimler, tur |
 | `assets/js/pages.js` | Modül ağaçları, liste ve kart ekranları, raporlar, satın alma sihirbazı |
 | `assets/js/app.js` | Kabuk, menü, yönlendirme, ana sayfa, ayarlar, otomasyonlar |
@@ -233,7 +252,7 @@ flowchart LR
 | `assets/js/yetki.js` | Kişiye göre yetkiler, yetki talepleri, kullanıcı yönetimi |
 | `assets/js/kilit.js` | Kayıt kilidi ve düzenleme sırası (eşzamanlı düzenleme koruması) |
 | `manifest.webmanifest`, `sw.js`, `assets/icon*` | Çevrimdışı çalışma (PWA) ve uygulama simgeleri |
-| `assets/vendor/xlsx.full.min.js` | SheetJS Community Edition 0.20.3 (Apache 2.0) |
+| `assets/vendor/`, `assets/fonts/` | SheetJS, Leaflet, Inter ve Lexend ([lisanslar](assets/vendor/LISANSLAR.md)) |
 | `apps-script/RaporMail.gs` | İsteğe bağlı e-posta ve kayıt kilidi servisi |
 
 ## Teknoloji
@@ -244,4 +263,4 @@ Saf HTML, CSS ve JavaScript. Çerçeve, paket yöneticisi veya derleme adımı y
 
 Tüm hakları saklıdır. Kullanım koşulları için [LICENSE](LICENSE) dosyasına bakın. Yazılım "olduğu gibi" sunulur; hiçbir garanti verilmez ve kullanımdan doğan sonuçlardan geliştirici sorumlu tutulamaz.
 
-Üçüncü taraf bileşen: [SheetJS Community Edition](https://sheetjs.com) Apache License 2.0 ile lisanslıdır.
+Üçüncü taraf bileşenler ve lisansları: [assets/vendor/LISANSLAR.md](assets/vendor/LISANSLAR.md).

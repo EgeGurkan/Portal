@@ -65,6 +65,13 @@ html.lg-refract .lg-lens.lg-moving { backdrop-filter: url(#lg-refract) blur(.6px
 .dropdown, .combo-list.combo-float { animation: lgDrop .26s var(--lg-spring) both; transform-origin: top center; }
 @keyframes lgDrop { from { opacity: 0; transform: translateY(-6px) scale(.96); } to { opacity: 1; transform: none; } }
 .modal:not(.drawer) { animation-timing-function: var(--lg-spring); animation-duration: .32s; }
+/* Kırmızı ve yeşil düğmeler: kenarlık ayrı çizilmez, yüzey tek parçadır (köşelerde tırtık oluşmaz); üstte ışık, altta kendi renginde yumuşak gölge.
+   Koyu temada yazı okunsun diye düğmeye özel koyu tonlar kullanılır. */
+:root { --dg-kirmizi: #bf2930; --dg-yesil: #0f7a3a; } :root[data-theme="dark"] { --dg-kirmizi: #cb3c45; --dg-yesil: #1b7f45; }
+.btn-danger { --dg: var(--dg-kirmizi); } .btn-success { --dg: var(--dg-yesil); }
+.btn-danger, .btn-danger:hover, .btn-success, .btn-success:hover { --parla: rgba(255, 255, 255, .3); border: 0; padding: 0 15px; color: #fff; filter: none; background: linear-gradient(180deg, rgba(255, 255, 255, .19), rgba(255, 255, 255, .02) 55%, rgba(0, 0, 0, .1)) var(--dg); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 -1px 1px rgba(0, 0, 0, .12), 0 1px 2px color-mix(in srgb, var(--dg) 34%, transparent), 0 5px 15px color-mix(in srgb, var(--dg) 26%, transparent); }
+.btn-danger:hover:not(:disabled), .btn-success:hover:not(:disabled) { background: linear-gradient(180deg, rgba(255, 255, 255, .27), rgba(255, 255, 255, .06) 55%, rgba(0, 0, 0, .06)) var(--dg); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .34), inset 0 -1px 1px rgba(0, 0, 0, .12), 0 2px 4px color-mix(in srgb, var(--dg) 34%, transparent), 0 8px 22px color-mix(in srgb, var(--dg) 34%, transparent); }
+.btn-primary, .btn-primary:hover { border: 0; padding: 0 15px; } .btn-sm.btn-primary, .btn-sm.btn-danger, .btn-sm.btn-success { padding: 0 11px; } .modal-foot .btn:not(.btn-sm) { min-width: 84px; } .btn-danger:disabled, .btn-success:disabled { box-shadow: none; }
 /* Cam yüzeylerde kenar ışığı */
 .card, .topbar, .sidebar, .modal, .dropdown { box-shadow: var(--lg-rim), var(--shadow-sm); }
 

@@ -98,15 +98,57 @@
   new MutationObserver(() => { if (!sayT) sayT = setTimeout(rozetler, 60); }).observe(document.documentElement, { childList: true, subtree: true });
 
   /* ---------------- Basılı tutarak onay (silme pencereleri) ----------------
-     Fare veya parmakla 0,6 sn basılı tutulur, düğme dolar ve işlem yapılır. Klavye (Enter / Boşluk) hemen onaylar. */
+     Fare veya parmakla basılı tutulunca düğmenin içi aşağıdan yukarı sıvı gibi dolar; dolunca damlalara ayrılıp işlem yapılır.
+     Erken bırakılırsa sıvı çalkalanarak geri iner. Klavye (Enter / Boşluk) hemen onaylar. Animasyonlar azaltıldıysa düz dolum gösterilir. */
   H.basiliTut = (b, tamam) => {
-    let t = 0, bas = 0; b.classList.add('tut'); const metin = b.innerHTML; const SURE = 600;
-    const birak = () => { clearTimeout(t); t = 0; b.classList.remove('doluyor'); };
-    b.addEventListener('pointerdown', (e) => { if (e.button) return; bas = Date.now(); b.classList.add('doluyor'); clearTimeout(t); t = setTimeout(() => { t = 0; b.classList.add('oldu'); tamam(); }, SURE); });
-    ['pointerup', 'pointerleave', 'pointercancel'].forEach((n) => b.addEventListener(n, () => { if (t) { birak(); if (n === 'pointerup' && Date.now() - bas < SURE) { b.innerHTML = 'Basılı Tutun'; oynat(b, [{ transform: 'none' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'none' }], { duration: 260 }); setTimeout(() => { if (b.isConnected) b.innerHTML = metin; }, 1300); } } }));
+    const SURE = 650; let t = 0, bas = 0, tutuyor = false, bitti = false, raf = 0, son = 0, faz = 0, dolu = 0, hiz = 0, es = 0, eh = 0;
+    b.classList.add('tut'); b.innerHTML = `<span class="tut-y">${b.innerHTML}</span>`; const cv = document.createElement('canvas'); cv.className = 'tut-s'; cv.setAttribute('aria-hidden', 'true'); b.prepend(cv); const g = cv.getContext('2d');
+    const ipucu = () => { const x = b.previousElementSibling; return x && x.classList.contains('tut-ipucu') ? x : null; }; let it = 0;
+    const ipucuYaz = (m, ms, sars) => { const x = ipucu(); if (!x) return; if (!x.dataset.ilk) x.dataset.ilk = x.textContent; clearTimeout(it); x.textContent = m || x.dataset.ilk; if (sars) oynat(x, [{ transform: 'none' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(4px)' }, { transform: 'translateX(-2px)' }, { transform: 'none' }], { duration: 360, easing: 'ease-out' }); if (ms) it = setTimeout(() => { if (x.isConnected) x.textContent = x.dataset.ilk; }, ms); };
+    const kap = (x, w, h) => { x.beginPath(); if (x.roundRect) x.roundRect(0, 0, w, h, h / 2); else { x.arc(h / 2, h / 2, h / 2, Math.PI / 2, Math.PI * 1.5); x.arc(w - h / 2, h / 2, h / 2, -Math.PI / 2, Math.PI / 2); x.closePath(); } };
+    function ciz() {
+      const w = b.offsetWidth, h = b.offsetHeight, o = Math.min(3, window.devicePixelRatio || 1); const W = Math.round(w * o), Hh = Math.round(h * o); if (cv.width !== W || cv.height !== Hh) { cv.width = W; cv.height = Hh; }
+      g.setTransform(o, 0, 0, o, 0, 0); g.clearRect(0, 0, w, h); if (dolu < 0.004) return;
+      g.save(); kap(g, w, h); g.clip(); const duz = RM.matches; const A = duz ? 0 : 1.4 + 3 * (1 - Math.abs(dolu * 2 - 1)) + Math.min(3, Math.abs(hiz) * 0.5); const k = (Math.PI * 2) / Math.max(44, w * 0.62); const y0 = h + A - Math.min(1, dolu) * (h + A * 2.6);
+      const yuzey = (f, dy) => { g.beginPath(); g.moveTo(-1, h + 1); for (let x = -1; x <= w + 2; x += 2) g.lineTo(x, y0 + dy + Math.sin(x * k + f) * A + Math.sin(x * k * 2.3 - f * 0.8) * A * 0.32); };
+      const boya = (f, dy, r) => { yuzey(f, dy); g.lineTo(w + 1, h + 1); g.closePath(); g.fillStyle = r; g.fill(); };
+      const d = g.createLinearGradient(0, 0, 0, h); d.addColorStop(0, '#8f1220'); d.addColorStop(1, '#5a0711');
+      if (!duz) boya(-faz * 0.75 + 2.1, -2.6, 'rgba(98, 6, 18, .42)'); boya(faz, 0, d);
+      if (!duz) {
+        yuzey(faz, 0.4); g.strokeStyle = 'rgba(255, 255, 255, .42)'; g.lineWidth = 1.1; g.stroke(); // yüzey ışığı
+        for (let i = 0; i < 6; i++) { const u = (faz * 0.11 * (1 + (i % 3) * 0.35) + i * 0.37) % 1; const yy = h - u * (h - y0) * 0.95; if (yy < y0 + 3) continue; g.beginPath(); g.arc(w * (0.1 + 0.16 * i) + Math.sin(faz * 0.6 + i * 2) * 2.4, yy, 1 + (i % 3) * 0.55, 0, 7); g.fillStyle = `rgba(255, 255, 255, ${(0.34 * (1 - u * 0.5)).toFixed(2)})`; g.fill(); }
+      }
+      g.restore();
+    }
+    const kare = (z) => {
+      raf = 0; if (!b.isConnected) return; const dt = Math.min(0.045, Math.max(0.001, (z - son) / 1000)); son = z; faz += dt * (tutuyor ? 11 : 8);
+      if (tutuyor) { const u = Math.min(1, (performance.now() - bas) / SURE); const y = u * u * (3 - 2 * u) * 0.35 + u * 0.65; hiz = (y - dolu) / dt; dolu = y; } else { hiz += (-120 * dolu - 12 * hiz) * dt; dolu += hiz * dt; if (dolu < 0) { dolu = 0; hiz *= -0.35; } }
+      const hedef = tutuyor ? 0.05 * dolu + 0.012 * Math.sin(faz * 1.9) * dolu : 0; for (let i = 0; i < 4; i++) { eh += (-420 * (es - hedef) - 20 * eh) * (dt / 4); es += eh * (dt / 4); }
+      if (!RM.matches) b.style.transform = `scale(${(1 + es).toFixed(4)}, ${(1 - es * 0.62).toFixed(4)})`; ciz();
+      if (tutuyor || dolu > 0.004 || Math.abs(hiz) > 0.06 || Math.abs(es) > 0.0008 || Math.abs(eh) > 0.02) raf = requestAnimationFrame(kare); else { dolu = 0; hiz = 0; es = 0; eh = 0; b.style.transform = ''; ciz(); }
+    };
+    const calis = () => { if (!raf) { son = performance.now(); raf = requestAnimationFrame(kare); } };
+    const birak = (erken) => { if (!tutuyor) return; tutuyor = false; clearTimeout(t); t = 0; b.classList.remove('doluyor'); calis(); if (bitti) return; if (erken) ipucuYaz('Biraz daha basılı tutun', 1800, true); else ipucuYaz(''); };
+    b.addEventListener('pointerdown', (e) => {
+      if (e.button || bitti || b.disabled) return; bas = performance.now() - dolu * SURE * 0.9; tutuyor = true; eh -= 1.5; b.classList.add('doluyor'); ipucuYaz('Bırakmayın…'); calis(); clearTimeout(t);
+      t = setTimeout(() => { t = 0; if (!tutuyor || !b.isConnected) return; bitti = true; dolu = 1; b.classList.add('oldu'); birak(false); if (RM.matches) { tamam(); return; } damlalar(b); setTimeout(tamam, 90); }, Math.max(60, SURE - (performance.now() - bas)));
+    });
+    b.addEventListener('pointerup', () => birak(true)); b.addEventListener('pointerleave', () => birak(false)); b.addEventListener('pointercancel', () => birak(false));
     b.addEventListener('contextmenu', (e) => e.preventDefault());
-    b.addEventListener('click', (e) => { if (e.detail === 0) tamam(); });
+    b.addEventListener('click', (e) => { if (e.detail === 0 && !bitti) { bitti = true; tamam(); } });
   };
+  // Dolan düğme damlalara ayrılır: pencere kapansa da damlalar ekranda düşüp kaybolur
+  function damlalar(b) {
+    const r = b.getBoundingClientRect(); if (!r.width) return; const P = 96, o = Math.min(2, window.devicePixelRatio || 1), W = r.width + P * 2, Y = r.height + P * 2; const c = document.createElement('canvas'); c.className = 'tut-damla'; c.setAttribute('aria-hidden', 'true'); c.width = W * o; c.height = Y * o; Object.assign(c.style, { left: `${r.left - P}px`, top: `${r.top - P}px`, width: `${W}px`, height: `${Y}px` }); document.body.appendChild(c);
+    const g = c.getContext('2d'); g.scale(o, o); const cx = W / 2, cy = Y / 2; const D = Array.from({ length: 18 }, (_, i) => { const a = (i / 18) * Math.PI * 2 + (i % 2) * 0.17; const v = 90 + ((i * 53) % 90); return { x: cx + Math.cos(a) * r.width * 0.46, y: cy + Math.sin(a) * r.height * 0.42, vx: Math.cos(a) * v * 1.25, vy: Math.sin(a) * v - 70, r: 2.2 + ((i * 7) % 10) * 0.42, om: 0.44 + ((i * 3) % 7) * 0.05, c: i % 3 ? '#b4232a' : '#8f1220' }; });
+    const t0 = performance.now(); let son = t0; const adim = (z) => {
+      const t = (z - t0) / 1000, dt = Math.min(0.04, (z - son) / 1000); son = z; g.clearRect(0, 0, W, Y); let canli = false;
+      if (t < 0.34) { const u = t / 0.34, s = 1 + u * 0.34; g.save(); g.translate(cx, cy); g.scale(s, s + u * 0.12); g.beginPath(); if (g.roundRect) g.roundRect(-r.width / 2, -r.height / 2, r.width, r.height, r.height / 2); g.strokeStyle = `rgba(180, 35, 42, ${(0.55 * (1 - u)).toFixed(3)})`; g.lineWidth = 3 * (1 - u) + 0.4; g.stroke(); g.restore(); canli = true; }
+      D.forEach((d) => { if (t >= d.om) return; canli = true; d.vy += 560 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.vx *= 1 - 1.6 * dt; const u = 1 - t / d.om, h = Math.hypot(d.vx, d.vy), uz = 1 + Math.min(0.7, h / 480); g.save(); g.translate(d.x, d.y); g.rotate(Math.atan2(d.vy, d.vx)); g.scale(uz, 1 / Math.sqrt(uz)); g.beginPath(); g.arc(0, 0, Math.max(0.1, d.r * Math.sqrt(u)), 0, 7); g.fillStyle = d.c; g.fill(); g.beginPath(); g.arc(-d.r * 0.25, -d.r * 0.3, Math.max(0.05, d.r * 0.26 * u), 0, 7); g.fillStyle = 'rgba(255, 255, 255, .55)'; g.fill(); g.restore(); });
+      if (canli) requestAnimationFrame(adim); else c.remove();
+    };
+    requestAnimationFrame(adim); setTimeout(() => c.remove(), 1600); // yavaşlatılmış sekmede de kalıntı kalmaz
+  }
 
   /* ---------------- Tema değişimi: düğmeden yayılan daire ---------------- */
   H.tema = (degistir, x, y) => {

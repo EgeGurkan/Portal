@@ -22,7 +22,7 @@
     { id: 'firma', l: 'Yeni Firma Ekleme', d: 'Görev atanabilen firmalara (Firmalar ve İş Yükü) yeni firma ekleme ve Excel ile içe aktarma', ic: 'truck' },
   ];
   const AREA = Object.fromEntries(AREAS.map((a) => [a.id, a]));
-  const DS_AREA = { gayrimenkuller: 'gayrimenkul', dask: 'gayrimenkul', vergi: 'gayrimenkul', tasinmaz: 'gayrimenkul', bolumler: 'gayrimenkul', beyanlar: 'gayrimenkul', binalar: 'binaSube', subeler: 'binaSube', reklam: 'binaSube', lokasyon: 'binaSube', projeler: 'insaat', faturalar: 'fatura', satinAlma: 'satinalma', tedarikciler: 'tedarikci', talepler: 'talep', isEmirleri: 'talep', gorevler: 'talep', firmalar: 'firma', yangin: 'binaSube', sabitKiymet: 'binaSube', menkuller: 'binaSube' };
+  const DS_AREA = { firmaMesaj: 'talep', gayrimenkuller: 'gayrimenkul', dask: 'gayrimenkul', vergi: 'gayrimenkul', tasinmaz: 'gayrimenkul', bolumler: 'gayrimenkul', beyanlar: 'gayrimenkul', binalar: 'binaSube', subeler: 'binaSube', reklam: 'binaSube', lokasyon: 'binaSube', projeler: 'insaat', faturalar: 'fatura', satinAlma: 'satinalma', tedarikciler: 'tedarikci', talepler: 'talep', isEmirleri: 'talep', gorevler: 'talep', firmalar: 'firma', yangin: 'binaSube', sabitKiymet: 'binaSube', menkuller: 'binaSube' };
   Y.AREAS = AREAS; Y.AREA = AREA; Y.DS_AREA = DS_AREA;
 
   const isAdminRole = (u) => !!u && DB.YONETICI_ROLLER.includes(u.rol);
@@ -88,7 +88,7 @@
 
   /* ---------------- Yetki iste ---------------- */
   const pendingOf = (sicil, area) => DB.yetkiTalepleri.find((t) => String(t.sicil) === String(sicil) && t.alan === area && t.durum === 'Bekliyor');
-  const nextId = () => `YT-${DB.yetkiTalepleri.reduce((m, t) => Math.max(m, +String(t.id).split('-')[1] || 0), 0) + 1}`;
+  const nextId = () => DB.siradaki('yetkiTalepleri', () => `YT-${DB.yetkiTalepleri.reduce((m, t) => Math.max(m, +String(t.id).split('-')[1] || 0), 0) + 1}`);
   // İstenemeyen yetkiler: mimarlar fatura girişi yapamaz ve bu yetkiyi isteyemez (yönetici yine de elle verebilir)
   const NOREQ = { fatura: (u) => u && u.disiplin === 'Mimar' };
   Y.canRequest = (area) => { const f = NOREQ[area]; return !(f && f(meOrRole())); };

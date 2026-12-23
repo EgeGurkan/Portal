@@ -1,5 +1,5 @@
 /* =========================================================
-   Veri dosyası (çok sekmeli .xlsx): tam yedek, geri yükleme, kısmi aktarım, deneme dosyası
+   Veri dosyası (çok sekmeli .xlsx): tam yedek, geri yükleme, kısmi aktarım, boş şablon
    Düzen: _Bilgi › Kullanıcı/ayar sekmeleri › her modül için önce özet sekmesi, ardından tablo sekmeleri.
    Sütun başlıkları teknik alan kimlikleridir (snake_case); alt tablolar ana kayda anahtarıyla bağlanır.
    ========================================================= */
@@ -40,6 +40,7 @@
       { sheet: 'Talep_Görevler', ds: 'gorevler', label: 'Görevler' },
       { sheet: 'Talep_GörevYorumları', parent: 'gorevler', field: 'yorumlar', fk: 'gorev_no', label: 'Görev yorumları' },
       { sheet: 'Talep_Firmalar', ds: 'firmalar', label: 'Görev atanan firmalar' },
+      { sheet: 'Talep_FirmaDönüşleri', ds: 'firmaMesaj', label: 'Firma dönüşleri: not, dosya ve kararlar (dosya içerikleri hariç)' },
     ] },
     { sheet: 'Kibele', label: 'Satın Alma (Kibele)', tables: [
       { sheet: 'Kibele_Formlar', ds: 'satinAlma', label: 'Satın alma formları' },
@@ -57,17 +58,14 @@
 
   /* ---------------- Alan kimlikleri ---------------- */
   const snake = (k) => String(k).replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/([A-Z])([A-Z][a-z])/g, '$1_$2').toLowerCase();
-  const ARR = { subeler: ['reklamlar'], binalar: ['katlar'], gayrimenkuller: ['malikler'], satinAlma: ['kalemler', 'tarihce'], gorevler: ['yorumlar'], projeler: ['zaman'], faturalar: ['icerik'] };
+  const ARR = SEMA.altlar;
   const isoRe = /^\d{4}-\d{2}-\d{2}$/;
-  // Sütunlar: şablon (deneme) verisindeki tüm alanlar + mevcut veride ek alanlar; boş tablolarda da başlık hazır gelir
+  // Sütunlar: şemadaki tüm alanlar (sema.js) + mevcut veride ek alanlar; boş tablolarda da başlık hazır gelir
   function fieldsOf(rows, skip = []) { const seen = new Set(); const out = []; rows.forEach((r) => Object.keys(r || {}).forEach((k) => { if (!seen.has(k) && !skip.includes(k) && !(Array.isArray(r[k]) && (r[k].length === 0 || typeof r[k][0] === 'object'))) { seen.add(k); out.push(k); } })); return out; }
   const keyOfParent = (t) => DB.KEYS[t.parent];
-  // Deneme verisinde örneği olmayan tablolar için sabit sütunlar (boş şablonda da başlık gelsin)
-  const FIXED = { degisiklikler: ['id', 'zaman', 'ds', 'kayit', 'alan', 'eski', 'yeni', 'kim', 'sicil', 'kaynak', 'onay', 'ytId', 'ham', 'onayVeren', 'onayTarihi'], yetkiTalepleri: ['id', 'sicil', 'ad', 'alan', 'gerekce', 'tarih', 'durum', 'karar', 'kararVeren', 'kararTarihi', 'sureGun', 'bitisIstek', 'bitis', 'denetim'], ekler: ['id', 'ds', 'kayit', 'tur', 'kategori', 'metin', 'ad', 'boyut', 'mime', 'kapak', 'ekleyen', 'sicil', 'zaman', 'duzen'] };
   function tableFields(t, src) {
-    if (t.ds) return fieldsOf([...(FIXED[t.ds] ? [Object.fromEntries(FIXED[t.ds].map((k) => [k, '']))] : []), ...DB.DEMO[t.ds].slice(0, 200), ...src[t.ds]], ARR[t.ds] || []);
-    const kids = (s) => s[t.parent].flatMap((p) => p[t.field] || []); // seyrek dolu alanlar da yedeğe girsin diye bütün satırlara bakılır
-    return fieldsOf([...(t.field === 'yorumlar' ? [{ by: '', text: '', tarih: '', saat: '' }] : []), ...kids(DB.DEMO), ...kids(src)]);
+    if (t.ds) return fieldsOf([SEMA.bosSatir(t.ds), ...src[t.ds]], ARR[t.ds] || []);
+    return fieldsOf([SEMA.bosSatir(t.parent, t.field), ...src[t.parent].flatMap((p) => p[t.field] || [])]); // seyrek dolu alanlar da yedeğe girsin diye bütün satırlara bakılır
   }
   // Alan etiketi: önce o tablonun sütun adı, sonra diğer tablolardaki aynı alan, sonra sözlük, en son okunur hale getirilmiş kimlik
   const LBL = { id: 'Kayıt No', icerik: 'Fatura İçeriği', duzen: 'Düzenleme Tarihçesi', birimFiyat: 'Birim Fiyat', gonderilen: 'Gönderilen Adet', yer: 'Gönderildiği Yer', faturaNo: 'Fatura No', binaId: 'Bina No', binaAdi: 'Bina Adı', il: 'İl', ilce: 'İlçe', adres: 'Adres', lat: 'Enlem', lng: 'Boylam', tip: 'Tip', kod: 'Kod', ad: 'Ad', aktif: 'Aktif', aciklama: 'Açıklama', tarih: 'Tarih', durum: 'Durum', sube: 'Şube', subeKod: 'Şube Kodu', subeAdi: 'Şube Adı', anaSube: 'Bağlı Olduğu Şube', kapanis: 'Kapanış Tarihi', acilis: 'Açılış Tarihi', sonTadilat: 'Son Tadilat Tarihi', kasaOdasi: 'Kasa Odası', kiralikKasa: 'Kiralık Kasa', kepenk: 'Kepenk', kursunGecirmezCam: 'Kurşun Geçirmez Cam', acilKacisKapisi: 'Acil Kaçış Kapısı', acilKacisPenceresi: 'Acil Kaçış Penceresi', sorumluInsaat: 'Sorumlu İnşaat Mühendisi', sorumluMekanik: 'Sorumlu Mekanik Mühendisi', sorumluElektrik: 'Sorumlu Elektrik Mühendisi', depremIvme: 'Deprem İvmesi', yapimYili: 'Yapım Yılı', ortakAlan: 'Ortak Alan (m²)', hedefBitis: 'Hedef Bitiş', oncelik: 'Öncelik', puan: 'Puan', sicil: 'Sicil', rol: 'Rol', disiplin: 'Disiplin', birim: 'Birim', ekip: 'Ekip', unvan: 'Unvan', eposta: 'E-posta', telefon: 'Telefon', metin: 'Not', sonTarih: 'Son Tarih', gonderen: 'Gönderen', alici: 'Alıcı' };
@@ -103,7 +101,6 @@
     if (typeof v === 'string' && /^[[{]/.test(v) && Array.isArray(sample)) { try { return JSON.parse(v); } catch (e) { return v; } }
     return v;
   }
-  const sampleOf = (rows, k) => { for (const r of rows) { if (r && r[k] !== '' && r[k] != null) return r[k]; } return undefined; };
 
   /* ---------------- Worker köprüsü ---------------- */
   let W = null; let seq = 0; const wait = new Map();
@@ -136,12 +133,12 @@
   }
 
   /* ---------------- Dışa aktarma ---------------- */
-  function buildSheets(src, { only, demo } = {}) {
+  function buildSheets(src, { only } = {}) {
     const pick = (t) => !only || only.includes(t.sheet);
     const now = new Date();
     const sheets = [];
     const count = (t) => (t.ds ? src[t.ds].length : src[t.parent].reduce((s, p) => s + (p[t.field] || []).length, 0));
-    sheets.push({ name: '_Bilgi', widths: [24, 60], aoa: [['alan', 'değer'], ['uygulama', 'işleyiş-portal'], ['şema_sürümü', SCHEMA_VER], ['dosya_türü', demo ? 'Deneme verisi (kurgusal)' : only ? 'Kısmi yedek' : 'Tam yedek'], ['oluşturma', now.toISOString()], ['oluşturan', DB.ME.ad], ['sekmeler', TABLES.filter(pick).map((t) => t.sheet).join(', ')], ['not', 'Sütun başlıkları alan kimlikleridir; değiştirmeyin. Satır ekleyip silebilir, hücreleri düzenleyebilirsiniz.']] });
+    sheets.push({ name: '_Bilgi', widths: [24, 60], aoa: [['alan', 'değer'], ['uygulama', 'işleyiş-portal'], ['şema_sürümü', SCHEMA_VER], ['dosya_türü', only ? 'Kısmi yedek' : 'Tam yedek'], ['oluşturma', now.toISOString()], ['oluşturan', DB.ME.ad], ['sekmeler', TABLES.filter(pick).map((t) => t.sheet).join(', ')], ['not', 'Sütun başlıkları alan kimlikleridir; değiştirmeyin. Satır ekleyip silebilir, hücreleri düzenleyebilirsiniz.']] });
     TOP.filter(pick).forEach((t) => { const fs = tableFields(t, src); const head = fs.map(snake); sheets.push({ name: t.sheet, filter: true, widths: head.map((h) => Math.min(40, Math.max(12, h.length + 4))), aoa: [head, ...src[t.ds].map((r) => fs.map((k) => out(r[k])))] }); });
 
     MODULES.forEach((m) => {
@@ -163,7 +160,6 @@
   async function save(name, sheets) { const buf = await run('write', { sheets }); UI.download(name, new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })); return buf.byteLength; }
   EX.backup = async () => { const sh = buildSheets(DB.DS); await save(`İşleyişPortal_Veri_${stamp()}.xlsx`, sh); DB.LS.set('lastBackup', new Date().toISOString()); window.dispatchEvent(new Event('db:backup')); return sh; };
   EX.backupPartial = async (sheetNames) => { await save(`İşleyişPortal_Kısmi_${sheetNames.length === 1 ? sheetNames[0] : 'Seçim'}_${stamp()}.xlsx`, buildSheets(DB.DS, { only: sheetNames })); DB.LS.set('lastExport', new Date().toISOString()); window.dispatchEvent(new Event('db:backup')); };
-  EX.demo = async () => { await save('İşleyişPortal_Deneme_Verisi.xlsx', buildSheets(DB.DEMO, { demo: true })); };
   EX.template = async () => { const empty = Object.fromEntries(Object.keys(DB.DS).map((k) => [k, []])); await save('İşleyişPortal_Boş_Şablon.xlsx', buildSheets(empty)); };
   EX.buildSheets = buildSheets; EX.run = run;
 
@@ -177,7 +173,7 @@
     if (!known.length) throw new Error('Dosyada tanınan bir tablo sekmesi yok. Örnek düzen için Boş Şablon İndir ile şablonu inceleyin.');
     const data = {}; const report = []; const issues = [];
     const MAXI = 600; const issue = (sheet, row, col, msg) => { if (issues.length < MAXI) issues.push({ sheet, row, col, msg }); };
-    const camelOf = (ds, sampleRows) => { const m = {}; fieldsOf(sampleRows).forEach((k) => { m[snake(k)] = k; }); return (h) => m[h] || String(h).replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase()); };
+    const camelOf = (sampleRows) => { const m = {}; fieldsOf(sampleRows).forEach((k) => { m[snake(k)] = k; }); return (h) => m[h] || String(h).replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase()); };
     // Hücre doğrulama: tarih ve sayı alanlarında bozuk değerleri satır bazlı raporla
     const trDate = /^(\d{1,2})[./](\d{1,2})[./](\d{4})$/;
     const check = (sheet, rowNo, col, v, sample) => {
@@ -194,12 +190,12 @@
       return v;
     };
     known.filter((t) => t.ds).forEach((t) => {
-      const [head = [], ...rows] = sheetOf(wb, t); const demoRows = DB.DEMO[t.ds];
+      const [head = [], ...rows] = sheetOf(wb, t);
       const fs = new Set(tableFields(t, DB.DS).map(snake));
-      const cam = camelOf(t.ds, demoRows.slice(0, 200)); const keys = head.map((h) => cam(String(h).trim()));
+      const cam = camelOf([SEMA.bosSatir(t.ds)]); const keys = head.map((h) => cam(String(h).trim()));
       const unknown = head.map((h) => String(h).trim()).filter((h) => h && fs.size && !fs.has(h));
       if (unknown.length) issue(t.sheet, 1, unknown.join(', '), `Tanınmayan sütun: yeni alan olarak eklenecek (yazım hatası olabilir)`);
-      const samples = Object.fromEntries(keys.map((k) => [k, sampleOf(demoRows, k)]));
+      const samples = Object.fromEntries(keys.map((k) => [k, SEMA.ornek(t.ds, k)]));
       const key = DB.KEYS[t.ds]; let skip = 0; const seen = new Set();
       if (!keys.includes(key)) issue(t.sheet, 1, snake(key), 'Zorunlu anahtar sütunu yok: satırlar alınamaz');
       data[t.ds] = rows.map((r, ri) => ({ r, rowNo: ri + 2 })).filter(({ r }) => r.some((c) => c !== '')).map(({ r, rowNo }) => { const o = {}; keys.forEach((k, i) => { if (k) o[k] = inp(check(t.sheet, rowNo, head[i], r[i], samples[k]), samples[k]); }); return { o, rowNo }; })
@@ -214,11 +210,11 @@
     });
     known.filter((t) => t.parent).forEach((t) => {
       const parents = data[t.parent]; if (!parents) { report.push({ sheet: t.sheet, n: 0, skip: 0, uyari: 'ana tablo dosyada yok, atlandı' }); return; }
-      const [head = [], ...rows] = sheetOf(wb, t); const demoKids = DB.DEMO[t.parent].slice(0, 300).flatMap((p) => p[t.field] || []);
-      const cam = camelOf(null, demoKids); for (let i = 0; i < head.length; i++) head[i] = String(head[i] == null ? '' : head[i]).trim(); const fki = head.indexOf(t.fk); const si = head.indexOf('sıra') >= 0 ? head.indexOf('sıra') : head.indexOf('sira');
+      const [head = [], ...rows] = sheetOf(wb, t);
+      const cam = camelOf([SEMA.bosSatir(t.parent, t.field)]); for (let i = 0; i < head.length; i++) head[i] = String(head[i] == null ? '' : head[i]).trim(); const fki = head.indexOf(t.fk); const si = head.indexOf('sıra') >= 0 ? head.indexOf('sıra') : head.indexOf('sira');
       const idx = new Map(parents.map((p) => [String(p[keyOfParent(t)]), p])); let n = 0, skip = 0;
       const recs = rows.map((r, i) => ({ r, no: i + 2 })).filter(({ r }) => r.some((c) => c !== '')).map(({ r, no }) => ({ r, no, s: Number(r[si]) || 0 })).sort((a, b) => a.s - b.s);
-      const ornek = {}; recs.forEach(({ r, no }) => { const p = idx.get(String(r[fki])); if (!p) { skip++; issue(t.sheet, no, t.fk, `Ana kayıt bulunamadı: “${r[fki]}”`); return; } const o = {}; head.forEach((h, i) => { if (i === fki || i === si || !h) return; const k = cam(String(h)); if (!(k in ornek)) ornek[k] = sampleOf(demoKids, k); o[k] = inp(check(t.sheet, no, h, r[i], ornek[k]), ornek[k]); }); p[t.field].push(o); n++; });
+      const ornek = {}; recs.forEach(({ r, no }) => { const p = idx.get(String(r[fki])); if (!p) { skip++; issue(t.sheet, no, t.fk, `Ana kayıt bulunamadı: “${r[fki]}”`); return; } const o = {}; head.forEach((h, i) => { if (i === fki || i === si || !h) return; const k = cam(String(h)); if (!(k in ornek)) ornek[k] = SEMA.ornek(t.parent, k, t.field); o[k] = inp(check(t.sheet, no, h, r[i], ornek[k]), ornek[k]); }); p[t.field].push(o); n++; });
       report.push({ sheet: t.sheet, n, skip });
     });
     // türetilen kümeler

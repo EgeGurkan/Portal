@@ -110,18 +110,7 @@
   // Veri yokken veya programda hiç değişiklik yokken (0 eklenen, 0 değişen) bildirim gösterilmez
   T.notifications = () => { const o = LS.get('tadilat.sonOzet', null); if (!o || LS.get('tadilat.ozetGoruldu', '') === o.tarih) return []; if (!DB.hasData() || !DB.projeler.length || !(Number(o.eklenen) + Number(o.degisen))) return []; return [{ id: `tp-${o.tarih}`, tone: 'info', ic: 'calendar', text: `Haftalık tadilat programı hazır: <b>${o.eklenen}</b> eklenen, <b>${o.degisen}</b> değişen tarih`, sub: `${new Date(o.tarih).toLocaleString('tr-TR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}${o.gonderildi ? ` · e-posta ${esc(o.gonderildi)}` : ' · mail gönderilmeyi bekliyor'}`, route: '#/tadilat-programi', d: o.tarih.slice(0, 10) }]; };
 
-  /* ---------------- Deneme verisi: geçen ve bu Pazartesi görüntüleri ---------------- */
-  T.seedDemo = async () => {
-    const mon = (back) => { const d = new Date(DB.TODAY); while (d.getDay() !== 1) d.setDate(d.getDate() - 1); d.setDate(d.getDate() - back); d.setHours(12, 30, 0, 0); return d; };
-    const now = { id: 'TSdemo2', tarih: mon(0).toISOString(), oto: true, kisi: 'Sistem', rows: rowsNow() };
-    // Geçen haftanın görüntüsü: birkaç projede tarih henüz girilmemiş veya farklıymış, bir proje henüz yokmuş
-    const shift = (iso, n) => { if (!iso) return ''; const d = new Date(`${iso}T12:00`); d.setDate(d.getDate() + n); return DB.iso(d); };
-    const prev = now.rows.map((r) => ({ ...r })); const act = prev.map((r, i) => ({ r, i })).filter(({ r }) => r.hizmeteBaslama && r.hizmeteBaslama >= DB.iso(DB.TODAY));
-    act.forEach(({ r }, j) => { if (j % 4 === 0) r.hizmeteBaslama = ''; else if (j % 4 === 1) r.hizmeteBaslama = shift(r.hizmeteBaslama, -7); else if (j % 4 === 2 && r.etapTarihi) r.etapTarihi = shift(r.etapTarihi, 5); });
-    if (act[3]) prev.splice(prev.indexOf(act[3].r), 1);
-    const old = { id: 'TSdemo1', tarih: mon(7).toISOString(), oto: true, kisi: 'Sistem', rows: prev };
-    await store([now, old]); LS.set('tadilat.sonCalisma', now.tarih); LS.del('tadilat.sonOzet');
-  };
+  T.satirlar = () => rowsNow(); T.goruntuYaz = (l) => store(l); // hazır görüntü yükleme (örnek veri, sunucudan aktarım)
 
   /* ---------------- Sayfa ---------------- */
   const canSend = () => !window.YETKI || YETKI.can('insaat');

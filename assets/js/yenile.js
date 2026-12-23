@@ -11,7 +11,7 @@
   YN.dk = () => { const v = Number(LS.get('yeniVeriDk', 5)); return YN.SURELER.includes(v) ? v : 5; };
 
   /* ---------------- Sayfa hangi verileri gösteriyor? ---------------- */
-  const IS = ['projeler', 'faturalar', 'gorevler', 'isEmirleri', 'talepler', 'satinAlma', 'gayrimenkuller', 'binalar', 'subeler', 'bolumler', 'firmalar', 'tedarikciler', 'dask', 'vergi', 'beyanlar', 'sabitKiymet', 'yangin', 'menkuller', 'reklam', 'lokasyon', 'tasinmaz', 'notlar'];
+  const IS = ['projeler', 'faturalar', 'gorevler', 'isEmirleri', 'talepler', 'satinAlma', 'gayrimenkuller', 'binalar', 'subeler', 'bolumler', 'firmalar', 'tedarikciler', 'dask', 'vergi', 'beyanlar', 'sabitKiymet', 'yangin', 'menkuller', 'reklam', 'lokasyon', 'tasinmaz', 'notlar', 'firmaMesaj'];
   const SAYFA = { performans: ['projeler', 'gorevler', 'kullanicilar'], 'tadilat-programi': ['projeler'], eksik: ['projeler', 'binalar', 'subeler', 'gayrimenkuller', 'gorevler', 'yangin'], menkuller: ['menkuller'], takvim: ['dask', 'vergi', 'projeler', 'gorevler', 'faturalar', 'notlar', 'beyanlar'], yetkiler: ['kullanicilar', 'yetkiTalepleri'], ozet: IS, atolye: IS };
   // Veri göstermeyen veya form doldurulan ekranlarda uyarı çıkmaz
   const HARIC = new Set(['ayarlar', 'kilavuz', 'kurallar', 'raporlar', 'uyarilar', 'sa', 'login']);

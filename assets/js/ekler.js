@@ -8,7 +8,7 @@
   const { icon, esc, toast, confirmBox } = UI;
   const E = window.EKLER = {};
   const MAX = 15 * 1024 * 1024;
-  const list = (ds, id) => DB.ekler.filter((x) => x.ds === ds && String(x.kayit) === String(id)).sort((a, b) => (a.zaman < b.zaman ? 1 : -1));
+  const list = (ds, id) => DB.grup('ekler', 'kayit', id).filter((x) => x.ds === ds).sort((a, b) => (a.zaman < b.zaman ? 1 : -1));
   E.list = list;
   const ayri = (x) => x.tur === 'plan' || x.tur === 'foto'; // planlar ve fotoğraflar kendi bölümünde
   E.count = (ds, id) => list(ds, id).filter((x) => !ayri(x)).length;
@@ -47,7 +47,7 @@
     const changed = () => { draw(); if (onChange) onChange(); };
     function draw() {
       const xs = list(ds, id).filter((x) => !ayri(x));
-      el.innerHTML = `<div class="card-head"><h3>${icon('file')} Ekler ve Notlar <span class="count-pill">${xs.length}</span></h3></div><div class="card-body">
+      el.innerHTML = `<div class="card-head"><h3>${icon('file')} Ekler ve Notlar <span class="count-pill">${xs.length}</span></h3></div><div class="card-body">${ds === 'gorevler' && FIRMADONUS.acik(DB.get(ds, id)) ? `<p class="muted ic-not">${icon('lock', 'sm')}Bu bölüm yalnızca kurum içinde görünür. Firmayla paylaşmak için Firma Dönüşleri sekmesini kullanın.</p>` : ''}
         <div class="ek-add"><textarea class="textarea" data-ek-nt placeholder="Not yazın… (Ctrl + Enter ile ekle)"></textarea>
           <div class="row ek-add-b"><label class="btn btn-sm">${icon('upload', 'sm')}Ek Doküman Ekle<input type="file" multiple hidden data-ek-file></label><span class="grow"></span><button class="btn btn-sm btn-primary" type="button" data-ek-save>${icon('send', 'sm')}Notu Ekle</button></div></div>
         <div class="ek-drop" data-ek-drop>${icon('upload', 'sm')} Dosyaları buraya sürükleyip bırakabilirsiniz (dosya başına en fazla 15 MB)</div>
@@ -152,7 +152,7 @@
   }
   // Görüntü adresleri: sayfa değişince bırakılır
   const adres = (buf) => URL.createObjectURL(new Blob([buf], { type: 'image/jpeg' }));
-  E.kapakUrl = async (ds, id) => { const f = fotos(ds, id)[0]; if (!f) return null; const v = await DB.KV.get(`ek:${f.id}`); return v && v.kucuk ? adres(v.kucuk) : null; };
+  E.kapakUrl = async (ds, id) => { const f = fotos(ds, id)[0]; if (!f) return null; const v = await DB.KV.get(`ek:${f.id}`); return v && (v.kucuk || v.buf) ? adres(v.kucuk || v.buf) : null; };
   E.fotoPanel = (ds, id, { readOnly = false, onChange } = {}) => {
     const el = document.createElement('div'); el.className = 'card foto-card'; let kat = ''; let cizim = 0;
     const degisti = () => { draw(); if (onChange) onChange(); };

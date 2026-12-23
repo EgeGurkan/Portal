@@ -103,7 +103,7 @@
 
   function tone(v) {
     const s = String(v || '');
-    if (/uygun değil|iptal|reddedildi|gecikmiş|sona erdi|askıda|geri çekildi|tahliye|gecikti|kapalı\/iptal|^yok$|acil/i.test(s)) return 'danger';
+    if (/uygun değil|iptal|reddedildi|gecikmiş|sona erdi|askıda|geri çekildi|tahliye|gecikti|kapalı\/iptal|^yok$|acil|düzeltme/i.test(s)) return 'danger';
     if (/bekl|onayda|onayında|kontrolünde|taslak|doluyor|tadilat|değerlendirmede|aksiyon|yüksek|aday|ihtiyaç/i.test(s)) return 'warning';
     if (/tamamlan|ödendi|onaylandı|faturalandı|onaylı|^uygun|kullanımda|^aktif$|^evet$|^var$|değerlendirildi|^kapalı$/i.test(s)) return 'success';
     if (/açık|devam|tanımlandı|teklif|atandı|servisinde|kiraya|kiralık|sipariş|^normal$/i.test(s)) return 'info';
@@ -370,8 +370,8 @@
     if (window.L) return Promise.resolve(window.L);
     if (leafletP) return leafletP;
     leafletP = new Promise((res, rej) => {
-      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; css.integrity = 'sha512-h9FcoyWjHcOcmEVkxOfTLnmZFWIH0iZhZT1H2TbOq55xssQGEJHEaIm+PgoUaZbRvQTNTluNOEfb1ZRy6D3BOw=='; css.crossOrigin = 'anonymous'; document.head.appendChild(css);
-      const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'; s.integrity = 'sha512-puJW3E/qXDqYp9IfhAI54BJEaWIfloJ7JWs7OeD5i6ruC9JZL1gERT1wjtwXFlh7CjE7ZJ+/vcRZRkIYIb6p4g=='; s.crossOrigin = 'anonymous';
+      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'assets/vendor/leaflet.min.css'; document.head.appendChild(css);
+      const s = document.createElement('script'); s.src = 'assets/vendor/leaflet.min.js';
       s.onload = () => res(window.L); s.onerror = () => { leafletP = null; rej(new Error('Harita kütüphanesi yüklenemedi')); };
       document.head.appendChild(s);
       setTimeout(() => { if (!window.L) { leafletP = null; rej(new Error('zaman aşımı')); } }, 9000);
@@ -420,7 +420,8 @@
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1500);
   }
   function toCSV(cols, rows) {
-    const q = (v) => { const s = String(v == null ? '' : v); return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    // = + - @ ile başlayan metin tablo programında formül olarak çalışmasın diye başına kesme işareti konur
+    const q = (v) => { let s = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(s) && !/^[+-]?[\d.,\s]+(₺|%)?$/.test(s)) s = `'${s}`; return /[";\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     return '﻿' + [cols.map((c) => q(c.label)).join(';')].concat(rows.map((r) => cols.map((c) => q(cellText(c, r))).join(';'))).join('\r\n');
   }
   // Liste dışa aktarımı: gerçek Excel (.xlsx); tutar/sayılar sayısal, diğerleri ekrandaki metin

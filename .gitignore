@@ -7,3 +7,6 @@
 *.csv
 Thumbs.db
 .DS_Store
+# Sunucu hazırlığı herkese açık depoya gönderilmez, kurum içinde tutulur
+backend/
+__pycache__/

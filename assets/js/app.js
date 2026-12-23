@@ -30,7 +30,10 @@
   const otTouch = () => { try { localStorage.setItem(OT_KEY, JSON.stringify({ son: Date.now() })); } catch (e) { /* yok say */ } };
   const otClear = () => { try { localStorage.removeItem(OT_KEY); localStorage.removeItem('ip.auth'); sessionStorage.removeItem('ip.auth'); } catch (e) { /* yok say */ } };
   const otExpired = (o) => { const lim = otLimit(); return !!(o && lim && Date.now() - o.son > lim * 60000); };
+  // Sunucu kullanımında oturumun sahibi sunucudur; bu kayıt yalnızca hareketsizlik süresini izler
+  const SUNUCU = DB.kaynak === 'sunucu'; let sunucuOturum = null;
   const authed = () => {
+    if (SUNUCU && !sunucuOturum) return false;
     try {
       if (localStorage.getItem('ip.auth') === '1' || sessionStorage.getItem('ip.auth') === '1') { localStorage.removeItem('ip.auth'); sessionStorage.removeItem('ip.auth'); otTouch(); } // eski oturum biçimi
       const o = otRead(); if (!o) return false;
@@ -40,7 +43,13 @@
   };
   // Yarım kalan formlar, kart düzenlemeleri ve notlar kaydedilir; sayısı giriş ekranında yazılır
   function otTaslak() { const n = OTURUM.kaydet(); if (n) sessionStorage.setItem('ip.otTaslak', String(n)); DB.flush(); }
-  function logout() { if (document.getElementById('app')) otTaslak(); OTURUM.gizle(); UI.layers.slice().forEach((l) => l.close()); otClear(); history.replaceState(null, '', '#/login'); boot(); }
+  async function logout() {
+    if (document.getElementById('app')) otTaslak(); OTURUM.gizle(); UI.layers.slice().forEach((l) => l.close()); otClear(); history.replaceState(null, '', '#/login');
+    if (SUNUCU) { try { await DB.flush(); await KIMLIK.s.cikis(); } catch (e) { /* sunucuya ulaşılamadı: oturum orada süresi dolunca kapanır */ } location.reload(); return; } // bellekteki kayıtlar da silinir
+    boot();
+  }
+  // Sunucu oturumu kapattıysa (süre doldu, yetki kaldırıldı) giriş ekranına dönülür
+  window.addEventListener('kimlik:bitti', () => { if (!sunucuOturum) return; sunucuOturum = null; if (document.getElementById('app')) OTURUM.kaydet(); otClear(); sessionStorage.setItem('ip.otMsg', String(otLimit() || 60)); location.reload(); });
   let otLast = 0;
   // Uyarı çıktıktan sonra fare hareketi süreyi uzatmaz: düğmeye basmak gerekir
   const otActivity = () => { const n = Date.now(); if (n - otLast < 20000) return; const o = otRead(); if (!o || otExpired(o)) return; otLast = n; otTouch(); };
@@ -50,7 +59,7 @@
     sinir: () => otLimit() * 60000,
     uzat: () => { otLast = Date.now(); otTouch(); },
     kapat: (elle) => { if (!elle) sessionStorage.setItem('ip.otMsg', String(otLimit())); logout(); },
-    yok: () => { otTaslak(); UI.layers.slice().forEach((l) => l.close()); UI.closeDropdown(); route(); }, // başka sekmede çıkış yapıldı
+    yok: () => { otTaslak(); UI.layers.slice().forEach((l) => l.close()); UI.closeDropdown(); if (SUNUCU) location.reload(); else route(); }, // başka sekmede çıkış yapıldı
   });
   window.addEventListener('storage', (e) => { if (e.key === OT_KEY && document.getElementById('app')) OTURUM.kontrol(); });
 
@@ -294,6 +303,7 @@
     if (window.KURAL) list.unshift(...KURAL.notifications());
     if (window.RAPOR) list.push(...RAPOR.notifications());
     if (window.TADILAT && !isSubeUser()) list.unshift(...TADILAT.notifications());
+    if (!isSubeUser()) list.unshift(...FIRMADONUS.bildirimler());
     if (window.YETKI) list.unshift(...YETKI.notifications());
     tadilatHatirlat().forEach(({ p, d, w }) => list.unshift({ id: `tm-${p.kod}-${w}`, tone: d <= 7 ? 'danger' : 'warning', ic: 'send', text: `<b>${esc(p.ad)}</b>: hizmete başlamaya ${d === 0 ? 'bugün' : `${d} gün`} kaldı. Tadilat programı mailini ilettiniz mi?`, sub: `${w === 2 ? '2 hafta' : '1 hafta'} kala hatırlatma · Hizmete başlama ${fmtDate(p.hizmeteBaslama)}`, route: `#/r/proje/${p.kod}?tab=zaman`, d: TODAY, acts: [['evet', 'İlettim', 'btn-success'], ['hayir', 'Hayır', ''], ['mail', 'Maili Oluştur', 'btn-primary']], act: (k) => tadilatCevap(p, w, k) }));
     const read = new Set(LS.get('read', []));
@@ -336,8 +346,8 @@
     const s = DB.saveInfo(); const last = [s.lastBackup, s.lastExport].filter(Boolean).sort().pop();
     const stale = !s.lastBackup || Date.now() - new Date(s.lastBackup) > 7 * 864e5;
     b.style.display = ''; b.className = `save-state ${stale ? 'warn' : ''}`;
-    b.innerHTML = `<span class="ss-1">${icon('checkCircle', 'sm')}${s.lastSave ? `Kaydedildi ${s.lastSave.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}` : 'Tarayıcıda Kayıtlı'}</span><span class="ss-2">${s.lastBackup ? `Son Yedek: ${ago(s.lastBackup)}` : 'Yedek Alınmadı'}${s.lastExport && s.lastExport !== s.lastBackup ? ` · Son Dışa Aktarma: ${ago(s.lastExport)}` : ''}</span>`;
-    b.title = `Değişiklikler her düzenlemede bu tarayıcıya (IndexedDB) otomatik kaydedilir.\nSon tam yedek: ${s.lastBackup ? new Date(s.lastBackup).toLocaleString('tr-TR') : 'yok'}\nSon dışa aktarma: ${last ? new Date(last).toLocaleString('tr-TR') : 'yok'}\nTıklayın: Veri Dosyasını Yedekle`;
+    b.innerHTML = `<span class="ss-1">${icon('checkCircle', 'sm')}${s.lastSave ? `Kaydedildi ${s.lastSave.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}` : SUNUCU ? 'Sunucuda Kayıtlı' : 'Tarayıcıda Kayıtlı'}</span><span class="ss-2">${s.lastBackup ? `Son Yedek: ${ago(s.lastBackup)}` : 'Yedek Alınmadı'}${s.lastExport && s.lastExport !== s.lastBackup ? ` · Son Dışa Aktarma: ${ago(s.lastExport)}` : ''}</span>`;
+    b.title = `Değişiklikler her düzenlemede ${SUNUCU ? 'kurum sunucusuna' : 'bu tarayıcıya (IndexedDB)'} otomatik kaydedilir.\nSon tam yedek: ${s.lastBackup ? new Date(s.lastBackup).toLocaleString('tr-TR') : 'yok'}\nSon dışa aktarma: ${last ? new Date(last).toLocaleString('tr-TR') : 'yok'}\nTıklayın: Veri Dosyasını Yedekle`;
   }
   window.addEventListener('db:saved', renderSaveState); window.addEventListener('db:backup', renderSaveState);
 
@@ -616,10 +626,8 @@
 
   function userMenu(anchor) {
     const t = LS.get('theme', 'system');
-    const dd = dropdown(anchor, `<div class="dd-head"><span class="avatar">${esc(ME.initials)}</span><div><b>${esc(ME.ad)}</b><small>Sicil: ${esc(ME.sicil)} · ${esc(ME.rol || 'Personel')}${ME.disiplin ? ' · ' + esc(ME.disiplin) : ''}<br>${esc(ME.birim)} | ${esc(ME.ekip)} | ${esc(ME.unvan)}</small></div></div><div class="dd-sep"></div>
-      <button class="dd-item" data-u="kullanici">${icon('users', 'sm')}Kullanıcı / rol değiştir</button>
-      <div class="dd-label">Hızlı Görünüm (sunum için)</div>
-      <div class="quick-roles">${[['mimar', 'Mimar'], ['mudyrd', 'Müdür Yardımcısı'], ['talep', 'Talep Sahibi']].map(([k, l]) => `<button class="chip ${quickRoleOf() === k ? 'on' : ''}" data-qr="${k}">${l}</button>`).join('')}</div>
+    const dd = dropdown(anchor, `<div class="dd-head"><span class="avatar">${esc(ME.initials)}</span><div><b>${esc(ME.ad)}</b><small>${ME.sicil ? `Sicil: ${esc(ME.sicil)} · ` : ''}${esc(ME.rol || 'Personel')}${ME.disiplin ? ' · ' + esc(ME.disiplin) : ''}<br>${[ME.birim, ME.ekip, ME.unvan].filter(Boolean).map(esc).join(' | ')}</small></div></div><div class="dd-sep"></div>
+      ${window.DEMO ? DEMO.menuHtml() : ''}
       ${window.YETKI && YETKI.isAdmin() ? `<a class="dd-item" href="#/yetkiler">${icon('key', 'sm')}Kullanıcılar ve Yetkiler${YETKI.pending().length ? ` <span class="badge warning plain" style="margin-left:auto">${YETKI.pending().length}</span>` : ''}</a>` : ''}
       <button class="dd-item" data-u="vekalet">${icon('key', 'sm')}Vekalet Al/Bırak</button>
       <button class="dd-item" data-u="oto">${icon('zap', 'sm')}OTO Çalıştır (Otomasyonlar)</button>
@@ -630,21 +638,25 @@
       <div class="dd-sep"></div><div class="dd-label">Tema</div>
       <div style="padding:2px 6px 6px"><div class="seg" style="width:100%">${[['light', 'Açık'], ['dark', 'Koyu'], ['system', 'Sistem']].map(([v, l]) => `<label style="flex:1;text-align:center"><input type="radio" name="th" value="${v}" ${t === v ? 'checked' : ''}><span style="display:block">${l}</span></label>`).join('')}</div></div>
       <div class="dd-sep"></div><button class="dd-item danger" data-u="logout">${icon('logout', 'sm')}Çıkış</button>`);
-    dd.addEventListener('change', (e) => { if (e.target.name === 'th') setTheme(e.target.value); });
-    dd.addEventListener('click', (e) => { const q = e.target.closest('[data-qr]'); if (q) { closeDropdown(); quickRole(q.dataset.qr); return; } const b = e.target.closest('[data-u]'); if (e.target.closest('[data-veri]')) setTimeout(() => { const v = $('#veri'); v && v.scrollIntoView({ behavior: 'smooth' }); }, 150); if (e.target.closest('a')) closeDropdown(); if (!b) return; closeDropdown(); ({ kullanici: openUserSwitch, vekalet: openVekalet, oto: openAutomation, tour: startTour, logout })[b.dataset.u](); });
+    if (window.DEMO) DEMO.menuBagla(dd); dd.addEventListener('change', (e) => { if (e.target.name === 'th') setTheme(e.target.value); });
+    dd.addEventListener('click', (e) => { const b = e.target.closest('[data-u]'); if (e.target.closest('[data-veri]')) setTimeout(() => { const v = $('#veri'); v && v.scrollIntoView({ behavior: 'smooth' }); }, 150); if (e.target.closest('a')) closeDropdown(); if (!b) return; closeDropdown(); ({ vekalet: openVekalet, oto: openAutomation, tour: startTour, logout })[b.dataset.u](); });
   }
 
   /* ---------------- Oturumdaki kullanıcı (Kullanıcılar tablosundan) ---------------- */
-  const BASE_ME = { ...ME };
+  const BASE_ME = { ...ME, ...(window.DEMO && !SUNUCU ? DEMO.KISI : {}) };
+  // Kullanıcı listesi hiç yoksa ilk kurulum yapılıyordur: veri dosyasını yükleyebilmek için yönetici sayılır
+  const KURULUM = { ad: 'Kurulum', unvan: 'İlk Kurulum', rol: 'Yönetici', initials: 'K', birim: '', ekip: '', sicil: '' };
   function applyUser() {
-    const want = LS.get('meSicil', BASE_ME.sicil);
-    const u = DB.kullanicilar.find((x) => String(x.sicil) === String(want)) || DB.kullanicilar.find((x) => String(x.sicil) === String(BASE_ME.sicil));
-    Object.assign(ME, BASE_ME, { rol: 'Personel', disiplin: BASE_ME.unvan === 'Mimar' ? 'Mimar' : '', tip: '', subeKod: '', amirSicil: '' });
+    const want = SUNUCU ? (sunucuOturum || {}).sicil : LS.get('meSicil', BASE_ME.sicil); const bul = (x) => (x ? DB.get('kullanicilar', x) : null);
+    const u = bul(want) || (window.DEMO && !SUNUCU ? bul(BASE_ME.sicil) : null);
+    Object.assign(ME, BASE_ME, { rol: 'Personel', disiplin: BASE_ME.disiplin || '', tip: '', subeKod: '', amirSicil: '' });
     if (u) Object.assign(ME, { sicil: String(u.sicil), ad: u.ad, unvan: u.unvan || u.disiplin || u.rol, birim: u.birim || BASE_ME.birim, ekip: u.ekip || '', rol: u.rol || 'Personel', disiplin: u.disiplin || '', initials: initials(u.ad), kullanici: u.kullanici || userName(u.ad), tip: u.tip || '', subeKod: u.subeKod || '', amirSicil: u.amirSicil || '' });
+    else if (!window.DEMO && !SUNUCU && !DB.kullanicilar.length) Object.assign(ME, KURULUM);
+    else if (!window.DEMO && loaded && document.getElementById('app')) { toast(want ? 'Kullanıcı kaydınız listede bulunamadı. Yeniden giriş yapın.' : 'Kullanıcı listesi yüklendi. Kendi hesabınızla giriş yapın.', { type: 'warn', ms: 7000 }); setTimeout(logout, 1800); }
   }
   // Kullanıcı adı: ad baş harfi + soyad, Türkçe karakterler sadeleştirilir (ör. Arda Yılmazer → ayilmazer)
   const userName = (ad) => { const p = String(ad || '').trim().split(/\s+/); const s = (p[0] || '').charAt(0) + (p[p.length - 1] || ''); return s.toLocaleLowerCase('tr-TR').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c').replace(/[^a-z0-9]/g, ''); };
-  APP.applyUser = applyUser;
+  APP.applyUser = applyUser; APP.kullaniciAdi = userName;
   /* ---------------- Şube kullanıcıları (talep sahipleri) ve kapsam ---------------- */
   const isSubeUser = () => ME.tip === 'Şube';
   const subeOfMe = () => (ME.subeKod ? DB.get('subeler', ME.subeKod) : null);
@@ -666,35 +678,9 @@
   document.addEventListener('input', (e) => { if (e.target.id === 'st_sg') e.target.nextElementSibling.textContent = `%${e.target.value}`; }); // ses gücü sürüklenirken yüzde anında güncellenir
   document.addEventListener('change', (e) => { if (e.target.name === 'scope') { LS.set('scope', e.target.value); renderNav(); rerender(); } });
   APP.scopeSel = scopeSel;
-  // Paydaş sunumları için tek tıkla rol görünümü: Mimar / Müdür Yardımcısı / İş Emri Sahibi
-  function quickRoleUser(kind) {
-    const U = DB.kullanicilar.filter((u) => u.aktif !== 'Pasif');
-    if (kind === 'mimar') return U.find((u) => String(u.sicil) === String(BASE_ME.sicil) && u.disiplin === 'Mimar') || U.find((u) => u.disiplin === 'Mimar' && u.rol === 'Personel');
-    // Müdür yardımcısı görünümü: varsayılan mimarın bağlı olduğu müdür yardımcısı (faturaları onay için ona gelir)
-    if (kind === 'mudyrd') { const me0 = U.find((u) => String(u.sicil) === String(BASE_ME.sicil)); return (me0 && me0.amirSicil && U.find((u) => String(u.sicil) === String(me0.amirSicil) && u.rol === 'Müdür Yardımcısı')) || U.find((u) => u.rol === 'Müdür Yardımcısı'); }
-    // Talep sahibi: şube kadrosundan müdür yardımcısı (kendisine bağlı 2. müdür ve yetkilileri görür)
-    if (kind === 'talep') return U.find((u) => u.tip === 'Şube' && u.unvan === 'Müdür Yardımcısı' && /^ataşehir\//i.test(String(u.birim).toLocaleLowerCase('tr-TR'))) || U.find((u) => u.tip === 'Şube' && u.unvan === 'Müdür Yardımcısı') || U.find((u) => u.tip === 'Şube');
-    return null;
-  }
-  function quickRoleOf() { if (ME.rol === 'Müdür Yardımcısı') return 'mudyrd'; if (isSubeUser()) return 'talep'; if (ME.disiplin === 'Mimar' && ME.rol === 'Personel') return 'mimar'; return ''; }
-  function quickRole(kind) {
-    const u = quickRoleUser(kind); const label = { mimar: 'Mimar', mudyrd: 'Müdür Yardımcısı', talep: 'Talep Sahibi' }[kind];
-    // Mimar görünümü varsayılan oturum kullanıcısıdır: veri boş olsa da her zaman açılır
-    if (!u && kind === 'mimar') { LS.del('meSicil'); applyUser(); document.body.innerHTML = ''; route(); toast(`${label} görünümü: ${esc(ME.ad)}`); return; }
-    if (!u) { toast(DB.kullanicilar.length ? `${label} rolünde bir kullanıcı bulunamadı. Veri dosyasındaki Kullanıcılar sekmesini kontrol edin.` : `${label} görünümü için kullanıcı listesi gerekiyor. Ayarlar › Deneme Verisi Oluştur ile örnek veri yükleyin veya veri dosyanızı geri yükleyin.`, { type: 'warn', ms: 7000 }); return; }
-    LS.set('meSicil', String(u.sicil)); applyUser(); document.body.innerHTML = ''; route();
-    toast(`${label} görünümü: ${esc(u.ad)} (${esc(u.tip === 'Şube' ? `${u.unvan} · ${u.birim}` : u.rol)}${u.disiplin ? ' · ' + esc(u.disiplin) : ''})`);
-  }
-  APP.quickRole = quickRole;
+  // Oturumdaki kişi değişince ekranın tamamı yeniden kurulur
+  APP.kabukYenile = () => { document.body.innerHTML = ''; route(); };
   APP.isYonetici = () => DB.YONETICI_ROLLER.includes(ME.rol);
-  function openUserSwitch() {
-    if (!DB.kullanicilar.length) { toast("Kullanıcı listesi boş. Veri dosyasındaki Kullanıcılar sekmesini doldurun veya Ayarlar › Deneme Verisi Oluştur'u kullanın.", { type: 'warn', ms: 6000 }); return; }
-    const foot = document.createElement('div'); foot.style.display = 'contents';
-    foot.innerHTML = '<button class="btn" data-close>Vazgeç</button><button class="btn btn-primary" data-ok>Geçiş yap</button>';
-    const m = modal({ title: 'Kullanıcı / rol değiştir', icon: 'users', body: `<p class="muted" style="margin-top:0">Demo: oturumdaki kullanıcıyı Kullanıcılar tablosundan seçin. Rol ve disiplin; not gönderme, eksik veri uyarıları ve otomasyon yetkilerini belirler.</p><div class="field"><label for="us">Kullanıcı</label><input class="input" id="us" value="${esc(ME.ad)}"></div>`, foot });
-    const pick = UI.combo(m.el.querySelector('#us'), DB.kullanicilar.map((u) => ({ value: u.ad, label: u.ad, sub: `${u.sicil} · ${u.rol}${u.disiplin ? ' · ' + u.disiplin : ''}` })));
-    foot.querySelector('[data-ok]').onclick = () => { const u = DB.kullanicilar.find((x) => x.ad === pick.value()); if (!u) { toast('Listeden bir kullanıcı seçin', { type: 'error' }); return; } LS.set('meSicil', String(u.sicil)); applyUser(); m.close(); document.body.innerHTML = ''; route(); toast(`${esc(u.ad)} · ${esc(u.rol)} olarak devam ediliyor`); };
-  }
 
   /* ---------------- Vekalet ---------------- */
   function renderVekalet() {
@@ -709,8 +695,8 @@
     const m = modal({ title: 'Vekalet Al / Bırak', icon: 'key', body: `
       <p class="muted" style="margin-top:0">İzinli olduğunuz dönemde onay ve aksiyonlarınızı bir çalışma arkadaşınıza devredin ya da birinin vekaletini üstlenin.</p>
       <div class="stack">
-        <div class="field"><span class="label">İşlem</span><div class="seg"><label><input type="radio" name="vm" value="ver" ${!v || v.mode === 'ver' ? 'checked' : ''}><span>Vekalet ver (bırak)</span></label><label><input type="radio" name="vm" value="al" ${v && v.mode === 'al' ? 'checked' : ''}><span>Vekalet al</span></label></div></div>
-        <div class="field"><label for="vk">Kişi</label><select class="select" id="vk">${DB.PEOPLE.slice(0, 20).concat(DB.YONETICILER).map((p) => `<option ${v && v.kisi === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></div>
+        <div class="field"><span class="label">İşlem</span><div class="seg"><label><input type="radio" name="vm" value="ver" ${!v || v.mode === 'ver' ? 'checked' : ''}><span>Vekalet ver (bırak)</span></label>${SUNUCU ? '' : `<label><input type="radio" name="vm" value="al" ${v && v.mode === 'al' ? 'checked' : ''}><span>Vekalet al</span></label>`}</div></div>
+        <div class="field"><label for="vk">Kişi</label><select class="select" id="vk">${[...new Set((v ? [v.kisi] : []).concat(DB.KISI.calisanlar()))].filter((p) => p !== ME.ad).map((p) => `<option ${v && v.kisi === p ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></div>
         <div class="form-grid"><div class="field"><label for="vb">Başlangıç</label><input class="input" type="date" id="vb" value="${v ? v.baslangic : TODAY}"></div><div class="field"><label for="ve">Bitiş</label><input class="input" type="date" id="ve" value="${v ? v.bitis : DB.ahead(7)}"></div></div>
         <div class="field"><span class="label">Kapsam</span>${['İnşaat Yönetimi', 'Emlak Yönetimi', 'Talep Yönetimi', 'Satın Alma Onayları'].map((x) => `<label class="check"><input type="checkbox" name="vs" value="${x}" ${!v || (v.kapsam || []).includes(x) ? 'checked' : ''}> ${x}</label>`).join('')}</div>
       </div>`, foot });
@@ -1112,7 +1098,7 @@
       { el: '#saveState:not(:empty)', title: 'Otomatik Kayıt ve Yedek', text: 'Her değişiklik bu tarayıcıya anında kaydedilir. Son yedek ve son dışa aktarma zamanı burada görünür; 7 günden eski yedekte uyarı rengine döner. Yanlış bir düzenlemeyi Ctrl + Z ile geri alabilirsiniz.' },
       { el: '#autoBtn', title: 'Otomasyonlar', text: 'Kuralları açıp kapatın ve şimdi çalıştırın. Müdür Yardımcıları buradan eksik veri bildirimi gönderir.' },
       { el: '#notifBtn', title: 'Bildirimler', text: 'Onay bekleyen formlar, yönetici notları, eksik veri bildirimleri, süre aşımları, afet ve rapor uyarıları burada toplanır.' },
-      { el: '#userBtn', title: 'Kullanıcı ve Ayarlar', text: 'Kullanıcı/rol değiştirme, vekalet, tema, kılavuz ve veri dosyası (Excel yedek/geri yükleme) kullanıcı menüsünde.' },
+      { el: '#userBtn', title: 'Kullanıcı ve Ayarlar', text: 'Vekalet, tema, kılavuz ve veri dosyası (Excel yedek/geri yükleme) kullanıcı menüsünde.' },
       { el: '[data-tour=new]', title: 'Hızlı İşlemler', text: 'Yeni satın alma talebi adım adım sihirbazla oluşturulur ve otomatik taslak olarak kaydedilir.' },
       { el: '#notlar', title: 'Yönetici Notları', text: 'Yöneticilerin size gönderdiği son tarihli görevler burada, kalan süre sayacıyla görünür. Süresi yaklaşan veya geçen notlar kartı parlatır.' },
       { el: '[data-tour=kpi]', title: 'Size Ait İşler', text: 'Onayınızı bekleyen formlar, aksiyon bekleyen görevler ve projeleriniz tek bakışta. Kartlara tıklayarak listeye gidin.' },
@@ -1161,7 +1147,7 @@
     const af = root.querySelector('[data-afet]');
     if (af && window.AFET) { const tab = { deprem: 'uyari', yagis: 'uyari' }[params.afet] || params.afet; AFET.renderCard(af, tab ? { tab } : {}); if (params.afet) setTimeout(() => af.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120); }
     if (!DB.hasData()) {
-      root.querySelector('.hero').insertAdjacentHTML('afterend', `<div class="card" data-nodata style="margin-bottom:16px;border:2px dashed var(--warning)"><div class="card-body row" style="gap:14px;flex-wrap:wrap"><span class="kpi-icon warning" style="width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--warning-bg);color:var(--warning)">${icon('upload')}</span><div style="flex:1;min-width:240px"><b>Henüz veri yüklenmedi</b><div class="muted" style="font-size:13px">Portal boş kabuk olarak açılır. Veri dosyanızı (.xlsx) yükleyin; tüm modüller anında bu veriyle çalışır. Denemek için kurgusal deneme dosyasını kullanabilirsiniz.</div></div><a class="btn btn-primary" href="#/ayarlar">${icon('upload', 'sm')}Veri Dosyasını Geri Yükle</a></div></div>`);
+      root.querySelector('.hero').insertAdjacentHTML('afterend', `<div class="card" data-nodata style="margin-bottom:16px;border:2px dashed var(--warning)"><div class="card-body row" style="gap:14px;flex-wrap:wrap"><span class="kpi-icon warning" style="width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--warning-bg);color:var(--warning)">${icon('upload')}</span><div style="flex:1;min-width:240px"><b>Henüz veri yüklenmedi</b><div class="muted" style="font-size:13px">Portal boş kabuk olarak açılır. Veri dosyanızı (.xlsx) yükleyin; tüm modüller anında bu veriyle çalışır.${window.DEMO ? ' Denemek için Ayarlar ekranındaki Deneme Verisi Oluştur düğmesini kullanabilirsiniz.' : ''}</div></div><a class="btn btn-primary" href="#/ayarlar">${icon('upload', 'sm')}Veri Dosyasını Geri Yükle</a></div></div>`);
     }
     root.querySelector('[data-h=talep]').onclick = () => APP.newTalep();
     root.querySelector('[data-h=search]').onclick = openPalette;
@@ -1211,12 +1197,13 @@
       ['Satın alma talebi taslağım kaybolur mu?', 'Hayır. Sihirbazdaki her değişiklik otomatik olarak taslak kaydedilir; “İşlerim › Taslak formlarım” veya “Satın Alma › Bana Ait Formlar › Oluşturduğum Talepler” listesinin en üstündeki taslaktan kaldığınız adımdan devam edebilirsiniz.'],
       ['Pano (Kanban) görünümü ne işe yarar?', 'Görevler ve projelerde kartları sütunlar arasında sürükleyerek statü güncelleyebilirsiniz. Satın alma panosu ise süreç aşamalarını salt okunur gösterir.'],
       ['Vekalet nasıl verilir?', 'Sağ üstteki kullanıcı menüsünden “Vekalet Al/Bırak” seçin; kişi, tarih aralığı ve kapsamı belirleyin. Aktif vekalet üst çubukta görünür.'],
-      ['Portal neden boş açılıyor, verileri nereden yüklerim?', 'Portal kurumsal veri içermez; veriler yalnızca bu tarayıcıda tutulur. Ayarlar › Veri Dosyası bölümünden Veri Dosyasını Geri Yükle ile .xlsx dosyanızı seçin, tüm modüller anında dolar. Denemek için Deneme Verisi Oluştur ile örnek dosyayı indirip aynı yerden yükleyin. Boş Şablon İndir tüm sekme ve sütun başlıklarını boş olarak verir.'],
+      ['Portal neden boş açılıyor, verileri nereden yüklerim?', 'Portal kurumsal veri içermez; veriler yalnızca bu tarayıcıda tutulur. Ayarlar › Veri Dosyası bölümünden Veri Dosyasını Geri Yükle ile .xlsx dosyanızı seçin, tüm modüller anında dolar. Örnek veriyle denemek isterseniz aynı bölümdeki Deneme Verisi Oluştur düğmesine basın. Boş Şablon İndir tüm sekme ve sütun başlıklarını boş olarak verir.'],
       ['Bir tabloyu ana sayfamda nasıl görürüm?', 'Liste sayfasında filtrelerinizi uygulayın ve başlıktaki yıldızın yanındaki ev simgesine (Ana Sayfaya Ekle) tıklayın. Tablo o filtreyle ana sayfada kart olarak görünür; kartın sağ üstündeki çarpı ile kaldırabilirsiniz.'],
       ['Eksik veri uyarıları nasıl çalışır?', 'Bina, şube ve proje kartlarının üstündeki panel o karttaki eksik alanları disipliniyle (Mimar, İnşaat, Mekanik, Elektrik) listeler. Her şubenin her disiplinde bir sorumlusu vardır; eksik, o sorumluya düşer. İşlerim › Eksik Verilerim ekranında size ait tüm eksikleri görürsünüz.'],
       ['Yönetici notu nasıl gönderilir?', 'Yönetici, Müdür Yardımcısı, Birim Müdürü ve Bölüm Müdürü rolleri ana sayfadaki not kartından Not / Görev Gönder ile alıcı ve son tarih seçerek not gönderir. Alıcının ana sayfasında not, kalan süre sayacıyla görünür.'],
       ['Atölye ne işe yarar?', 'Sütun Ekle ile “çalışma ruhsatı”, “metrekare” gibi bir kavram yazın, önerilen alanı seçin. Ya tüm kayıtlar listelenir ya da soldaki sütundaki şube kodu/adına göre eşleştirilip getirilir. Hücreleri renklendirebilir, iki sütunu karşılaştırabilir, Excel’e aktarabilir veya Excel’den liste yükleyip zenginleştirebilirsiniz.'],
       ['Firmaya nasıl görev atarım?', 'Yeni talep açıldığında iş emri otomatik olarak şubenin sorumlu mimarına gider. İş emri sizdeyse “İşlerim › Görev ataması bekleyenler” bağlantısından (Talep Yönetimi › İş Emirleri › Açık İş Emirlerim, “Görev Ataması Bekleyen” görünümü) satıra tıklayıp “Firmaya görev ata” deyin. Firmalar hakedişi girilmemiş iş sayılarıyla, en boş olan en üstte listelenir: yeşil önerilen, turuncu orta, kırmızı yoğun. Görevin hakedişi girildiğinde firmanın iş sayısı düşer.'],
+      ['Firma işi nasıl bildirir, biz nasıl onaylarız?', 'Firmalar kendi ekranlarından yalnızca kendilerine atanmış görevleri görür; not, fotoğraf ve PDF ekleyip “İşi Tamamladım, Onaya Gönder” der. İş emri sahibine bildirim düşer (Talep Yönetimi › Görevler › Firma Onayı Bekleyenler). Görev kartındaki Firma Dönüşleri sekmesinde yazışmayı ve dosyaları inceleyin: “Görevi Onayla” kapanış kontrol listesinden sonra görevi kapatır, “Düzeltme İste” yazdığınız açıklamayla görevi yeniden açar. Firma sonucu kendi ekranında görür. Hakediş, değerlendirme, yorumlar, Ekler ve Notlar ile personel adları firmaya hiçbir zaman gösterilmez. Erişimi yönetici, firmayı düzenlerken açar; firma bu ekranı gerçek girişle kullanabilmek için kurum sunucusunun bağlanmasını bekler.'],
       ['Yeni firma nasıl eklenir?', 'Talep Yönetimi › Tanımlar ve Raporlar › Firmalar ve İş Yükü ekranından “Yeni firma” ile ekleyin. A, B ve C firmaları varsayılan olarak tanımlıdır; pasifleştirilen firmalar atama listesinde görünmez.'],
       ['Deprem ve yağış uyarıları nereden geliyor?', 'Ana sayfadaki Şube Risk Takibi kartı depremleri Kandilli Rasathanesi, AFAD, EMSC ve USGS’den, 8 günlük hava tahminini Open-Meteo üzerinden (Otomatik, ECMWF, NOAA GFS, DWD ICON ve MET Norway modelleriyle) alır; 81 il ve şubesi olan tüm ilçeler izlenir. Şubeye yakın M3,5+ depremler ve günlük 20 mm üzeri yağış (50 mm üzeri kırmızı) uyarı olarak gösterilir.'],
       ['Otomatik Excel raporu nasıl kurulur?', 'Herhangi bir liste sayfasında “Raporu zamanla”ya ya da Diğer › Otomatik Raporlama’ya gidin; sayfayı, sıklığı (günlük/haftalık/aylık), saati ve teslim şeklini seçin. Rapor zamanı gelince .xlsx olarak hazırlanır, tarayıcıda indirilmeyi bekler veya tanımlı e-posta servisiyle gönderilir. Zamanlayıcı portal açıkken çalışır.'],
@@ -1252,7 +1239,7 @@
     root.innerHTML = `${PAGES.crumbs([{ label: 'Ana Sayfa', href: '#/' }, { label: 'Kullanım Kılavuzu' }])}<div class="page-head"><div><h1>Kullanım Kılavuzu</h1><div class="sub">İşleyiş Portal’ı verimli kullanmak için ipuçları</div></div><div class="actions"><button class="btn btn-primary" data-tour>${icon('compass', 'sm')}Hızlı Gezinti Turunu başlat</button></div></div>
       <div class="grid g-main"><div class="card"><div class="card-head"><h3>Sık sorulan sorular</h3></div><div class="card-body faq">${faq.map(([q, a], i) => `<details ${i === 0 ? 'open' : ''}><summary>${esc(q)}${icon('chevDown', 'sm')}</summary><p>${esc(a)}</p></details>`).join('')}</div></div>
       <div class="stack"><div class="card"><div class="card-head"><h3>Klavye kısayolları</h3></div><div class="card-body shortcut-list">${sc.map(([t, k]) => `<div><span>${t}</span><span class="row" style="gap:3px">${k.map((x) => `<span class="kbd">${x}</span>`).join('')}</span></div>`).join('')}</div></div>
-      <div class="card"><div class="card-head"><h3>Yeni Özellikler</h3></div><div class="card-body"><ul class="checklist tc-list">${['Kişiye göre yetkiler, yetki iste ve kullanıcı yönetimi', 'Proje zaman çizelgesi, tadilat programı ve tadilat maili', 'Tadilat maili hatırlatması (2 hafta / 1 hafta kala)', 'Kibele kalem listesi Excel içe / dışa aktarma', 'Otomatik raporları öncekiyle karşılaştırma', 'Asistan komutları: not ilet, yağış, otomasyon kur', 'Portal Asistanı: kayıt ve alan kimliğiyle cevap', 'Kayıtlı görünümler ve 2–4 kayıt karşılaştırma', 'Değişiklik geçmişi, geri al (Ctrl+Z) ve sekmeler arası eşitleme', 'Vade takvimi ve yazdırılabilir iş özeti', 'Bütçe → taahhüt → gerçekleşen takibi', 'Görev kapanış kontrol listesi ve kural ayarları', 'Çevrimdışı çalışma (PWA)', 'Excel veri dosyası: tam / kısmi yedek ve geri yükleme', 'Atölye: kodsuz akıllı veri tablosu', 'Yönetici notları ve son tarih sayacı', 'Disiplin bazlı eksik veri uyarıları', 'Ana sayfaya tablo ekleme', 'Firmalara görev atama ve iş yükü', 'Şube deprem ve yağış takibi', 'Zamanlanmış Excel raporları', 'Birleşik menü ve tek oturum', 'Komut paleti ile kayıt arama', 'Harita görünümü (bina, şube, gayrimenkul)', 'Kanban panoları', 'Adım adım satın alma sihirbazı + otomatik taslak', 'Şube erişilebilirlik skoru', 'Hedef süre takibi ve geciken görev vurgusu', 'Talep ve süre analizi raporu', 'Bildirim merkezi, favoriler, son görüntülenenler', 'Koyu tema ve mobil uyumlu arayüz'].map((x) => `<li class="ok">${icon('checkCircle', 'sm')}${x}</li>`).join('')}</ul></div></div></div></div>`;
+      <div class="card"><div class="card-head"><h3>Yeni Özellikler</h3></div><div class="card-body"><ul class="checklist tc-list">${['Firma dönüşleri: firmanın notu ve dosyaları, onay veya düzeltme isteği', 'Kişiye göre yetkiler, yetki iste ve kullanıcı yönetimi', 'Proje zaman çizelgesi, tadilat programı ve tadilat maili', 'Tadilat maili hatırlatması (2 hafta / 1 hafta kala)', 'Kibele kalem listesi Excel içe / dışa aktarma', 'Otomatik raporları öncekiyle karşılaştırma', 'Asistan komutları: not ilet, yağış, otomasyon kur', 'Portal Asistanı: kayıt ve alan kimliğiyle cevap', 'Kayıtlı görünümler ve 2–4 kayıt karşılaştırma', 'Değişiklik geçmişi, geri al (Ctrl+Z) ve sekmeler arası eşitleme', 'Vade takvimi ve yazdırılabilir iş özeti', 'Bütçe → taahhüt → gerçekleşen takibi', 'Görev kapanış kontrol listesi ve kural ayarları', 'Çevrimdışı çalışma (PWA)', 'Excel veri dosyası: tam / kısmi yedek ve geri yükleme', 'Atölye: kodsuz akıllı veri tablosu', 'Yönetici notları ve son tarih sayacı', 'Disiplin bazlı eksik veri uyarıları', 'Ana sayfaya tablo ekleme', 'Firmalara görev atama ve iş yükü', 'Şube deprem ve yağış takibi', 'Zamanlanmış Excel raporları', 'Birleşik menü ve tek oturum', 'Komut paleti ile kayıt arama', 'Harita görünümü (bina, şube, gayrimenkul)', 'Kanban panoları', 'Adım adım satın alma sihirbazı + otomatik taslak', 'Şube erişilebilirlik skoru', 'Hedef süre takibi ve geciken görev vurgusu', 'Talep ve süre analizi raporu', 'Bildirim merkezi, favoriler, son görüntülenenler', 'Koyu tema ve mobil uyumlu arayüz'].map((x) => `<li class="ok">${icon('checkCircle', 'sm')}${x}</li>`).join('')}</ul></div></div></div></div>`;
     root.querySelector('[data-tour]').onclick = startTour;
   }
 
@@ -1298,16 +1285,16 @@
         <div class="card" style="grid-column:1/-1" id="kisayollar"><div class="card-head"><h3>${icon('command')} Klavye Kısayolları</h3><div class="actions"><button class="btn btn-sm" data-sc="add">${icon('plus', 'sm')}Kısayol Ekle</button><button class="btn btn-sm btn-ghost" data-sc="reset">${icon('undo', 'sm')}Varsayılana Dön</button></div></div><div class="card-body flush"><div class="mini-wrap"><table class="mini sc-table"><thead><tr><th>İşlem</th><th>Kısayol</th><th class="right"></th></tr></thead><tbody>${shortcuts().map((s) => `<tr data-scid="${esc(s.id)}"><td>${esc(s.l)}${s.custom ? ` <span class="badge violet plain">Özel</span> <small class="muted">${esc(s.route)}</small>` : ''}</td><td><span class="row" style="gap:3px">${kbdHtml(s.keys)}</span></td><td class="right nowrap"><button class="btn btn-sm" data-sc="edit">${icon('edit', 'sm')}Değiştir</button>${s.custom ? `<button class="icon-btn sm" data-sc="del" title="Kısayolu sil">${icon('trash', 'sm')}</button>` : `<button class="icon-btn sm" data-sc="clear" title="Kısayolu kaldır">${icon('x', 'sm')}</button>`}</td></tr>`).join('')}</tbody></table></div><p class="muted" style="font-size:12.5px;margin:10px 14px">Değiştir'e basıp yeni tuş birleşimine basın (ör. Alt + P). Yazı yazarken yalnızca Ctrl veya Alt içeren kısayollar çalışır. Kısayollar ayar dosyasıyla taşınır.</p></div></div>
       </div>
       <div class="card" id="veri" style="margin-top:16px"><div class="card-head"><h3>${icon('layers')} Veri dosyası (Excel)</h3>${DB.hasData() ? '<span class="badge success plain">Veri yüklü</span>' : '<span class="badge warning plain">Veri yok</span>'}</div><div class="card-body">
-        <div class="notice" style="margin-bottom:16px">${icon('shield', 'sm')}<span>Veriler yalnızca bu tarayıcıda (IndexedDB) tutulur, hiçbir sunucuya gönderilmez. ${meta ? `Son yükleme: <b>${esc(meta.kaynak || '')}</b> · ${esc(new Date(meta.yuklenme || meta.tarih).toLocaleString('tr-TR'))}` : 'Henüz veri dosyası yüklenmedi.'} · ${fmtInt(total)} kayıt</span></div>
+        <div class="notice" style="margin-bottom:16px">${icon('shield', 'sm')}<span>${SUNUCU ? 'Veriler kurum sunucusunda tutulur; herkes kendi yetkisi kadarını görür. Geri yüklemeyi yalnızca yöneticiler yapabilir.' : 'Veriler yalnızca bu tarayıcıda (IndexedDB) tutulur, hiçbir sunucuya gönderilmez.'} ${meta ? `Son yükleme: <b>${esc(meta.kaynak || '')}</b> · ${esc(new Date(meta.yuklenme || meta.tarih).toLocaleString('tr-TR'))}` : 'Henüz veri dosyası yüklenmedi.'} · ${fmtInt(total)} kayıt</span></div>
         <div class="grid g-2">
-          <div class="stack" style="gap:10px"><b>Tam Yedek</b><p class="muted" style="margin:0;font-size:13px">Tüm modüller tek .xlsx dosyasında: önce her modülün özet sekmesi, ardından tablo sekmeleri. Geri yükleme bu tarayıcıdaki tüm veriyi dosyadakiyle değiştirir.</p>
+          <div class="stack" style="gap:10px"><b>Tam Yedek</b><p class="muted" style="margin:0;font-size:13px">Tüm modüller tek .xlsx dosyasında: önce her modülün özet sekmesi, ardından tablo sekmeleri. Geri yükleme ${SUNUCU ? 'sunucudaki' : 'bu tarayıcıdaki'} tüm veriyi dosyadakiyle değiştirir.</p>
             <div class="row" style="flex-wrap:wrap"><button class="btn btn-primary" data-s="xout">${icon('download', 'sm')}Veri Dosyasını Yedekle</button><label class="btn btn-primary">${icon('upload', 'sm')}Veri Dosyasını Geri Yükle<input type="file" accept=".xlsx" hidden data-s="xin"></label><button class="btn" data-s="xtpl">${icon('table', 'sm')}Boş Şablon İndir</button></div></div>
           <div class="stack" style="gap:10px"><b>Kısmi Yedek Ve Geri Yükleme</b><p class="muted" style="margin:0;font-size:13px">Seçilen alt başlıkları ayrı .xlsx olarak indirir. Kısmi geri yüklemede yalnızca işaretlediğiniz tablolar dosyadan alınır; diğerleri olduğu gibi kalır.</p>
             <div class="xsel" id="xSel">${[{ label: 'Genel', tables: EXCEL.TOP }].concat(EXCEL.MODULES).map((m, gi) => `<div class="xg"><label class="xg-h"><input type="checkbox" data-xg="${gi}"> ${esc(m.label)}</label>${m.tables.map((t) => `<label class="xg-i"><input type="checkbox" data-xt="${esc(t.sheet)}" data-g="${gi}"> ${esc(t.label)}<small>${esc(t.sheet)} · ${fmtInt(t.ds ? DB[t.ds].length : DB[t.parent].reduce((s, p) => s + (p[t.field] || []).length, 0))}</small></label>`).join('')}</div>`).join('')}</div>
             <small class="muted" data-xcount>Hiçbir tablo seçilmedi</small>
             <div class="row" style="flex-wrap:wrap"><button class="btn" data-s="xpout">${icon('download', 'sm')}Seçilenleri yedekle</button><label class="btn">${icon('upload', 'sm')}Kısmi geri yükle<input type="file" accept=".xlsx" hidden data-s="xpin"></label></div></div>
         </div>
-        <div class="row" style="margin-top:16px;justify-content:flex-end;flex-wrap:wrap"><button class="btn" data-s="xdemo" title="Portalı kurgusal örnek veriyle doldurur">${icon('zap', 'sm')}Deneme Verisi Oluştur</button><button class="btn btn-danger" data-s="reset">${icon('trash', 'sm')}Tüm veriyi ve tercihleri sil</button></div></div></div>`;
+        <div class="row" style="margin-top:16px;justify-content:flex-end;flex-wrap:wrap">${window.DEMO ? DEMO.dugmeHtml() : ''}${SUNUCU ? '' : `<button class="btn btn-danger" data-s="reset">${icon('trash', 'sm')}Tüm veriyi ve tercihleri sil</button>`}</div></div></div>`;
     const busy = (on) => root.querySelectorAll('#veri .btn').forEach((b) => b.classList.toggle('disabled', on));
     const selSheets = () => [...root.querySelectorAll('[data-xt]:checked')].map((x) => x.dataset.xt);
     async function doRestore(f, full) {
@@ -1372,10 +1359,10 @@
         ok.onclick = () => { const v = pick.value(); const p = pages.find((x) => x[0] === v); c.custom.push({ id: 'SC' + Date.now().toString(36), l: p ? p[1] : v, route: v, keys }); m.close(); save(c); toast(`${esc(keys)} → ${esc(p ? p[1] : v)} kısayolu eklendi`); };
       }
     });
-    root.addEventListener('click', async (e) => { const b = e.target.closest('[data-s]'); if (!b || b.tagName === 'INPUT') return; const a = b.dataset.s;
+    root.addEventListener('click', async (e) => { const b = e.target.closest('[data-s], [data-demo-yukle]'); if (!b || b.tagName === 'INPUT') return; const a = b.dataset.s;
       const wrap = async (fn, msg) => { busy(true); try { await fn(); if (msg) toast(msg); } catch (err) { console.error(err); toast(esc(err.message), { type: 'error', ms: 6000 }); } finally { busy(false); } };
+      if (window.DEMO && 'demoYukle' in b.dataset && (await UI.confirmBox('Deneme Verisi Oluştur', 'Portal kurgusal örnek veriyle doldurulacak. Bu tarayıcıdaki mevcut verinin yerini alır.', 'Oluştur', true))) wrap(DEMO.yukle, 'Deneme Verisi Oluşturuldu');
       if (a === 'xout') wrap(EXCEL.backup, 'Veri dosyası indirildi');
-      if (a === 'xdemo' && (await UI.confirmBox('Deneme Verisi Oluştur', 'Portal kurgusal örnek veriyle doldurulacak. Bu tarayıcıdaki mevcut verinin yerini alır.', 'Oluştur', true))) wrap(async () => { await DB.replaceData(JSON.parse(JSON.stringify(DB.DEMO)), { kaynak: 'Deneme verisi' }, { full: true }); window.AFET && AFET.reset(); if (window.TADILAT) await TADILAT.seedDemo(); EXCEL.resetCatalog(); APP.applyUser(); autoMatch(); renderNav(); rerender(); }, 'Deneme Verisi Oluşturuldu');
       if (a === 'xtpl') wrap(EXCEL.template, 'Boş Şablon İndirildi');
       if (a === 'xpout') { const sel = selSheets(); if (!sel.length) { toast('En az bir tablo işaretleyin', { type: 'error' }); return; } wrap(() => EXCEL.backupPartial(sel), `${sel.length} alt başlık indirildi`); }
       if (a === 'setout') { const keys = SET_KEYS; const m = LS.get('rapor.mail', null); const ayarlar = Object.fromEntries(keys.map((k) => [k, LS.get(k, null)]).filter(([, v]) => v != null)); if (m) ayarlar['rapor.mail'] = { url: m.url, token: '' }; UI.download(`IsleyisPortal_Ayarlar_${TODAY}.json`, JSON.stringify({ uygulama: 'isleyis-portal-ayarlar', tarih: new Date().toISOString(), ayarlar }, null, 1), 'application/json'); toast('Ayarlar indirildi (güvenlik anahtarı hariç)'); }
@@ -1408,7 +1395,10 @@
   // Ekran giris.js'te; oturumu açma işi burada
   function renderLogin() {
     if (window.HAREKET) HAREKET.onizlemeKapat();
-    GIRIS.render({ marka: BRAND_ICON, giris: () => { otTouch(); history.replaceState(null, '', '#/'); boot(); } });
+    GIRIS.render({ marka: BRAND_ICON, giris: (o) => {
+      if (SUNUCU) sunucuOturum = o; else if (o && o.sicil !== undefined) { LS.set('meSicil', o.sicil); if (loaded) applyUser(); }
+      otTouch(); history.replaceState(null, '', '#/'); boot();
+    } });
   }
 
   /* ---------------- Yönlendirme ---------------- */
@@ -1547,16 +1537,20 @@
   });
   // Gelen faturaların otomatik eşleştirilmesi: açılışta ve veri yüklendikten sonra (otomasyon açıksa)
   function autoMatch() {
-    if (!APP.autoOn('fatura') || !DB.hasData()) return;
+    if (!APP.autoOn('fatura') || !DB.hasData() || (SUNUCU && !YETKI.can('fatura'))) return; // sunucuda her işlem yapanın kendi yetkisiyle yazılır
     const r = PAGES.matchInvoices();
     if (r.n && authed()) setTimeout(() => toast(`${fmtInt(r.n)} gelen fatura Kibele formu ve projesiyle otomatik eşleştirildi; borç kaydı ve sorumlular yazıldı`, { action: 'Faturaları Aç', onAction: () => { location.hash = '#/m/insaat/tum-faturalar'; }, ms: 7000 }), 1200);
   }
   APP.autoMatch = autoMatch;
-  let loaded = false;
+  let loaded = false, acilamadi = false;
+  window.addEventListener('db:acilamadi', () => { acilamadi = true; });
   async function boot() {
     document.body.innerHTML = '';
+    // Sunucu kullanımında oturum açılmadan hiçbir kayıt istenmez
+    if (SUNUCU && !sunucuOturum) { try { sunucuOturum = await KIMLIK.s.acik(); } catch (e) { sunucuOturum = null; } if (!sunucuOturum) { renderLogin(); return; } if (!otRead()) otTouch(); if (!authed()) { try { await KIMLIK.s.cikis(); } catch (e) { /* yok say */ } sunucuOturum = null; renderLogin(); return; } }
     if (!loaded) { document.body.innerHTML = '<div class="map-fallback" style="height:100vh"><div><div class="skeleton" style="width:160px;margin:0 auto 10px"></div>Veriler yükleniyor…</div></div>'; await DB.load(); applyUser(); loaded = true; document.body.innerHTML = ''; autoMatch(); if (window.UYARI && authed()) setTimeout(UYARI.basla, 4000); }
     route();
+    if (acilamadi) toast(SUNUCU ? 'Kayıtlar sunucudan alınamadı. Bağlantınızı kontrol edip sayfayı yenileyin.' : 'Bu tarayıcıdaki kayıtlar açılamadı. Verileriniz silinmedi; sayfayı yenileyin, sürerse tarayıcının site verilerine izin verdiğinden emin olun.', { type: 'error', kalici: true, action: 'Yenile', onAction: () => location.reload() });
     try { const tm = tadilatHatirlat(); if (tm.length && authed() && !sessionStorage.getItem('ip.tmToast')) { sessionStorage.setItem('ip.tmToast', '1'); setTimeout(() => toast(`<b>${tm.length}</b> projede hizmete başlama yaklaşıyor: tadilat programı mailini ilettiniz mi?`, { type: 'warn', action: 'Bildirimleri Aç', onAction: () => { const b = $('#notifBtn'); if (b) openNotifs(b); }, ms: 9000 }), 1800); } } catch (e) { /* yok say */ }
   }
   boot();

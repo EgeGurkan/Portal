@@ -16,7 +16,8 @@
   const SKEY = 'ip.kilit';
   const me = () => ({ tab: TAB, sicil: String(DB.ME.sicil || ''), ad: DB.ME.ad || 'Bir kullanıcı' });
   const key = (ds, id) => `${ds}:${id}`;
-  const mod = () => (LS.get('kilit.mod', 'yerel') === 'servis' && servisCfg().url ? 'servis' : 'yerel');
+  const SUNUCU = window.KAYNAK && KAYNAK.kilit; // sunucu bağlıyken kilitler orada tutulur
+  const mod = () => (SUNUCU || (LS.get('kilit.mod', 'yerel') === 'servis' && servisCfg().url) ? 'servis' : 'yerel');
   const servisCfg = () => LS.get('rapor.mail', { url: '', token: '' });
 
   /* ---------- Saf durum adımı (sunucudaki kopyasıyla aynı) ---------- */
@@ -50,6 +51,7 @@
   const kilitle = (fn) => (navigator.locks && navigator.locks.request ? navigator.locks.request('ip-kilit', fn) : Promise.resolve().then(fn));
   let servisHata = 0;
   async function servis(op, a) {
+    if (SUNUCU) return KAYNAK.kilit(op, a);
     const c = servisCfg();
     const r = await fetch(c.url, { method: 'POST', body: JSON.stringify({ token: c.token || '', action: 'kilit', op, a }), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, redirect: 'follow', cache: 'no-store' });
     const j = await r.json(); if (!j || !j.ok) throw new Error((j && j.error) || 'Kilit servisi yanıt vermedi');

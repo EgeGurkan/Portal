@@ -185,7 +185,7 @@
      Kayıt eklenince, güncellenince ve yüklenince yeniden hesaplanır; Atölye, filtreler, Excel ve asistan bu alanları kullanır. */
   const lab = (v) => (/^UYGUN DEĞİL/.test(v) ? 'Uygun Değil' : /^UYGUN/.test(v) ? 'Uygun' : 'Veri Bekleniyor');
   const tag = (r) => { const e = evaluate(r); r.durum2007 = lab(e.g07); r.durum2026 = lab(e.i26); };
-  if (DB.computed) { DB.computed.yangin = tag; (DB.yangin || []).forEach(tag); ((DB.DEMO && DB.DEMO.yangin) || []).forEach(tag); }
+  if (DB.computed) { DB.computed.yangin = tag; (DB.yangin || []).forEach(tag); }
   Y.tag = tag;
   const tone = (v) => (/^UYGUN DEĞİL/.test(v) ? 'danger' : /^UYGUN/.test(v) ? 'success' : 'warning');
   Y.tone = tone;

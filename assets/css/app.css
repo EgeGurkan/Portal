@@ -1612,3 +1612,35 @@ table.eq-table td { overflow-wrap: anywhere; }
 table.wx-table { table-layout: fixed; min-width: 960px; }
 table.wx-table td:first-child { overflow: hidden; text-overflow: ellipsis; }
 
+/* ---------- Firma dönüşleri (görev kartı) ---------- */
+.ic-not{display:flex;align-items:center;gap:7px;font-size:12.5px;margin:0 0 12px}
+.ic-not .i{flex:none}
+.fd-card .notice{margin-bottom:12px;align-items:center;flex-wrap:wrap}
+.fd-card .notice>span{flex:1 1 220px;min-width:0}
+.fd-liste{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.fd-m{display:flex;gap:10px;max-width:min(720px,92%)}
+.fd-m.kurum{align-self:flex-end;flex-direction:row-reverse}
+.fd-ic{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--info-bg);color:var(--info)}
+.fd-m.firma .fd-ic{background:var(--warning-bg);color:var(--warning)}
+.fd-m.karar.done .fd-ic{background:var(--success-bg);color:var(--success)}
+.fd-m.karar.bad .fd-ic{background:var(--danger-bg);color:var(--danger)}
+.fd-g{min-width:0;padding:10px 14px;border:1px solid var(--border);border-radius:6px 16px 16px 16px;background:var(--surface-2)}
+.fd-m.kurum .fd-g{border-radius:16px 6px 16px 16px;background:var(--info-bg)}
+.fd-m.karar .fd-g{border-style:dashed}
+.fd-b{display:flex;gap:4px 10px;flex-wrap:wrap;align-items:baseline}
+.fd-b small{color:var(--text-2);font-size:12px}
+.fd-g p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.fd-g .fd-k{font-weight:600}
+.fd-d{display:flex;align-items:center;gap:8px;margin-top:8px}
+.fd-foto{flex:none;width:120px;height:84px;padding:0;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--surface);display:grid;place-items:center;cursor:zoom-in}
+.fd-foto img{width:100%;height:100%;object-fit:cover;display:block}
+.fd-foto .skeleton{width:100%;height:100%}
+.fd-dt{flex:1 1 auto;min-width:0;padding-right:8px;display:flex;flex-direction:column}
+.fd-dt b{overflow-wrap:anywhere;font-weight:600}
+.fd-yaz{margin-top:18px;padding-top:16px;border-top:1px solid var(--border)}
+.fd-yaz .row{margin-top:10px;flex-wrap:wrap;gap:8px 12px}
+.fd-uyari{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--warning);font-weight:600}
+.fd-once{margin-top:18px}
+.fd-once .fd-liste{margin-top:10px;opacity:.85}
+.fd-card.yukleniyor{opacity:.65;pointer-events:none}
+@media (max-width:640px){.fd-m{max-width:100%}.fd-foto{width:92px;height:68px}}

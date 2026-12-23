@@ -91,6 +91,16 @@
     return { git: (h) => { s.hedef = h; if (RM.matches) otur(); }, olc: () => { const once = s.dik; olc(); if (RM.matches || once !== s.dik) otur(); }, dur: () => cancelAnimationFrame(s.raf) };
   }
 
+  /* ---------------- Şifre belirleme (sunucu kullanımında) ---------------- */
+  function parolaBelirle(jeton, kullanici) {
+    const foot = document.createElement('div'); foot.style.display = 'contents'; foot.innerHTML = '<button class="btn btn-primary" data-ok>Şifreyi Kaydet</button>'; const alan = (id, l) => `<div class="field"><label for="${id}">${l}</label><input class="input" type="password" id="${id}" autocomplete="new-password" maxlength="200"></div>`;
+    const m = UI.modal({ title: 'Şifrenizi Belirleyin', icon: 'lock', foot, body: `<p class="muted" style="margin-top:0">En az 12 karakter kullanın. Birkaç kelimeyi yan yana yazmak hem güçlü hem kolay hatırlanır.</p><div class="stack">${alan('pb1', 'Yeni şifre')}${alan('pb2', 'Yeni şifre (tekrar)')}</div>` }); const a = m.el.querySelector('#pb1'), b = m.el.querySelector('#pb2'); a.focus();
+    foot.querySelector('[data-ok]').onclick = async (e) => {
+      if (a.value.length < 12 || a.value !== b.value) { (a.value.length < 12 ? a : b).classList.add('invalid'); toast(a.value.length < 12 ? 'Şifre en az 12 karakter olmalı' : 'İki şifre aynı değil', { type: 'error' }); return; } const d = e.currentTarget; d.disabled = true;
+      try { const r = await KIMLIK.s.parolaBelirle({ jeton, parola: a.value }); m.close(); kullanici.value = r.kullanici || ''; if (r.kodSir) UI.modal({ title: 'Doğrulama Uygulaması', icon: 'shield', body: `<p style="margin-top:0">Telefonunuzdaki doğrulama uygulamasına (Microsoft Authenticator, Google Authenticator gibi) şu anahtarla hesap ekleyin. Anahtar bir daha gösterilmez.</p><p class="num" style="font-size:18px;font-weight:700;letter-spacing:1px;overflow-wrap:anywhere;user-select:all">${esc(r.kodSir)}</p><p class="muted" style="margin-bottom:0">Girişte uygulamadaki 6 haneli kod istenecek.</p>`, foot: '<button class="btn btn-primary" data-close>Ekledim, Girişe Geç</button>' }); else toast('Şifreniz kaydedildi. Giriş yapabilirsiniz.'); } catch (er) { d.disabled = false; toast(esc(er.message), { type: 'error', ms: 7000 }); }
+    };
+  }
+
   /* ---------------- Ekran ---------------- */
   GIRIS.render = ({ marka, giris }) => {
     const otMsg = sessionStorage.getItem('ip.otMsg'); const hat = LS.get('sonKullanici', '') || '';
@@ -101,11 +111,12 @@
         <form class="login-box gr-form gr-giris" novalidate><h1>Oturum Açın</h1><p class="sub">Kurumsal kullanıcı adınız veya sicil numaranızla giriş yapın.</p>
           ${alan('lu', 'Kullanıcı', 'user', 'text', 'username', 'Kullanıcı adı / sicil')}
           ${alan('lp', 'Şifre', 'lock', 'password', 'current-password', '••••••••', `<button type="button" class="gr-goz" id="pwT" aria-label="Şifreyi göster">${icon('eye', 'sm')}</button>`)}
+          <div class="hide" id="lkA">${alan('lk', 'Doğrulama Kodu', 'shield', 'text', 'one-time-code', '6 haneli kod').replace(' required', ' inputmode="numeric" maxlength="6"')}</div>
           <div class="err hide" id="lerr" role="alert"></div>
           <div class="login-meta"><label class="check"><input type="checkbox" id="lr" ${hat ? 'checked' : ''}> Kullanıcı adımı hatırla</label><a href="#" id="forgot">Şifremi unuttum</a></div>
           <button class="gr-btn" type="submit"><span>Giriş Yap</span>${icon('arrowRight', 'sm')}</button>
           ${otMsg ? `<div class="gr-not">${icon('clock', 'sm')}<span>${esc(otMsg)} dakika hareketsizlik nedeniyle oturumunuz kapatıldı. Lütfen yeniden giriş yapın.${sessionStorage.getItem('ip.otTaslak') ? ' Taslaklarınız kaydedildi.' : ''}</span></div>` : ''}
-          <div class="gr-not">${icon('info', 'sm')}<span>Demo sürümü: herhangi bir kullanıcı adı ve şifreyle giriş yapabilirsiniz. Veriler örnek amaçlıdır.</span></div></form>
+          <div class="gr-not">${icon('info', 'sm')}<span>${esc(KIMLIK.s.not())}</span></div></form>
         <form class="gr-form gr-unut" novalidate inert><h1>Şifre Sıfırlama</h1><p class="sub">Kullanıcı adınızı girin; kayıtlı kurumsal e-posta adresinize sıfırlama bağlantısı gönderilecek.</p>
           ${alan('fu', 'Kullanıcı Adı / Sicil', 'user', 'text', 'username', 'Kullanıcı adı / sicil')}
           <button class="gr-btn" type="submit"><span>Bağlantı Gönder</span>${icon('send', 'sm')}</button><button type="button" class="gr-geri">${icon('arrowRight', 'sm')}Girişe Dön</button></form>
@@ -120,17 +131,27 @@
     $('#pwT').onclick = () => { p.type = p.type === 'password' ? 'text' : 'password'; $('#pwT').innerHTML = icon(p.type === 'password' ? 'eye' : 'eyeOff', 'sm'); $('#pwT').setAttribute('aria-label', p.type === 'password' ? 'Şifreyi göster' : 'Şifreyi gizle'); };
     $('#forgot').onclick = (e) => { e.preventDefault(); gec(true); };
     $('.gr-geri').onclick = () => gec(false);
-    g.onsubmit = (e) => { e.preventDefault(); if (!fu.value.trim()) { hata(g, fu); return; } const b = g.querySelector('.gr-btn'); if (b.classList.contains('ok')) return; b.classList.add('ok'); b.innerHTML = `${icon('check', 'sm')}<span>Gönderildi</span>`; toast('Sıfırlama bağlantısı gönderildi (demo)'); setTimeout(() => { if (!b.isConnected) return; b.classList.remove('ok'); b.innerHTML = `<span>Bağlantı Gönder</span>${icon('send', 'sm')}`; gec(false); }, 1700); };
-    let gidiyor = false;
-    f.onsubmit = (e) => {
+    g.onsubmit = async (e) => {
+      e.preventDefault(); if (!fu.value.trim()) { hata(g, fu); return; } const b = g.querySelector('.gr-btn'); if (b.classList.contains('ok') || b.hasAttribute('aria-busy')) return;
+      b.setAttribute('aria-busy', 'true'); let m = ''; try { m = await KIMLIK.s.sifirla(fu.value.trim()); } catch (er) { if (b.isConnected) hata(g, fu); toast(esc(er.message || 'İstek gönderilemedi'), { type: 'error', ms: 7000 }); return; } finally { b.removeAttribute('aria-busy'); }
+      b.classList.add('ok'); b.innerHTML = `${icon('check', 'sm')}<span>Gönderildi</span>`; toast(esc(m || 'Kullanıcı kayıtlıysa sıfırlama bağlantısı e-posta adresine gönderildi')); setTimeout(() => { if (!b.isConnected) return; b.classList.remove('ok'); b.innerHTML = `<span>Bağlantı Gönder</span>${icon('send', 'sm')}`; gec(false); }, 1700);
+    };
+    let gidiyor = false; const lk = $('#lk'), lkA = $('#lkA');
+    f.onsubmit = async (e) => {
       e.preventDefault(); if (gidiyor) return; const bu = !u.value.trim(), bp = !p.value.trim();
       if (bu || bp) { hata(f, bu ? u : p, 'Kullanıcı adı ve şifre zorunludur.'); return; }
-      gidiyor = true; LS.set('sonKullanici', $('#lr').checked ? u.value.trim() : ''); sessionStorage.removeItem('ip.otMsg'); sessionStorage.removeItem('ip.otTaslak'); u.blur(); p.blur();
-      const bitir = () => { siv.dur(); ro.disconnect(); giris(); if (RM.matches) return; const d = document.createElement('div'); d.className = 'gr-perde'; d.setAttribute('aria-hidden', 'true'); d.innerHTML = `<span class="brand-mark">${marka}</span>`; document.body.appendChild(d); setTimeout(() => d.remove(), 900); };
+      const kodVar = !lkA.classList.contains('hide'); if (kodVar && !/^\d{6}$/.test(lk.value.trim())) { hata(f, lk, 'Doğrulama uygulamanızdaki 6 haneli kodu yazın.'); return; }
+      gidiyor = true; const dg = f.querySelector('.gr-btn'); dg.setAttribute('aria-busy', 'true'); let o = null;
+      try { o = await KIMLIK.s.giris({ kullanici: u.value.trim(), sifre: p.value, kod: kodVar ? lk.value.trim() : '' }); } catch (er) { gidiyor = false; hata(f, kodVar ? lk : p, er.message || 'Giriş yapılamadı. Yeniden deneyin.'); return; } finally { dg.removeAttribute('aria-busy'); }
+      if (o && o.kodGerekli) { gidiyor = false; lkA.classList.remove('hide'); lk.focus(); return; }
+      LS.set('sonKullanici', $('#lr').checked ? u.value.trim() : ''); sessionStorage.removeItem('ip.otMsg'); sessionStorage.removeItem('ip.otTaslak'); u.blur(); p.blur();
+      const bitir = () => { siv.dur(); ro.disconnect(); giris(o); if (RM.matches) return; const d = document.createElement('div'); d.className = 'gr-perde'; d.setAttribute('aria-hidden', 'true'); d.innerHTML = `<span class="brand-mark">${marka}</span>`; document.body.appendChild(d); setTimeout(() => d.remove(), 900); };
       if (RM.matches) { bitir(); return; } kart.classList.add('gidiyor'); siv.git('dolu'); setTimeout(bitir, 720);
     };
     // Sahne fareyi hafifçe izler
     if (!RM.matches && matchMedia('(hover: hover)').matches) kart.addEventListener('pointermove', (e) => { const r = kart.getBoundingClientRect(); kart.style.setProperty('--px', ((e.clientX - r.left) / r.width - 0.5).toFixed(3)); kart.style.setProperty('--py', ((e.clientY - r.top) / r.height - 0.5).toFixed(3)); });
     u.value = hat; (hat ? p : u).focus({ preventScroll: true });
+    // Davet veya sıfırlama bağlantısıyla gelindiyse önce şifre belirlenir; bağlantı adres çubuğunda ve geçmişte kalmaz
+    const dv = /^#davet=([\w-]{20,})$/.exec(location.hash); if (dv && KIMLIK.s.parolaBelirle) { history.replaceState(null, '', location.pathname); parolaBelirle(dv[1], u); }
   };
 })();

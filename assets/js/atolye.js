@@ -120,7 +120,7 @@
   const shared = () => DB.atolyeler.filter((x) => x.paylasim === 'Paylaşıldı');
   const parseT = (x) => { try { return JSON.parse(x.tanim); } catch (e) { return null; } };
   A.list = () => DB.atolyeler.filter((x) => String(x.olusturanSicil) === me() || x.paylasim === 'Paylaşıldı');
-  const nextId = () => `ATL-${DB.atolyeler.reduce((m, x) => Math.max(m, +String(x.id).split('-')[1] || 0), 0) + 1}`;
+  const nextId = () => DB.siradaki('atolyeler', () => `ATL-${DB.atolyeler.reduce((m, x) => Math.max(m, +String(x.id).split('-')[1] || 0), 0) + 1}`);
   function saveDialog(asNew) {
     if (!S.cols.length) { toast('Kaydetmek için önce sütun ekleyin', { type: 'warn' }); return; }
     const cur = !asNew && S.meta && DB.get('atolyeler', S.meta.id); const own = cur && String(cur.olusturanSicil) === me();
@@ -209,7 +209,7 @@
         <tr class="filters"><th></th>${S.cols.map((c) => `<th><input class="input" data-f="${esc(c.id)}" value="${esc((S.f || {})[c.id] || '')}" placeholder="Filtrele"></th>`).join('')}</tr></thead>
         <tbody>${slice.map(({ row, i }) => `<tr data-r="${i}"><td class="atl-n" data-rowmenu="${i}" title="Satır menüsü: renklendir veya sil" style="${row.rc ? `box-shadow:inset 3px 0 ${(COLOR[row.rc] || {}).h}` : ''}">${i + 1}</td>${S.cols.map((c) => { const v = value(row, c); const col = cellColor(row, c); const df = ca && cb && (c === ca || c === cb) && differs(row, ca, cb); return `<td data-c="${esc(c.id)}" class="${c.type === 'field' ? 'ro' : 'ed'} ${sel.has(`${i}:${c.id}`) ? 'sel' : ''} ${df ? 'diff' : ''} ${v === '#YOK' ? 'miss' : ''} ${isNumCol(c) ? 'right num' : ''}" style="${col ? `background:${COLOR[col].h}2e` : ''}">${esc(v)}</td>`; }).join('')}</tr>`).join('') || `<tr><td colspan="${S.cols.length + 1}" class="muted" style="text-align:center;padding:24px">Satır yok. Bir alan sütunu ekleyip “Tüm kayıtlar için listele” seçin veya satır ekleyin.</td></tr>`}</tbody></table></div>
         <div class="table-foot"><span class="num">${fmtInt(view.length)} satır${view.length !== S.rows.length ? ` (toplam ${fmtInt(S.rows.length)})` : ''}${S.cmp && ca && cb ? ` · ${fmtInt(view.filter(({ row }) => differs(row, ca, cb)).length)} satırda fark` : ''}</span>${pages > 1 ? `<div class="pager">${Array.from({ length: pages }, (_, i) => i + 1).filter((p) => p === 1 || p === pages || Math.abs(p - S.page) <= 2).map((p, i, arr) => `${i && p - arr[i - 1] > 1 ? '<span class="gap">…</span>' : ''}<button data-pg="${p}" class="${p === S.page ? 'on' : ''}">${p}</button>`).join('')}</div>` : ''}</div></div>`
-        : `<div class="empty card"><div class="ill">${icon('table', 'lg')}</div><b>Boş Çalışma Sayfası</b>Başlamak için <b>Sütun Ekle</b>’ye basıp “şube adı”, “çalışma ruhsatı”, “metrekare” gibi bir kavram yazın, Excel’den bir liste yükleyin ya da Kayıtlı veya Paylaşılan bir çalışmayı açın.${DB.hasData() ? '' : '<br><br><span class="badge warning plain">Platformda veri yok: Ayarlar › Deneme Verisi Oluştur</span>'}</div>`}`;
+        : `<div class="empty card"><div class="ill">${icon('table', 'lg')}</div><b>Boş Çalışma Sayfası</b>Başlamak için <b>Sütun Ekle</b>’ye basıp “şube adı”, “çalışma ruhsatı”, “metrekare” gibi bir kavram yazın, Excel’den bir liste yükleyin ya da Kayıtlı veya Paylaşılan bir çalışmayı açın.${DB.hasData() ? '' : '<br><br><span class="badge warning plain">Platformda veri yok: Ayarlar › Veri dosyası bölümünden yükleyin</span>'}</div>`}`;
   }
 
   /* ---------------- Sütun ekleme (akıllı öneri) ---------------- */
