@@ -138,6 +138,8 @@ flowchart LR
 ### Depo Menkulleri
 
 - Diğer › Otomatik Raporlama altında. TUTOM, ATOM ve Kule depolarındaki menkuller numaralarıyla listelenir; eklenir, düzenlenir, kaldırılır, Excel'e aktarılır.
+- **Gönderme:** Seçilen menkuller herhangi bir şubenin Sabit Kıymetler raporuna veya başka depoya gönderilir. Şube kartının Sabit Kıymetler sekmesinden ve Sabit Kıymetler listesinden seçilenler başka şubeye ya da depoya aktarılır. Adedin bir kısmı gönderilebilir; maliyet ve birikmiş amortisman adede göre paylaşılır. İşlem tek adımda geri alınır, değişiklik geçmişine yazılır.
+- **Fatura içeriği:** Faturaya menkul satırları girilir (elle veya eşleşen satın alma formundan) ve istenenler şubeye ya da depoya gönderilir; hangi adedin nereye gittiği faturada görünür.
 - Seçilenler e-posta listesine toplanır; kaydedilecek şube seçilince destek hizmetlerine menkullerin şube demirbaş kayıtlarına aktarılmasını rica eden resmi mail hazırlanır (kopyala, e-posta uygulaması, servisle gönder).
 
 ### Menüden Ana Sayfaya Sabitleme
@@ -214,7 +216,7 @@ flowchart LR
 | `assets/js/afet.js` | Deprem ve hava durumu takibi |
 | `assets/js/rapor.js` | Zamanlanmış Excel raporları |
 | `assets/js/tadilat.js` | Haftalık tadilat programı (görüntü, karşılaştırma, mail) |
-| `assets/js/menkul.js` | Depo menkulleri ve destek hizmetleri maili |
+| `assets/js/menkul.js` | Depo menkulleri, şube / depo gönderimleri, fatura içeriği ve destek hizmetleri maili |
 | `assets/js/perf.js` | Performans ve iş yükü (yöneticiler) |
 | `assets/js/yangin.js` | Yangın yönetmeliği değerlendirme motoru ve şube paneli |
 | `assets/js/excel.js`, `excel-worker.js` | Çok sekmeli Excel içe ve dışa aktarma |

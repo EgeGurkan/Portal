@@ -632,7 +632,7 @@
       let it; do { it = pick(SK); } while (used.has(it[0]) && used.size < SK.length); used.add(it[0]);
       const adet = it[1] === 'Mobilya' || it[1] === 'Bilgi İşlem' ? ri(1, 12) : ri(1, 3); const maliyet = ri(it[2], it[3]) * adet; const yas = ri(0, 9);
       const amort = Math.round(maliyet * Math.min(1, yas / 10)); const ed = iso(new Date(Y - yas, ri(0, 11), ri(1, 28)));
-      sabitKiymet.push({ id: String(++skNo), demirbasNo: `DMB-${s.kod}-${String(k + 1).padStart(3, '0')}`, subeKod: s.kod, subeAdi: s.ad, ad: it[0], kategori: it[1], adet, edinimTarihi: ed, maliyet, birikmisAmortisman: amort, netDeger: maliyet - amort, konum: pick(['Zemin Kat', 'Gişe Holü', 'Arka Ofis', 'Kasa Dairesi', 'Bodrum', 'Dış Cephe']), durum: wpick([['Kullanımda', 82], ['Bakımda', 8], ['Hurdaya Ayrılacak', 6], ['Depoda', 4]]) });
+      sabitKiymet.push({ id: String(++skNo), demirbasNo: `DMB-${s.kod}-${String(k + 1).padStart(3, '0')}`, subeKod: s.kod, subeAdi: s.ad, ad: it[0], kategori: it[1], adet, edinimTarihi: ed, maliyet, birikmisAmortisman: amort, netDeger: maliyet - amort, konum: pick(['Zemin Kat', 'Gişe Holü', 'Arka Ofis', 'Kasa Dairesi', 'Bodrum', 'Dış Cephe']), durum: wpick([['Kullanımda', 82], ['Bakımda', 8], ['Hurdaya Ayrılacak', 6], ['Depoda', 4]]), menkulNo: '', faturaNo: '', kaynak: '', aktarimTarihi: '' });
     }
   });
   const yangin = subeler.map((s) => {
@@ -655,7 +655,9 @@
   // Depo menkulleri (TUTOM, ATOM, Kule depoları)
   const MK = [['Gişe Bankosu', 'Mobilya'], ["3'lü Bekleme Koltuğu", 'Mobilya'], ['Çalışma Masası', 'Mobilya'], ['Dosya Dolabı', 'Mobilya'], ['Masaüstü Bilgisayar', 'Bilgi İşlem'], ['Monitör 24"', 'Bilgi İşlem'], ['Yazıcı', 'Bilgi İşlem'], ['Sıra Matik Cihazı', 'Bilgi İşlem'], ['Para Sayma Makinesi', 'Bankacılık Ekipmanı'], ['Bankamatik Kabini', 'Bankacılık Ekipmanı'], ['Güvenlik Kamerası', 'Güvenlik'], ['Alarm Paneli', 'Güvenlik'], ['UPS 3 kVA', 'Elektrik'], ['LED Panel Armatür', 'Elektrik'], ['Split Klima İç Ünite', 'Mekanik'], ['Cephe Tabelası', 'Reklam / Tabela'], ['Totem', 'Reklam / Tabela']];
   const menkuller = []; let mkNo = 2026000100; const mkSube = subeler.filter((x) => x.tip === 'ŞUBE');
-  ['TUTOM', 'ATOM', 'Kule'].forEach((depo) => { const n = ri(18, 28); for (let k = 0; k < n; k++) { const it = pick(MK); const gitti = chance(0.15); const s = gitti ? pick(mkSube) : null; menkuller.push({ menkulNo: String(mkNo += ri(1, 37)), ad: it[0], kategori: it[1], depo, adet: it[1] === 'Mobilya' ? ri(1, 6) : 1, konum: `${'ABCDE'[ri(0, 4)]}-${ri(1, 30)}`, durum: gitti ? 'Şubeye Gönderildi' : wpick([['Depoda', 90], ['Hurda', 10]]), subeKod: s ? s.kod : '', subeAdi: s ? s.ad : '', eklenme: iso(addDays(TODAY, -ri(5, 400))), ekleyen: 'Sistem', not: '' }); } });
+  ['TUTOM', 'ATOM', 'Kule'].forEach((depo) => { const n = ri(18, 28); for (let k = 0; k < n; k++) { const it = pick(MK); const gitti = chance(0.15); const s = gitti ? pick(mkSube) : null; menkuller.push({ menkulNo: String(mkNo += ri(1, 37)), ad: it[0], kategori: it[1], depo, adet: it[1] === 'Mobilya' ? ri(1, 6) : 1, konum: `${'ABCDE'[ri(0, 4)]}-${ri(1, 30)}`, durum: gitti ? 'Şubeye Gönderildi' : wpick([['Depoda', 90], ['Hurda', 10]]), subeKod: s ? s.kod : '', subeAdi: s ? s.ad : '', eklenme: iso(addDays(TODAY, -ri(5, 400))), ekleyen: 'Sistem', not: '', demirbasNo: '', edinimTarihi: '', maliyet: '', birikmisAmortisman: '', faturaNo: '' }); } });
+  // Örnek fatura içerikleri: malzeme faturalarındaki menkuller (rastgele sıra bozulmasın diye üreteç kullanılmaz)
+  faturalar.forEach((f, i) => { f.icerik = []; if (f.kalem !== 'Malzeme') return; const a = MK[(i * 5) % MK.length], b = MK[(i * 5 + 7) % MK.length]; const n1 = 1 + (i % 4), n2 = 1 + (i % 3); f.icerik = [[1, a, n1, 0.55], [2, b, n2, 0.4]].map(([id, m, n, o]) => ({ id, ad: m[0], kategori: m[1], adet: n, birimFiyat: Math.floor((f.tutar * o) / n), gonderilen: 0, yer: '' })); });
   /* İlan ve reklam beyannameleri: şube tabelası ve bankamatik reklam alanı için her yıl belediyeye verilir.
      Tutar ve durum, kayıt numarasından türetilir (rastgele sıra bozulmasın diye üreteç kullanılmaz). */
   const beyanlar = [];
@@ -680,7 +682,7 @@
   const KEYS = { kullanicilar: 'sicil', yetkiTalepleri: 'id', ekler: 'id', sabitKiymet: 'id', yangin: 'subeKod', menkuller: 'menkulNo', notlar: 'id', atolyeler: 'id', degisiklikler: 'id', binalar: 'id', subeler: 'kod', gayrimenkuller: 'no', bolumler: 'id', projeler: 'kod', faturalar: 'no', talepler: 'talepNo', isEmirleri: 'isEmriNo', gorevler: 'gorevNo', firmalar: 'id', satinAlma: 'talNo', dask: 'policeNo', vergi: 'id', tedarikciler: 'id', tasinmaz: 'id', reklam: 'id', lokasyon: 'kod', beyanlar: 'id' };
 
   // Eksik alanlı (içe aktarılmış) kayıtların ekranları bozmaması için zorunlu alanları tamamla
-  const ARR_FIELDS = { subeler: ['reklamlar'], binalar: ['katlar'], gayrimenkuller: ['malikler'], satinAlma: ['kalemler', 'tarihce'], gorevler: ['yorumlar'], projeler: ['zaman'] };
+  const ARR_FIELDS = { subeler: ['reklamlar'], binalar: ['katlar'], gayrimenkuller: ['malikler'], satinAlma: ['kalemler', 'tarihce'], gorevler: ['yorumlar'], projeler: ['zaman'], faturalar: ['icerik'] };
   // Hesaplanan alanlar (ör. yangın 2007 / 2026 sonucu): modüller kendi hesaplayıcısını ekler; yükleme, ekleme ve güncellemede çalışır
   let DEMO = null;
   const COMPUTED = {};

@@ -486,7 +486,7 @@
   function shellHtml() {
     return `<div class="app ${LS.get('collapsed', false) ? 'collapsed' : ''}" id="app">
       <aside class="sidebar" id="sidebar" aria-label="Ana menü">
-        <button type="button" class="brand" id="brandBtn" title="Ana sayfaya git ve menü ağacını küçült"><div class="brand-mark" aria-hidden="true">${BRAND_ICON}</div><div class="brand-text"><b>İşleyiş Portal</b><small>İnşaat & Gayrimenkul · Satın Alma</small></div></button>
+        <button type="button" class="brand" id="brandBtn" title="Ana sayfaya git ve menü ağacını küçült"><div class="brand-mark" aria-hidden="true">${BRAND_ICON}</div><div class="brand-text"><b>İşleyiş Portal</b><small>İnşaat & Gayrimenkul · Satın Alma</small></div></button><button type="button" class="side-ok" id="sideOk" title="Menüyü daralt / genişlet" aria-label="Menüyü daralt / genişlet">${icon('chevLeft', 'sm')}</button>
         <div class="side-mid"><div class="side-search"><div class="input-icon">${icon('search', 'sm')}<input class="input" id="navFilter" placeholder="Menüde ara…" aria-label="Menüde ara"></div></div>
         <nav class="nav" id="nav"></nav></div>
         <div class="nav-foot" id="navFoot"></div>
@@ -531,7 +531,10 @@
       const nt = e.target.closest('[data-nt]'); if (nt) { newSubeTalep(nt.dataset.nt); return; }
       if (e.target.closest('a')) closeNav();
     });
-    $('#navFoot').addEventListener('click', (e) => { if (e.target.closest('#collapseBtn')) { if (window.HAREKET) HAREKET.onizlemeKapat(); app.classList.toggle('collapsed'); LS.set('collapsed', app.classList.contains('collapsed')); const b = $('#collapseBtn'); b.title = daraltAd(); b.querySelector('.label').textContent = daraltAd(); return; } if (e.target.closest('[data-navtour]')) startTour(); if (e.target.closest('a,button')) closeNav(); });
+    // Menüyü daralt / genişlet: alttaki düğme ve menünün sağ üstünde, üzerine gelince görünen ok
+    const daralt = () => { if (window.HAREKET) HAREKET.onizlemeKapat(); app.classList.toggle('collapsed'); LS.set('collapsed', app.classList.contains('collapsed')); const b = $('#collapseBtn'); b.title = daraltAd(); b.querySelector('.label').textContent = daraltAd(); };
+    $('#sideOk').onclick = daralt;
+    $('#navFoot').addEventListener('click', (e) => { if (e.target.closest('#collapseBtn')) { daralt(); return; } if (e.target.closest('[data-navtour]')) startTour(); if (e.target.closest('a,button')) closeNav(); });
     // Mobilde menü sola kaydırılınca kapanır (parmakla sürüklerken menü de kayar)
     const sb = $('#sidebar'); let sx = null, sy = 0, sdx = 0, horiz = null;
     sb.addEventListener('touchstart', (e) => { if (!app.classList.contains('nav-open')) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; sdx = 0; horiz = null; }, { passive: true });
@@ -1102,7 +1105,7 @@
       { el: '.nav-item[href="#/atolye"]', title: 'Atölye', text: 'Kod bilmeden platform verilerini bir çalışma sayfasına çekin, şube koduna göre eşleştirin, renklendirin, kaydedip paylaşın ve Excel\'e aktarın.' },
       { el: '.nav-item[href="#/raporlar"]', title: 'Otomatik Raporlama', text: 'Herhangi bir liste sayfasını veya Atölye çalışmasını günlük, haftalık ya da aylık Excel raporu olarak zamanlayın; raporlar indirilmeye hazırlanır veya e-postayla gönderilir.' },
       { el: '.nav-item[href="#/uyarilar"]', title: 'E-posta Uyarıları', text: 'Statüsü değişen kayıtlar ilgili kişilere, onay sırası gelen kayıtlar işlemi yapacak kişiye e-postayla bildirilir. Hazırlanan mailleri burada görür, açıp kapatır ve bekleyenlere hatırlatma gönderirsiniz.' },
-      { el: '.nav-item[href="#/menkuller"]', title: 'Depo Menkulleri', text: 'TUTOM, ATOM ve Kule depolarındaki menkulleri numaralarıyla takip edin; yeni menkul ekleyin ve seçtiğiniz menkulleri tek tıkla şube demirbaş kayıt talebi e-postasına aktarın.' },
+      { el: '.nav-item[href="#/menkuller"]', title: 'Depo Menkulleri', text: 'TUTOM, ATOM ve Kule depolarındaki menkulleri numaralarıyla takip edin; seçtiğiniz menkulleri bir şubenin sabit kıymetler raporuna veya başka depoya gönderin, isterseniz destek hizmetlerine kayıt e-postası hazırlayın.' },
       { el: '.nav-item[href="#/takvim"]', title: 'Vade Takvimi', text: 'DASK, emlak vergisi, proje etap ve hedef tarihleri, görev hedefleri ve fatura vadeleri tek zaman çizelgesinde; 30, 60 ve 90 günlük filtrelerle.' },
       { el: '#searchBtn', title: 'Her Şeyi Arayın', text: '<span class="kbd">Ctrl</span> + <span class="kbd">K</span> ile bina, şube, proje, görev veya form numarasını yazıp doğrudan kaydı açın.' },
       { el: '[data-tour=radar]:not(:empty)', title: 'Eksik Veri ve Risk Radarı', text: 'Zorunlu alanı boş kalan kayıtlar ve kritik gecikmeler burada sayılır. Tıklayınca kayıt türüne ve disipline göre döküm açılır; seçtiğinizde liste yalnızca o satırlarla açılır.' },
@@ -1229,6 +1232,7 @@
       ['Performans ve iş yükü nasıl hesaplanır?', 'Yalnızca yöneticilere açık İnşaat Yönetimi › İnşaat Raporları › Performans ve İş Yükü ekranında her çalışanın (mimar, mühendis, tekniker) projeleri; m², proje / tadilat türü ve rolüne göre yük puanına çevrilir: Tür katsayısı × m² çarpanı × Rol katsayısı. Doluluk, kişi başı kapasiteye göre yüzde olarak gösterilir. Katsayılar “Katsayılar” düğmesinden değiştirilir. Yükler her hafta kaydedilir; tablo önceki haftaya göre artışı / azalışı, grafik son 12 haftayı gösterir.'],
       ['Menüdeki bir sayfayı ana sayfaya nasıl sabitlerim?', 'Soldaki menüden bir sayfayı tutup ana sayfanın üzerine veya menüdeki “Ana Sayfa” bağlantısına sürükleyin (dokunmatik ekranda yaklaşık yarım saniye basılı tutup sürükleyin). Hızlıca bırakırsanız en alta eklenir. 3 saniyeden uzun sürüklerseniz ana sayfada ekleneceği yer kesik çizgili önizleme olarak gösterilir ve bıraktığınız konuma yerleşir. “Ana Sayfa” bağlantısı üzerinde biraz beklerseniz ana sayfa açılır. Tablolar ilk satırlarıyla, diğer sayfalar kısayol kartı olarak eklenir.'],
       ['Başkası bir kaydı düzenlerken ne olur?', 'Bir kaydı (şube, bina, proje kartı, fatura, firma, menkul, kişi, yangın envanteri, tadilat programı) “Düzenle” ile açan kişi kaydı kilitler. Aynı anda başka biri düzenlemek isterse kimin düzenlediğini görür ve “Sıraya Gir” diyebilir; kaydı salt okunur incelemeye devam edebilir. Kayıt boşalınca sıradaki kişiye bildirim gelir ve kayıt varsayılan olarak 3 dakika boyunca onun için ayrılır (süre yöneticilerce Ayarlar’dan değiştirilebilir); açmazsa sıradakine geçer. Sağ alttaki “Sırada n kayıt” düğmesinden beklediğiniz kayıtları görür, sıradan çıkabilirsiniz. Pencere kapanınca, sayfadan çıkılınca veya oturum kapanınca kilit kendiliğinden açılır. Varsayılan olarak kilit bu bilgisayardaki sekmeler arasında geçerlidir; Ayarlar › Kayıt kilitleri ile e-posta servisi üzerinden tüm kullanıcılara açılabilir.'],
+      ['Bir menkulü şubeye, başka şubeye veya depoya nasıl gönderirim?', 'Depodan: Depo Menkulleri ekranında menkulleri seçip “Seçilileri Gönder”e basın. Şubeden: şube kartının Sabit Kıymetler sekmesinde (veya Emlak Yönetimi › Sabit Kıymetler listesinde) seçip gönderin. Faturadan: faturayı açın, “İçerik Ekle” ile menkulleri girin veya satın alma formundan getirin, istediklerinizi seçip gönderin. Açılan pencerede şubeyi ya da depoyu seçer, adedi değiştirebilirsiniz; bir kısmını gönderirseniz kalanı yerinde kalır. Şubeye gönderilenler o şubenin Sabit Kıymetler raporuna maliyetiyle birlikte eklenir. Yanlış gönderimi bildirimdeki Geri Al ile geri alabilirsiniz. Bina ve Şube Kartları yetkisi gerekir.'],
       ['Depo menkulleri nasıl şubeye kaydettirilir?', 'Diğer › Otomatik Raporlama altındaki Depo Menkulleri ekranında TUTOM, ATOM ve Kule depolarındaki menkuller numaralarıyla listelenir; menkul eklenir, düzenlenir veya kaldırılır. Seçtiklerinizi “Seçilileri E-postaya Ekle” ile sağdaki e-posta listesine toplayın, “Mail Oluştur” deyip kaydedilecek şubeyi seçin: destek hizmetlerine menkullerin şube demirbaş kayıtlarına aktarılmasını rica eden resmi metin hazırlanır. Kopyalanabilir, e-posta uygulamasında açılabilir veya tanımlı servisle gönderilebilir.'],
       ['Oturum ne zaman kapanır?', 'Varsayılan olarak 60 dakika işlem yapılmazsa oturum kapanır; süre dolunca sesli uyarı çıkar ve sekme yanıp söner. 1 dakika içinde “Oturum Süresini Uzat”a basmazsanız taslaklarınız kaydedilir ve giriş sayfasına yönlendirilirsiniz; yarım kalan kart düzenlemeleri kartı yeniden açınca geri yüklenebilir. Sekmeyi kapatıp bu süre içinde yeniden açarsanız otomatik giriş yapılır. Süre Ayarlar › Görünüm › Hareketsizlikte otomatik çıkış alanından değiştirilir veya kapatılır.'],
       ['Tadilat programında günleri nasıl değiştiririm?', 'Proje kartı › Zaman Çizelgesi › Tadilat Programı Oluştur penceresinde her gün sütununun adı ve tarihi değiştirilebilir; “Gün Ekle” ile etaplı işler için özel tarihli gün eklenir. Her işin yanındaki seçim kutusundan başka güne taşınır (masaüstünde sürükle-bırak da olur), çöp kutusu ile kaldırılır, “+ İş ekle” ile yeni iş eklenir. Düzen proje için hatırlanır.'],
@@ -1416,7 +1420,7 @@
     if (!authed()) { renderLogin(); return; }
     if (!$('#app')) mountShell();
     UI.closeDropdown(); if (!opts.keepLayers) UI.layers.slice().forEach((l) => l.close()); currentGrid = null;
-    const content = $('#content'); content.innerHTML = ''; const page = document.createElement('div'); content.appendChild(page);
+    const content = $('#content'); content.innerHTML = ''; const page = document.createElement('div'); if (opts.yerinde) page.className = 'yerinde'; content.appendChild(page); // yerinde yenileme: giriş animasyonu oynamaz, kartlar titremez
     const { parts, params } = parseHash();
     let title = 'Ana Sayfa';
     $('#app').classList.toggle('sube-mode', isSubeUser());
@@ -1456,7 +1460,7 @@
     closeNav();
     if (window.YENILE) YENILE.cizildi();
   }
-  function rerender(keepLayers = false) { const y = window.scrollY; route({ keepLayers: keepLayers === true }); window.scrollTo(0, y); }
+  function rerender(keepLayers = false) { const y = window.scrollY; route({ keepLayers: keepLayers === true, yerinde: true }); window.scrollTo(0, y); }
   APP.rerender = rerender;
 
   /* ---------------- Genel olaylar ---------------- */

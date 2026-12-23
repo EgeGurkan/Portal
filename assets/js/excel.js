@@ -16,6 +16,7 @@
       { sheet: 'İnşaat_Projeler', ds: 'projeler', label: 'Projeler' },
       { sheet: 'İnşaat_ZamanÇizelgesi', parent: 'projeler', field: 'zaman', fk: 'proje_kodu', label: 'Proje zaman çizelgesi (tadilat programı)' },
       { sheet: 'İnşaat_Faturalar', ds: 'faturalar', label: 'Faturalar' },
+      { sheet: 'İnşaat_Faturaİçeriği', parent: 'faturalar', field: 'icerik', fk: 'fatura_no', label: 'Fatura içeriğindeki menkuller' },
     ] },
     { sheet: 'EmlakYönetimi', label: 'Emlak Yönetimi', tables: [
       { sheet: 'Emlak_Binalar', ds: 'binalar', label: 'Bina kartları' },
@@ -56,7 +57,7 @@
 
   /* ---------------- Alan kimlikleri ---------------- */
   const snake = (k) => String(k).replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/([A-Z])([A-Z][a-z])/g, '$1_$2').toLowerCase();
-  const ARR = { subeler: ['reklamlar'], binalar: ['katlar'], gayrimenkuller: ['malikler'], satinAlma: ['kalemler', 'tarihce'], gorevler: ['yorumlar'], projeler: ['zaman'] };
+  const ARR = { subeler: ['reklamlar'], binalar: ['katlar'], gayrimenkuller: ['malikler'], satinAlma: ['kalemler', 'tarihce'], gorevler: ['yorumlar'], projeler: ['zaman'], faturalar: ['icerik'] };
   const isoRe = /^\d{4}-\d{2}-\d{2}$/;
   // Sütunlar: şablon (deneme) verisindeki tüm alanlar + mevcut veride ek alanlar; boş tablolarda da başlık hazır gelir
   function fieldsOf(rows, skip = []) { const seen = new Set(); const out = []; rows.forEach((r) => Object.keys(r || {}).forEach((k) => { if (!seen.has(k) && !skip.includes(k) && !(Array.isArray(r[k]) && (r[k].length === 0 || typeof r[k][0] === 'object'))) { seen.add(k); out.push(k); } })); return out; }
@@ -69,7 +70,7 @@
     return fieldsOf([...(t.field === 'yorumlar' ? [{ by: '', text: '', tarih: '', saat: '' }] : []), ...kids(DB.DEMO), ...kids(src)]);
   }
   // Alan etiketi: önce o tablonun sütun adı, sonra diğer tablolardaki aynı alan, sonra sözlük, en son okunur hale getirilmiş kimlik
-  const LBL = { id: 'Kayıt No', binaId: 'Bina No', binaAdi: 'Bina Adı', il: 'İl', ilce: 'İlçe', adres: 'Adres', lat: 'Enlem', lng: 'Boylam', tip: 'Tip', kod: 'Kod', ad: 'Ad', aktif: 'Aktif', aciklama: 'Açıklama', tarih: 'Tarih', durum: 'Durum', sube: 'Şube', subeKod: 'Şube Kodu', subeAdi: 'Şube Adı', anaSube: 'Bağlı Olduğu Şube', kapanis: 'Kapanış Tarihi', acilis: 'Açılış Tarihi', sonTadilat: 'Son Tadilat Tarihi', kasaOdasi: 'Kasa Odası', kiralikKasa: 'Kiralık Kasa', kepenk: 'Kepenk', kursunGecirmezCam: 'Kurşun Geçirmez Cam', acilKacisKapisi: 'Acil Kaçış Kapısı', acilKacisPenceresi: 'Acil Kaçış Penceresi', sorumluInsaat: 'Sorumlu İnşaat Mühendisi', sorumluMekanik: 'Sorumlu Mekanik Mühendisi', sorumluElektrik: 'Sorumlu Elektrik Mühendisi', depremIvme: 'Deprem İvmesi', yapimYili: 'Yapım Yılı', ortakAlan: 'Ortak Alan (m²)', hedefBitis: 'Hedef Bitiş', oncelik: 'Öncelik', puan: 'Puan', sicil: 'Sicil', rol: 'Rol', disiplin: 'Disiplin', birim: 'Birim', ekip: 'Ekip', unvan: 'Unvan', eposta: 'E-posta', telefon: 'Telefon', metin: 'Not', sonTarih: 'Son Tarih', gonderen: 'Gönderen', alici: 'Alıcı' };
+  const LBL = { id: 'Kayıt No', icerik: 'Fatura İçeriği', birimFiyat: 'Birim Fiyat', gonderilen: 'Gönderilen Adet', yer: 'Gönderildiği Yer', faturaNo: 'Fatura No', binaId: 'Bina No', binaAdi: 'Bina Adı', il: 'İl', ilce: 'İlçe', adres: 'Adres', lat: 'Enlem', lng: 'Boylam', tip: 'Tip', kod: 'Kod', ad: 'Ad', aktif: 'Aktif', aciklama: 'Açıklama', tarih: 'Tarih', durum: 'Durum', sube: 'Şube', subeKod: 'Şube Kodu', subeAdi: 'Şube Adı', anaSube: 'Bağlı Olduğu Şube', kapanis: 'Kapanış Tarihi', acilis: 'Açılış Tarihi', sonTadilat: 'Son Tadilat Tarihi', kasaOdasi: 'Kasa Odası', kiralikKasa: 'Kiralık Kasa', kepenk: 'Kepenk', kursunGecirmezCam: 'Kurşun Geçirmez Cam', acilKacisKapisi: 'Acil Kaçış Kapısı', acilKacisPenceresi: 'Acil Kaçış Penceresi', sorumluInsaat: 'Sorumlu İnşaat Mühendisi', sorumluMekanik: 'Sorumlu Mekanik Mühendisi', sorumluElektrik: 'Sorumlu Elektrik Mühendisi', depremIvme: 'Deprem İvmesi', yapimYili: 'Yapım Yılı', ortakAlan: 'Ortak Alan (m²)', hedefBitis: 'Hedef Bitiş', oncelik: 'Öncelik', puan: 'Puan', sicil: 'Sicil', rol: 'Rol', disiplin: 'Disiplin', birim: 'Birim', ekip: 'Ekip', unvan: 'Unvan', eposta: 'E-posta', telefon: 'Telefon', metin: 'Not', sonTarih: 'Son Tarih', gonderen: 'Gönderen', alici: 'Alıcı' };
   const titleTr = (s) => s.split(' ').map((w) => (w ? w[0].toLocaleUpperCase('tr-TR') + w.slice(1) : w)).join(' ');
   const labelOf = (ds, k) => {
     const c = (PAGES.COLS[ds] || []).find((x) => x.key === k); if (c) return c.label;
