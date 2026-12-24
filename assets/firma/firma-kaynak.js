@@ -25,11 +25,13 @@
     cikis: () => iste('/oturum', { yontem: 'DELETE' }).catch(() => {}),
     gorevler: () => iste('/gorevler').then((j) => j.gorevler || []),
     gorev: (no) => iste(`/gorevler/${yol(no)}`),
+    kalemListesi: () => iste('/hakedis-kalemleri').then((j) => j.kalemler || []),
+    hakedis: (no, b) => iste(`/gorevler/${yol(no)}/hakedis`, { yontem: 'PUT', govde: b }).then((j) => j.kalemler || []),
     mesaj: (no, metin) => iste(`/gorevler/${yol(no)}/mesaj`, { yontem: 'POST', govde: { metin } }),
     dosya: (no, d) => iste(`/gorevler/${yol(no)}/dosya?ad=${yol(d.ad)}`, { yontem: 'POST', ham: new Blob([d.buf]), tur: d.mime }),
     dosyaAc: (no, id) => iste(`/gorevler/${yol(no)}/dosya/${yol(id)}`, { blob: true }),
-    gonder: (no, metin) => iste(`/gorevler/${yol(no)}/gonder`, { yontem: 'POST', govde: { metin: metin || '' } }),
+    gonder: (no, metin, toplam) => iste(`/gorevler/${yol(no)}/gonder`, { yontem: 'POST', govde: { metin: metin || '', ...(toplam == null ? {} : { toplam }) } }),
     // Yeni karar veya mesaj var mı: yalnızca bir damga sorulur, değiştiyse liste yenilenir
-    dinle: (cb) => { let damga = null; setInterval(async () => { if (document.hidden) return; try { const j = await iste('/damga'); if (damga !== null && j.damga !== damga) cb(); damga = j.damga; } catch (e) { if (e.kod === 401) cb(); } }, Math.max(15, AYAR.sunucu.yenileme || 30) * 1000); },
+    dinle: (cb) => { let damga = null; const bak = async () => { if (document.hidden) return; try { const j = await iste('/damga'); if (j.damga !== damga) cb(); damga = j.damga; } catch (e) { if (e.kod === 401) cb(); } }; setInterval(bak, Math.max(15, AYAR.sunucu.yenileme || 30) * 1000); document.addEventListener('visibilitychange', bak); }, // sekmeye dönünce beklemeden bakılır
   };
 })();

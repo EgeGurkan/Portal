@@ -103,9 +103,11 @@ flowchart LR
 
 ### Firma Ekranı ve Firma Dönüşleri
 
-- **Firma tarafı (`firma.html`):** Firma yalnızca kendisine atanmış görevleri görür; not, fotoğraf ve PDF ekler, işi tamamlayınca onaya gönderir. Kararı (onaylandı / düzeltme istendi) ve açıklamasını aynı ekranda görür. Telefon için tasarlanmıştır, açık ve koyu görünümü vardır.
+- **Firma tarafı (`firma.html`):** Firma yalnızca kendisine atanmış görevleri görür; hakedişini kalem kalem girer, not, fotoğraf ve PDF ekler, işi tamamlayınca onaya gönderir. Kararı (onaylandı / düzeltme istendi) ve açıklamasını aynı ekranda görür. Telefon için tasarlanmıştır, açık ve koyu görünümü vardır.
 - **Kurum tarafı:** Görev kartındaki *Firma Dönüşleri* sekmesinde yazışma ve dosyalar incelenir; *Görevi Onayla* veya *Düzeltme İste* ile karar verilir. Bekleyenler *Görevler › Firma Onayı Bekleyenler* listesinde ve bildirimlerdedir.
-- **Firmaya gösterilmeyenler:** Hakediş, değerlendirme, personel adları, yorumlar, ekler ve iç notlar, kontrol listesi, başka firmalar ve görevler. Görev başka firmaya yönlendirilince önceki firmanın erişimi kesilir, yeni firma önceki yazışmayı görmez.
+- **Hakediş tablosu:** Firma, görevin içindeki Excel benzeri tabloya hazır kalem (birim fiyat listesinden, yalnızca adet ve metraj girilir) veya elle kalem (bütün sütunlar) ekler. Tutar = adet × metraj × birim fiyat, metraj boşsa 1; toplam KDV hariçtir. Ok tuşları, Enter ve Tab ile gezilir, Excel'den kopyalanan satırlar yapıştırılır, yazılanlar kendiliğinden kaydedilir. Onaya gönderilince kilitlenir. Kurum aynı satırları görev kartının *Hakediş* sekmesinde görür, düzenler ve Excel'e aktarır; onaylanan toplam görevin hakediş tutarı olur.
+- **Birim Fiyat Listesi:** *Talep Yönetimi › Tanımlar ve Raporlar* altında hazır kalemler yönetilir; elinizdeki fiyat listesi Excel'den yüklenebilir. Bir kalem tek firmaya özel tanımlanırsa yalnızca o firma görür. Fiyat değişikliği gönderilmiş ve onaylanmış hakedişleri etkilemez.
+- **Firmaya gösterilmeyenler:** Kurumun hakediş tutarı alanı, başka firmaların fiyatları, değerlendirme, personel adları, yorumlar, ekler ve iç notlar, kontrol listesi, başka firmalar ve görevler. Görev başka firmaya yönlendirilince önceki firmanın erişimi kesilir, yeni firma önceki yazışmayı ve hakediş kalemlerini görmez.
 - **Dosya güvenliği:** Yalnızca fotoğraf ve PDF kabul edilir; tür uzantıya göre değil içeriğe göre belirlenir. Fotoğraf yeniden kaydedilir, konum bilgisi silinir. Çalışan kod içeren PDF kabul edilmez.
 - **Önemli:** Bu depodaki sürümde firma ekranı bir sunumdur; giriş doğrulanmaz ve kayıtlar tarayıcıdadır. Dış firmaların kullanımı için yetkinin sunucuda denetlendiği kurulum gerekir (`assets/js/ayar.js` › `kaynak: 'sunucu'`).
 
@@ -221,6 +223,8 @@ flowchart LR
 | `assets/css/glass.css` | Cam görünüm katmanı |
 | `firma.html`, `assets/firma/` | Dış firma ekranı (kurum içi portaldan bağımsız) |
 | `assets/js/firma-donus.js`, `dosya.js` | Firma dönüşlerinin kurum tarafı, güvenli dosya hazırlığı |
+| `assets/js/hakedis.js`, `assets/css/hakedis.css` | Hakediş tablosu: firma ekranı ve kurum tarafı ortak kullanır |
+| `assets/js/hakedis-kurum.js` | Görev kartındaki Hakediş sekmesi ve birim fiyat listesi |
 | `assets/demo/` | Örnek veri ve hızlı görünümler; tek başına kaldırılabilir ([OKUBENI](assets/demo/OKUBENI.md)) |
 | `araclar/demo-kaldir.py` | Demo bölümünü kaldıran komut |
 | `assets/js/ayar.js` | Veri kaynağı seçimi: yerel veya sunucu |

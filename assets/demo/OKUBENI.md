@@ -5,6 +5,7 @@ Portalın sunum için kullanılan her şeyi bu klasördedir. Klasör silindiğin
 | Dosya | İçeriği |
 |---|---|
 | `demo-veri.js` | Örnek kayıtlar (kişi, firma ve tesis adları kurgusaldır) |
+| `demo-kalem.js` | Örnek birim fiyat listesi ve örnek hakediş satırları (fiyatlar uydurmadır) |
 | `demo-gorunum.js` | Hızlı görünümler (Çalışan, Yönetici, Talep Sahibi, Firma), kullanıcı değiştirme, "Deneme Verisi Oluştur" düğmesi, şifresiz sunum girişi |
 | `demo-firma.js` | Firma ekranını bu tarayıcıdaki örnek kayıtlarla çalıştıran sunum kaynağı |
 

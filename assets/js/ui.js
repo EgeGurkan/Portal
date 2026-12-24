@@ -92,8 +92,9 @@
   const fmtDate = (v) => { if (!v) return ''; const s = String(v); const m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s); return m ? `${m[3].padStart(2, '0')}.${m[2].padStart(2, '0')}.${m[1]}` : esc(s); };
   // Biçimleyiciler bir kez kurulur: binlerce hücrede her seferinde yeniden kurmak listeleri yavaşlatır
   const SAYI = {}; const sayiB = (dec) => SAYI[dec] || (SAYI[dec] = new Intl.NumberFormat('tr-TR', dec === 't' ? {} : { minimumFractionDigits: dec, maximumFractionDigits: dec }));
-  const fmtNum = (v, dec = 2) => (v == null || v === '' ? '' : sayiB(dec).format(Number(v)));
-  const fmtInt = (v) => (v == null || v === '' ? '' : sayiB('t').format(Number(v)));
+  const sayiYaz = (v, dec) => { const n = v == null || v === '' ? '' : Number(v); return n === '' ? '' : Number.isNaN(n) ? '—' : sayiB(dec).format(n); }; // sayı olmayan değer ekranda "NaN" olarak görünmez
+  const fmtNum = (v, dec = 2) => sayiYaz(v, dec);
+  const fmtInt = (v) => sayiYaz(v, 't');
   const fmtMoney = (v) => (v == null || v === '' ? '' : `${fmtNum(v, 2)} ₺`);
   const fmtCompact = (v) => { const a = Math.abs(v); if (a >= 1e9) return `${+(v / 1e9).toFixed(1)} Mr`; if (a >= 1e6) return `${+(v / 1e6).toFixed(1)} Mn`; if (a >= 1e3) return `${+(v / 1e3).toFixed(a >= 1e5 ? 0 : 1)} B`; return String(Math.round(v)); };
   const daysBetween = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);

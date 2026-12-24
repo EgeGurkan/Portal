@@ -98,7 +98,7 @@
   new MutationObserver(() => { if (!sayT) sayT = setTimeout(rozetler, 60); }).observe(document.documentElement, { childList: true, subtree: true });
 
   /* ---------------- Basılı tutarak onay (silme pencereleri) ----------------
-     Fare veya parmakla basılı tutulunca düğmenin içi aşağıdan yukarı sıvı gibi dolar; dolunca damlalara ayrılıp işlem yapılır.
+     Fare veya parmakla basılı tutulunca düğmenin içi aşağıdan yukarı sıvı gibi dolar; dolunca küçük bir halka ve damla iziyle işlem yapılır.
      Erken bırakılırsa sıvı çalkalanarak geri iner. Klavye (Enter / Boşluk) hemen onaylar. Animasyonlar azaltıldıysa düz dolum gösterilir. */
   H.basiliTut = (b, tamam) => {
     const SURE = 650; let t = 0, bas = 0, tutuyor = false, bitti = false, raf = 0, son = 0, faz = 0, dolu = 0, hiz = 0, es = 0, eh = 0;
@@ -122,10 +122,10 @@
     }
     const kare = (z) => {
       raf = 0; if (!b.isConnected) return; const dt = Math.min(0.045, Math.max(0.001, (z - son) / 1000)); son = z; faz += dt * (tutuyor ? 11 : 8);
-      if (tutuyor) { const u = Math.min(1, (performance.now() - bas) / SURE); const y = u * u * (3 - 2 * u) * 0.35 + u * 0.65; hiz = (y - dolu) / dt; dolu = y; } else { hiz += (-120 * dolu - 12 * hiz) * dt; dolu += hiz * dt; if (dolu < 0) { dolu = 0; hiz *= -0.35; } }
+      if (bitti) { dolu = 1; hiz = 0; } else if (tutuyor) { const u = Math.min(1, (performance.now() - bas) / SURE); const y = u * u * (3 - 2 * u) * 0.35 + u * 0.65; hiz = (y - dolu) / dt; dolu = y; } else { hiz += (-120 * dolu - 12 * hiz) * dt; dolu += hiz * dt; if (dolu < 0) { dolu = 0; hiz *= -0.35; } }
       const hedef = tutuyor ? 0.05 * dolu + 0.012 * Math.sin(faz * 1.9) * dolu : 0; for (let i = 0; i < 4; i++) { eh += (-420 * (es - hedef) - 20 * eh) * (dt / 4); es += eh * (dt / 4); }
       if (!RM.matches) b.style.transform = `scale(${(1 + es).toFixed(4)}, ${(1 - es * 0.62).toFixed(4)})`; ciz();
-      if (tutuyor || dolu > 0.004 || Math.abs(hiz) > 0.06 || Math.abs(es) > 0.0008 || Math.abs(eh) > 0.02) raf = requestAnimationFrame(kare); else { dolu = 0; hiz = 0; es = 0; eh = 0; b.style.transform = ''; ciz(); }
+      if (tutuyor || (dolu > 0.004 && !bitti) || Math.abs(hiz) > 0.06 || Math.abs(es) > 0.0008 || Math.abs(eh) > 0.02) raf = requestAnimationFrame(kare); else { if (!bitti) dolu = 0; hiz = 0; es = 0; eh = 0; b.style.transform = ''; ciz(); }
     };
     const calis = () => { if (!raf) { son = performance.now(); raf = requestAnimationFrame(kare); } };
     const birak = (erken) => { if (!tutuyor) return; tutuyor = false; clearTimeout(t); t = 0; b.classList.remove('doluyor'); calis(); if (bitti) return; if (erken) ipucuYaz('Biraz daha basılı tutun', 1800, true); else ipucuYaz(''); };
@@ -137,17 +137,14 @@
     b.addEventListener('contextmenu', (e) => e.preventDefault());
     b.addEventListener('click', (e) => { if (e.detail === 0 && !bitti) { bitti = true; tamam(); } });
   };
-  // Dolan düğme damlalara ayrılır: pencere kapansa da damlalar ekranda düşüp kaybolur
+  // Dolan düğmenin yerinde hafif bir halka ve birkaç küçük damla kalıp hemen kaybolur. Yalnızca transform ve opacity değişir: hareketi
+  // ekran kartı yürütür, o sırada sayfa yeniden çizilse de takılmaz. Son karede görünmez olduğu için geç silinse de ekranda iz kalmaz.
   function damlalar(b) {
-    const r = b.getBoundingClientRect(); if (!r.width) return; const P = 96, o = Math.min(2, window.devicePixelRatio || 1), W = r.width + P * 2, Y = r.height + P * 2; const c = document.createElement('canvas'); c.className = 'tut-damla'; c.setAttribute('aria-hidden', 'true'); c.width = W * o; c.height = Y * o; Object.assign(c.style, { left: `${r.left - P}px`, top: `${r.top - P}px`, width: `${W}px`, height: `${Y}px` }); document.body.appendChild(c);
-    const g = c.getContext('2d'); g.scale(o, o); const cx = W / 2, cy = Y / 2; const D = Array.from({ length: 18 }, (_, i) => { const a = (i / 18) * Math.PI * 2 + (i % 2) * 0.17; const v = 90 + ((i * 53) % 90); return { x: cx + Math.cos(a) * r.width * 0.46, y: cy + Math.sin(a) * r.height * 0.42, vx: Math.cos(a) * v * 1.25, vy: Math.sin(a) * v - 70, r: 2.2 + ((i * 7) % 10) * 0.42, om: 0.44 + ((i * 3) % 7) * 0.05, c: i % 3 ? '#b4232a' : '#8f1220' }; });
-    const t0 = performance.now(); let son = t0; const adim = (z) => {
-      const t = (z - t0) / 1000, dt = Math.min(0.04, (z - son) / 1000); son = z; g.clearRect(0, 0, W, Y); let canli = false;
-      if (t < 0.34) { const u = t / 0.34, s = 1 + u * 0.34; g.save(); g.translate(cx, cy); g.scale(s, s + u * 0.12); g.beginPath(); if (g.roundRect) g.roundRect(-r.width / 2, -r.height / 2, r.width, r.height, r.height / 2); g.strokeStyle = `rgba(180, 35, 42, ${(0.55 * (1 - u)).toFixed(3)})`; g.lineWidth = 3 * (1 - u) + 0.4; g.stroke(); g.restore(); canli = true; }
-      D.forEach((d) => { if (t >= d.om) return; canli = true; d.vy += 560 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.vx *= 1 - 1.6 * dt; const u = 1 - t / d.om, h = Math.hypot(d.vx, d.vy), uz = 1 + Math.min(0.7, h / 480); g.save(); g.translate(d.x, d.y); g.rotate(Math.atan2(d.vy, d.vx)); g.scale(uz, 1 / Math.sqrt(uz)); g.beginPath(); g.arc(0, 0, Math.max(0.1, d.r * Math.sqrt(u)), 0, 7); g.fillStyle = d.c; g.fill(); g.beginPath(); g.arc(-d.r * 0.25, -d.r * 0.3, Math.max(0.05, d.r * 0.26 * u), 0, 7); g.fillStyle = 'rgba(255, 255, 255, .55)'; g.fill(); g.restore(); });
-      if (canli) requestAnimationFrame(adim); else c.remove();
-    };
-    requestAnimationFrame(adim); setTimeout(() => c.remove(), 1600); // yavaşlatılmış sekmede de kalıntı kalmaz
+    const r = b.getBoundingClientRect(); if (!r.width || !b.animate) return; const k = document.createElement('div'); k.className = 'tut-damla'; k.setAttribute('aria-hidden', 'true'); Object.assign(k.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px` });
+    const h = document.createElement('i'); h.className = 'hale'; const D = Array.from({ length: 6 }, (_, n) => { const a = (n / 6) * Math.PI * 2 + 0.35; const e = document.createElement('i'); e.style.left = `${(50 + Math.cos(a) * 46).toFixed(1)}%`; e.style.top = `${(50 + Math.sin(a) * 44).toFixed(1)}%`; return [e, Math.cos(a) * 11, Math.sin(a) * 9]; });
+    k.append(h, ...D.map((x) => x[0])); document.body.appendChild(k); const s = { duration: 260, easing: 'cubic-bezier(.2, .7, .3, 1)', fill: 'forwards' };
+    h.animate([{ transform: 'scale(1)', opacity: 0.3 }, { transform: 'scale(1.05, 1.16)', opacity: 0 }], s); D.forEach(([e, x, y]) => e.animate([{ transform: 'scale(1)', opacity: 0.7 }, { transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(.35)`, opacity: 0 }], s));
+    setTimeout(() => k.remove(), 340);
   }
 
   /* ---------------- Tema değişimi: düğmeden yayılan daire ---------------- */

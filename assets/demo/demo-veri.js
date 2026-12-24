@@ -251,7 +251,7 @@
       gorevler.push({
         gorevNo: `BO-${Y}-G${(gCur -= ri(1, 3))}`, tarih: t.tarih, statu, tur: t.tur, gorevli: `${person()} (${firma.split(' ')[0]})`, servis: t.sube, firma, isEmriSahibi: sahip,
         istenenBaslangic: t.tarih, baslangic: iso(bas), hedef: iso(hedef), tamamlanma: iso(tam && tam > TODAY ? TODAY : tam), hakedis: ['Kapalı', 'Faturalandı', 'Görev Onayda'].includes(statu) ? rf(800, 45000) : 0,
-        aciklama: ['Kapalı', 'Faturalandı', 'Görev Onayda'].includes(statu) ? pick(['Servis ve hakkediş tamamlandı', 'Parça değişimi yapıldı', 'Arıza giderildi', 'Kontrol edildi, sorun yok']) : '',
+        aciklama: ['Kapalı', 'Faturalandı', 'Görev Onayda'].includes(statu) ? pick(['Servis ve hakediş tamamlandı', 'Parça değişimi yapıldı', 'Arıza giderildi', 'Kontrol edildi, sorun yok']) : '',
         faturaIsleme: statu === 'Faturalandı' ? 'Evet' : 'Hayır', degerlendirme: statu === 'Kapalı' || statu === 'Faturalandı' ? pick(['Açık', 'Değerlendirildi', 'Değerlendirildi']) : 'Açık',
         isEmriNo: e.isEmriNo, talepNo: t.talepNo, kategori: kat, konu: t.konu, oncelik: t.oncelik, igyb: chance(0.3), puan: statu === 'Kapalı' || statu === 'Faturalandı' ? ri(2, 5) : null,
       });
@@ -563,16 +563,18 @@
     const sec = (f) => gorevler.find((g) => g.isEmriSahibi === ME.ad && !g.ornek && f(g)) || gorevler.find((g) => !g.ornek && f(g)); const ornekler = [];
     const al = (f) => { const g = sec(f); if (g) { g.ornek = 1; ornekler.push(g); firmaVer(g, A); } return g; };
     const o1 = al((g) => g.statu === 'Görev Onayda' && g.tarih <= ago(5)); // firma tamamladı, onay bekliyor
-    if (o1) { o1.tamamlanma = ago(1); o1.firmaDurum = 'Onay Bekliyor'; o1.firmaGonderim = an(1, 16, 40); yaz(o1, { yon: 'kurum', metin: 'Şubeye mesai saatlerinde gidebilirsiniz. İş bitiminde fotoğraf ekleyin.', zaman: an(4, 10, 15) }); yaz(o1, { metin: 'Arıza giderildi, çalışır durumda teslim edildi.', zaman: an(1, 16, 31), okundu: '' }); yaz(o1, { tur: 'dosya', ad: 'is-bitimi.jpg', mime: 'image/jpeg', zaman: an(1, 16, 34) }); yaz(o1, { tur: 'karar', karar: 'gonderildi', zaman: o1.firmaGonderim }); }
+    const hak = (g, no, gonderildi) => { g.hakedisKalem = DEMO_KALEM.ornek(no, g.kategori); if (gonderildi) g.hakedis = HAKEDIS.toplam(g.hakedisKalem); };
+    if (o1) { hak(o1, 'a', true); o1.tamamlanma = ago(1); o1.firmaDurum = 'Onay Bekliyor'; o1.firmaGonderim = an(1, 16, 40); yaz(o1, { yon: 'kurum', metin: 'Şubeye mesai saatlerinde gidebilirsiniz. İş bitiminde fotoğraf ekleyin.', zaman: an(4, 10, 15) }); yaz(o1, { metin: 'Arıza giderildi, çalışır durumda teslim edildi.', zaman: an(1, 16, 31), okundu: '' }); yaz(o1, { tur: 'dosya', ad: 'is-bitimi.jpg', mime: 'image/jpeg', zaman: an(1, 16, 34) }); yaz(o1, { tur: 'karar', karar: 'gonderildi', zaman: o1.firmaGonderim }); }
     const o2 = al((g) => g.statu === 'Açık' && g.firma === A.ad && g.tarih <= ago(3)); // düzeltme istendi
-    if (o2) { o2.firmaDurum = 'Düzeltme İstendi'; o2.firmaKarar = an(0, 9, 10); yaz(o2, { metin: 'İlk müdahale yapıldı.', zaman: an(2, 15, 5), okundu: an(1, 9, 0) }); yaz(o2, { tur: 'karar', karar: 'gonderildi', zaman: an(2, 15, 6), okundu: an(1, 9, 0) }); yaz(o2, { yon: 'kurum', tur: 'karar', karar: 'duzeltme', metin: 'Sorun aynı gün tekrar etti. Yeniden kontrol edip iş bitimi fotoğrafı ekleyin.', zaman: o2.firmaKarar, okundu: '' }); }
+    if (o2) { hak(o2, 'b', false); o2.firmaDurum = 'Düzeltme İstendi'; o2.firmaKarar = an(0, 9, 10); yaz(o2, { metin: 'İlk müdahale yapıldı.', zaman: an(2, 15, 5), okundu: an(1, 9, 0) }); yaz(o2, { tur: 'karar', karar: 'gonderildi', zaman: an(2, 15, 6), okundu: an(1, 9, 0) }); yaz(o2, { yon: 'kurum', tur: 'karar', karar: 'duzeltme', metin: 'Sorun aynı gün tekrar etti. Yeniden kontrol edip iş bitimi fotoğrafı ekleyin.', zaman: o2.firmaKarar, okundu: '' }); }
     const o3 = al((g) => g.statu === 'Kapalı' && g.tamamlanma && g.tamamlanma >= ago(120)); // onaylandı
-    if (o3) { o3.firmaDurum = 'Onaylandı'; o3.firmaGonderim = `${o3.tamamlanma}T12:20:00.000Z`; o3.firmaKarar = `${o3.tamamlanma}T13:05:00.000Z`; yaz(o3, { metin: 'İş tamamlandı, alan temizlendi.', zaman: `${o3.tamamlanma}T12:10:00.000Z`, okundu: o3.firmaKarar }); yaz(o3, { tur: 'karar', karar: 'gonderildi', zaman: o3.firmaGonderim, okundu: o3.firmaKarar }); yaz(o3, { yon: 'kurum', tur: 'karar', karar: 'onaylandi', metin: 'Elinize sağlık.', zaman: o3.firmaKarar }); }
+    if (o3) { hak(o3, 'c', true); o3.firmaDurum = 'Onaylandı'; o3.firmaGonderim = `${o3.tamamlanma}T12:20:00.000Z`; o3.firmaKarar = `${o3.tamamlanma}T13:05:00.000Z`; yaz(o3, { metin: 'İş tamamlandı, alan temizlendi.', zaman: `${o3.tamamlanma}T12:10:00.000Z`, okundu: o3.firmaKarar }); yaz(o3, { tur: 'karar', karar: 'gonderildi', zaman: o3.firmaGonderim, okundu: o3.firmaKarar }); yaz(o3, { yon: 'kurum', tur: 'karar', karar: 'onaylandi', metin: 'Elinize sağlık.', zaman: o3.firmaKarar }); }
     const o4 = al((g) => g.statu === 'Açık' && g.firma === A.ad && g.tarih < ago(0)); // yapılacak, kurum notu var
     if (o4) yaz(o4, { yon: 'kurum', metin: 'Giriş için şube müdürüne haber verin. Yedek parça gerekirse önce bu ekrandan yazın.', zaman: an(0, 8, 30), okundu: '' });
     ornekler.forEach((g) => { delete g.ornek; }); gorevler.forEach((g) => { const f = firmalar.find((x) => x.ad === g.firma); if (f) g.firmaId = f.id; });
     const ekler = []; // kayıtlara eklenen notlar ve ek dokümanlar (dosya içerikleri IndexedDB'de)
-    return { kullanicilar, ekler, sabitKiymet, yangin, menkuller, yetkiTalepleri, notlar, atolyeler, degisiklikler, binalar, subeler, gayrimenkuller, bolumler, projeler, faturalar, talepler, isEmirleri, gorevler, firmalar, firmaMesaj, satinAlma, dask, vergi, tedarikciler, tasinmaz, reklam, lokasyon, beyanlar };
+    const birimFiyatlar = DEMO_KALEM.liste.map((x) => ({ ...x }));
+    return { kullanicilar, ekler, sabitKiymet, yangin, menkuller, yetkiTalepleri, notlar, atolyeler, degisiklikler, binalar, subeler, gayrimenkuller, bolumler, projeler, faturalar, talepler, isEmirleri, gorevler, firmalar, birimFiyatlar, firmaMesaj, satinAlma, dask, vergi, tedarikciler, tasinmaz, reklam, lokasyon, beyanlar };
   }
 
   const D = window.DEMO = { KISI, ADRES };

@@ -3,12 +3,12 @@
    - Veriler zaten tarayıcıda (IndexedDB) tutulduğu için çevrimdışı düzenlemeler kaybolmaz.
    - Dış servisler (deprem, hava durumu, harita karoları) önbelleğe alınmaz; bağlantı gelince yeniden denenir.
    Sürüm değişince eski önbellek silinir. */
-const VERSION = 'ip-2.44.0';
+const VERSION = 'ip-2.45.0';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest',
-  'assets/css/yazi.css', 'assets/css/app.css', 'assets/css/glass.css', 'assets/css/liquid.css', 'assets/css/hareket.css',
-  'assets/js/ilk.js', 'assets/js/ayar.js', 'assets/js/sema.js', 'assets/js/depo.js', 'assets/js/kaynak-sunucu.js', 'assets/js/data.js', 'assets/js/ui.js', 'assets/js/ses.js', 'assets/js/oturum.js', 'assets/js/yetki.js', 'assets/js/kilit.js', 'assets/js/ekler.js', 'assets/js/yangin.js', 'assets/js/gantt.js', 'assets/js/dosya.js', 'assets/js/firma-donus.js', 'assets/js/pages.js', 'assets/js/afet.js', 'assets/js/rapor.js', 'assets/js/tadilat.js', 'assets/js/perf.js', 'assets/js/menkul.js', 'assets/js/excel.js', 'assets/js/excel-worker.js', 'assets/js/kurallar.js', 'assets/js/atolye.js', 'assets/js/asistan.js', 'assets/js/uyari.js', 'assets/js/yenile.js', 'assets/js/kimlik.js', 'assets/js/giris.js', 'assets/js/app.js', 'assets/js/hareket.js', 'assets/js/liquid.js', 'assets/js/arkaplan.js',
-  /* DEMO */ 'assets/demo/demo-veri.js', 'assets/demo/demo-gorunum.js', /* /DEMO */
+  'assets/css/yazi.css', 'assets/css/app.css', 'assets/css/glass.css', 'assets/css/liquid.css', 'assets/css/hareket.css', 'assets/css/hakedis.css',
+  'assets/js/ilk.js', 'assets/js/ayar.js', 'assets/js/sema.js', 'assets/js/depo.js', 'assets/js/kaynak-sunucu.js', 'assets/js/data.js', 'assets/js/ui.js', 'assets/js/ses.js', 'assets/js/oturum.js', 'assets/js/yetki.js', 'assets/js/kilit.js', 'assets/js/ekler.js', 'assets/js/yangin.js', 'assets/js/gantt.js', 'assets/js/dosya.js', 'assets/js/hakedis.js', 'assets/js/firma-donus.js', 'assets/js/hakedis-kurum.js', 'assets/js/pages.js', 'assets/js/afet.js', 'assets/js/rapor.js', 'assets/js/tadilat.js', 'assets/js/perf.js', 'assets/js/menkul.js', 'assets/js/excel.js', 'assets/js/excel-worker.js', 'assets/js/kurallar.js', 'assets/js/atolye.js', 'assets/js/asistan.js', 'assets/js/uyari.js', 'assets/js/yenile.js', 'assets/js/kimlik.js', 'assets/js/giris.js', 'assets/js/app.js', 'assets/js/hareket.js', 'assets/js/liquid.js', 'assets/js/arkaplan.js',
+  /* DEMO */ 'assets/demo/demo-kalem.js', 'assets/demo/demo-veri.js', 'assets/demo/demo-gorunum.js', /* /DEMO */
   'assets/fonts/inter-latin.woff2', 'assets/fonts/inter-latin-ext.woff2', 'assets/fonts/lexend-latin.woff2', 'assets/fonts/lexend-latin-ext.woff2',
   'assets/vendor/xlsx.full.min.js', 'assets/vendor/leaflet.min.js', 'assets/vendor/leaflet.min.css', 'assets/icon.svg', 'assets/icon-192.png', 'assets/icon-512.png',
 ];

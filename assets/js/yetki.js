@@ -19,10 +19,10 @@
     { id: 'satinalma', l: 'Satın Alma Formu', d: 'Kibele satın alma talebi oluşturma ve kalem listesi yükleme', ic: 'cart' },
     { id: 'tedarikci', l: 'Yeni Tedarikçi Ekleme', d: 'Satın alma tedarikçi listesine yeni tedarikçi ekleme ve Excel ile içe aktarma', ic: 'truck' },
     { id: 'talep', l: 'İş Emri ve Görev İşlemleri', d: 'Firmaya görev atama, görev onayı, hakediş ve talep kapatma', ic: 'wrench' },
-    { id: 'firma', l: 'Yeni Firma Ekleme', d: 'Görev atanabilen firmalara (Firmalar ve İş Yükü) yeni firma ekleme ve Excel ile içe aktarma', ic: 'truck' },
+    { id: 'firma', l: 'Firma ve Birim Fiyat Ekleme', d: 'Görev atanabilen firmalara yeni firma, birim fiyat listesine yeni hakediş kalemi ekleme ve Excel ile içe aktarma', ic: 'truck' },
   ];
   const AREA = Object.fromEntries(AREAS.map((a) => [a.id, a]));
-  const DS_AREA = { firmaMesaj: 'talep', gayrimenkuller: 'gayrimenkul', dask: 'gayrimenkul', vergi: 'gayrimenkul', tasinmaz: 'gayrimenkul', bolumler: 'gayrimenkul', beyanlar: 'gayrimenkul', binalar: 'binaSube', subeler: 'binaSube', reklam: 'binaSube', lokasyon: 'binaSube', projeler: 'insaat', faturalar: 'fatura', satinAlma: 'satinalma', tedarikciler: 'tedarikci', talepler: 'talep', isEmirleri: 'talep', gorevler: 'talep', firmalar: 'firma', yangin: 'binaSube', sabitKiymet: 'binaSube', menkuller: 'binaSube' };
+  const DS_AREA = { firmaMesaj: 'talep', gayrimenkuller: 'gayrimenkul', dask: 'gayrimenkul', vergi: 'gayrimenkul', tasinmaz: 'gayrimenkul', bolumler: 'gayrimenkul', beyanlar: 'gayrimenkul', binalar: 'binaSube', subeler: 'binaSube', reklam: 'binaSube', lokasyon: 'binaSube', projeler: 'insaat', faturalar: 'fatura', satinAlma: 'satinalma', tedarikciler: 'tedarikci', talepler: 'talep', isEmirleri: 'talep', gorevler: 'talep', firmalar: 'firma', birimFiyatlar: 'firma', yangin: 'binaSube', sabitKiymet: 'binaSube', menkuller: 'binaSube' };
   Y.AREAS = AREAS; Y.AREA = AREA; Y.DS_AREA = DS_AREA;
 
   const isAdminRole = (u) => !!u && DB.YONETICI_ROLLER.includes(u.rol);

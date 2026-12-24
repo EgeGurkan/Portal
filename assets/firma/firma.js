@@ -32,23 +32,25 @@
   const tarih = (v) => (v ? String(v).slice(0, 10).split('-').reverse().join('.') : '—'); const zaman = (v) => (v ? new Date(v).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
   // Tamamı büyük harfle kayıtlı il, ilçe ve birim adları okunur yazılır
   const okunur = (s) => { const t = String(s || ''); return t.length > 2 && t === t.toLocaleUpperCase('tr-TR') && /[A-ZÇĞİÖŞÜ]{3}/.test(t) ? t.toLocaleLowerCase('tr-TR').replace(/(^|[\s/(-])(\S)/g, (_, a, b) => a + b.toLocaleUpperCase('tr-TR')) : t; };
+  // Uzun "İlçe/İl Şubesi" adları kelimenin ortasından değil, bölü işaretinden sonra alt satıra geçer
+  const bolunur = (s) => String(s || '').split('/').flatMap((x, i) => (i ? ['/', document.createElement('wbr'), x] : [x]));
   const sade = (s) => String(s || '').toLocaleLowerCase('tr-TR').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i');
   let bildirimZ = 0;
   function bildir(m, tur) { let b = document.querySelector('.bildirim'); if (!b) { b = h('div.bildirim', { role: 'status', 'aria-live': 'polite' }); document.body.append(b); } b.className = `bildirim acik${tur ? ` ${tur}` : ''}`; b.replaceChildren(ikon(tur === 'hata' ? 'uyari' : 'tamam'), h('span', null, m)); clearTimeout(bildirimZ); bildirimZ = setTimeout(() => b.classList.remove('acik'), tur === 'hata' ? 7000 : 3800); }
   // Pencere: tarayıcının kendi iletişim kutusu (odak ve Esc hazır)
-  function pencere(sinif, ic, kapaninca) { const d = h(`dialog.${sinif}`); d.append(...[].concat(ic(() => d.close()))); d.addEventListener('close', () => { d.remove(); if (kapaninca) kapaninca(); }); d.addEventListener('click', (e) => { if (e.target === d) d.close(); }); document.body.append(d); d.showModal(); return d; }
+  function pencere(sinif, ic, kapaninca) { const d = h(`dialog.${sinif}`); d.append(...[].concat(ic(() => d.close())).flat()); d.addEventListener('close', () => { d.remove(); if (kapaninca) kapaninca(); }); d.addEventListener('click', (e) => { if (e.target === d) d.close(); }); document.body.append(d); d.showModal(); return d; }
 
   /* ---------------- Tema ---------------- */
   const mq = matchMedia('(prefers-color-scheme: dark)'); const temaOku = () => { try { return localStorage.getItem('if.tema') || ''; } catch (e) { return ''; } }; const koyu = () => (temaOku() || (mq.matches ? 'koyu' : 'acik')) === 'koyu';
   const temaYaz = () => { document.documentElement.dataset.tema = koyu() ? 'koyu' : 'acik'; document.querySelectorAll('[data-tema-d]').forEach((b) => b.replaceChildren(ikon(koyu() ? 'gunes' : 'ay'))); };
-  const temaDugme = () => h('button.dg-ikon', { type: 'button', 'data-tema-d': true, title: 'Açık / koyu görünüm', 'aria-label': 'Açık / koyu görünüm', onclick: () => { try { localStorage.setItem('if.tema', koyu() ? 'acik' : 'koyu'); } catch (e) { /* yok say */ } temaYaz(); } });
+  const temaDugme = () => h('button.dg-ikon', { type: 'button', 'data-tema-d': true, title: 'Açık / Koyu Görünüm', 'aria-label': 'Açık / Koyu Görünüm', onclick: () => { try { localStorage.setItem('if.tema', koyu() ? 'acik' : 'koyu'); } catch (e) { /* yok say */ } temaYaz(); } });
   mq.addEventListener('change', temaYaz); temaYaz();
 
   /* ---------------- Oturum ---------------- */
   let ben = null, liste = [], acik = null, suzgec = 'acik', aranan = '', kac = 30, sonHareket = Date.now(), uyariP = null;
   const isle = async (fn, dugme) => { if (dugme) { if (dugme.getAttribute('aria-busy')) return undefined; dugme.setAttribute('aria-busy', 'true'); } try { return await fn(); } catch (e) { if (e.kod === 401 && ben) { kapat(e.message); return undefined; } bildir(e.message || 'İşlem tamamlanamadı', 'hata'); return undefined; } finally { if (dugme) dugme.removeAttribute('aria-busy'); } };
   function kapat(mesaj) { ben = null; liste = []; acik = null; aranan = ''; suzgec = 'acik'; document.querySelectorAll('dialog').forEach((d) => d.close()); history.replaceState(null, '', location.pathname); girisEkrani(mesaj); }
-  async function cikis(mesaj) { try { await K.cikis(); } catch (e) { /* yok say */ } kapat(mesaj); }
+  async function cikis(mesaj) { if (acik && acik.hakedis.dolu()) await acik.hakedis.kaydet(); try { await K.cikis(); } catch (e) { /* yok say */ } kapat(mesaj); }
   ['pointerdown', 'keydown', 'touchstart', 'scroll'].forEach((o) => window.addEventListener(o, () => { sonHareket = Date.now(); }, { passive: true, capture: true }));
   setInterval(() => {
     if (!ben) return; const g = (Date.now() - sonHareket) / 60000; if (g >= BOSTA) { cikis(`${BOSTA} dakika işlem yapılmadığı için oturumunuz kapatıldı.`); return; }
@@ -64,7 +66,7 @@
       K.giris({ kullanici: ku.value.trim(), sifre: si.value, kod: koA.hidden ? '' : ko.value.trim() }).then((o) => { if (o.kodGerekli) { koA.hidden = false; ko.focus(); return; } si.value = ''; ben = o; sonHareket = Date.now(); anaEkran(); }).catch((er) => { goster(er.message || 'Giriş yapılamadı.'); (koA.hidden ? si : ko).select(); }).finally(() => de.removeAttribute('aria-busy'));
     } }, h('h1', null, 'Firma Girişi'), h('p.alt', null, 'Size atanan görevleri görüntüleyin, yaptığınız işi not ve fotoğrafla bildirin.'), h('div.alan', null, h('label', { htmlFor: 'ku' }, 'Kullanıcı'), h('div.gir', null, ikon('kisi'), ku)), h('div.alan', null, h('label', { htmlFor: 'si' }, 'Şifre'), h('div.gir', null, ikon('kilit'), si)), koA, hata, de,
     h('button.dg-yazi', { type: 'button', onclick: () => isle(async () => { if (!ku.value.trim()) { goster('Önce kullanıcı adınızı yazın.'); ku.focus(); return; } bildir(await K.sifirla(ku.value.trim())); }) }, 'Şifremi unuttum'), K.not() && h('p.bilgi', null, ikon('bilgi'), h('span', null, K.not())));
-    kok.replaceChildren(h('main.giris', null, h('div.giris-ust', null, marka(), h('div', null, K.demo && h('button.dg-ikon', { type: 'button', title: 'Portala dön', 'aria-label': 'Portala dön', onclick: portala }, ikon('kurum')), temaDugme())), form)); temaYaz(); if (kullanici) ku.value = kullanici; (kullanici ? si : ku).focus({ preventScroll: true }); if (iyi) bildir(iyi);
+    kok.replaceChildren(h('main.giris', null, h('div.giris-ust', null, marka(), h('div', null, K.demo && h('button.dg-ikon', { type: 'button', title: 'Portala Dön', 'aria-label': 'Portala Dön', onclick: portala }, ikon('kurum')), temaDugme())), form)); temaYaz(); if (kullanici) ku.value = kullanici; (kullanici ? si : ku).focus({ preventScroll: true }); if (iyi) bildir(iyi);
   }
   // Davet bağlantısıyla gelen kullanıcı kendi şifresini belirler; ardından doğrulama uygulaması tanıtılır
   function parolaEkrani(jeton) {
@@ -73,7 +75,7 @@
     kok.replaceChildren(h('main.giris', null, h('div.giris-ust', null, marka(), h('div', null, temaDugme())), kutu)); temaYaz(); a.focus({ preventScroll: true });
   }
   const kodTanit = (r) => kok.replaceChildren(h('main.giris', null, h('div.giris-ust', null, marka()), h('form', { onsubmit: (e) => { e.preventDefault(); girisEkrani('', '', r.kullanici); } }, h('h1', null, 'Doğrulama Uygulaması'), h('p.alt', null, 'Hesabınız ikinci bir kodla korunur. Telefonunuzdaki doğrulama uygulamasına (Microsoft Authenticator, Google Authenticator gibi) şu anahtarla hesap ekleyin:'), h('p.anahtar', null, r.kodSir.replace(/(.{4})/g, '$1 ').trim()), h('p.bilgi', null, ikon('bilgi'), h('span', null, 'Anahtar bir daha gösterilmez. Girişte uygulamada görünen 6 haneli kod istenir.')), h('button.dg.ana.genis', { type: 'submit' }, 'Ekledim, Girişe Geç', ikon('ileri')))));
-  const portala = () => { try { sessionStorage.removeItem('ip.firmaDemo'); } catch (e) { /* yok say */ } location.href = 'index.html'; };
+  const portala = async () => { if (ben && acik && acik.hakedis.dolu()) await acik.hakedis.kaydet(); try { sessionStorage.removeItem('ip.firmaDemo'); } catch (e) { /* yok say */ } location.href = 'index.html'; };
   const marka = () => h('div.marka', null, h('span.marka-i', null, ikon('kamyon')), h('span', null, h('b', null, 'Firma Ekranı'), h('small', null, ben ? ben.firma : 'İşleyiş Portal')));
 
   /* ---------------- Görev listesi ---------------- */
@@ -88,7 +90,7 @@
     ulEl = h('ul.liste'); suzEl = h('div.suzgec', { role: 'tablist', 'aria-label': 'Görev durumu' }); dahaEl = h('div.daha'); detayEl = h('section.detay', { 'aria-label': 'Görev ayrıntısı' });
     const ara = h('input', { type: 'search', id: 'ara', placeholder: 'Görev no, konu veya şube ara…', maxLength: 80, autocomplete: 'off', oninput: () => { aranan = ara.value; kac = 30; listeCiz(); } });
     ekranEl = h('div.ekran', null, h('header.ust', null, marka(), h('div.ust-sag', null, h('span.kisi', null, ikon('kisi'), ben.kisi || ''), K.demo && h('button.dg.kucuk', { type: 'button', onclick: portala }, ikon('kurum'), 'Portala Dön'), temaDugme(), h('button.dg-ikon', { type: 'button', title: 'Çıkış', 'aria-label': 'Çıkış', onclick: () => cikis('') }, ikon('cikis')))),
-      h('div.govde', null, h('section.sol', { 'aria-label': 'Görevler' }, suzEl, h('div.gir.ara', null, ikon('ara'), h('label.gizli', { htmlFor: 'ara' }, 'Görev ara'), ara), ulEl, dahaEl), detayEl));
+      h('div.govde', null, h('section.sol', { 'aria-label': 'Görevler' }, suzEl, h('div.gir.ara', null, ikon('ara'), h('label.gizli', { htmlFor: 'ara' }, 'Görev Ara'), ara), ulEl, dahaEl), detayEl));
     kok.replaceChildren(ekranEl); temaYaz(); ulEl.replaceChildren(...[0, 1, 2, 3].map(() => h('li.iskelet'))); bosDetay();
     isle(async () => { liste = await K.gorevler(); listeCiz(); const n = decodeURIComponent(location.hash.slice(1)); if (n && liste.some((g) => g.no === n)) await ac(n); });
   }
@@ -103,11 +105,12 @@
   /* ---------------- Görev ayrıntısı ---------------- */
   async function ac(no) {
     if (acik && acik.no !== no && acik.yazma.dolu() && !(await sor('Yazdıklarınız Gönderilmedi', 'Bu görevde henüz göndermediğiniz bir not veya dosya var. Başka göreve geçerseniz silinir.', 'Yine de Geç'))) return;
-    if (!acik || acik.no !== no) { acik = { no, veri: null, yazma: null }; acik.yazma = yazmaAlani(no); detayEl.replaceChildren(h('div.detay-yuk', null, h('div.iskelet'), h('div.iskelet'), h('div.iskelet'))); }
+    if (acik && acik.no !== no && !(await hakedisBirak('Başka göreve geçerseniz'))) return;
+    if (!acik || acik.no !== no) { acik = { no, veri: null, yazma: null, hakedis: null }; acik.yazma = yazmaAlani(no); acik.hakedis = hakedisAlani(no); detayEl.replaceChildren(h('div.detay-yuk', null, h('div.iskelet'), h('div.iskelet'), h('div.iskelet'))); }
     ekranEl.classList.add('detayda'); listeCiz(); history.replaceState(null, '', `#${encodeURIComponent(no)}`);
     const v = await isle(() => K.gorev(no)); if (!acik || acik.no !== no) return; if (!v) { if (!acik.veri) { acik = null; if (ben) { bosDetay(); listeCiz(); } } return; } acik.veri = v; const g = liste.find((x) => x.no === no); if (g) Object.assign(g, v, { mesajlar: undefined }); listeCiz(); detayCiz(); if (matchMedia('(max-width: 899px)').matches) detayEl.scrollTo(0, 0);
   }
-  function sor(baslik, metin, tamam) { return new Promise((r) => { let s = false; pencere('kutu', (kapa) => [h('h2', null, ikon('uyari'), baslik), h('p', null, metin), h('div.kutu-alt', null, h('button.dg', { type: 'button', onclick: kapa }, 'Vazgeç'), h('button.dg.ana', { type: 'button', onclick: () => { s = true; kapa(); } }, tamam))], () => r(s)); }); }
+  function sor(baslik, metin, tamam, ek) { return new Promise((r) => { let s = false; pencere('kutu', (kapa) => [h('h2', null, ikon('uyari'), baslik), h('p', null, metin), ek || [], h('div.kutu-alt', null, h('button.dg', { type: 'button', onclick: kapa }, 'Vazgeç'), h('button.dg.ana', { type: 'button', onclick: () => { s = true; kapa(); } }, tamam))], () => r(s)); }); }
   const DURUM_NOT = {
     yapilacak: () => ['bilgi', 'bilgi', 'İşi tamamladığınızda yaptıklarınızı yazın, fotoğraf ekleyin ve onaya gönderin.'],
     duzeltme: (g) => { const k = g.mesajlar.filter((m) => m.karar === 'duzeltme').pop(); return ['kirmizi', 'don', 'Düzeltme istendi. Eksik giderildikten sonra yeniden onaya gönderin.', k && k.metin]; },
@@ -117,19 +120,58 @@
   function detayCiz() {
     const g = acik.veri; const yer = [g.yer.adres, g.yer.adres && String(g.yer.adres).includes(g.yer.il) ? '' : [okunur(g.yer.ilce), okunur(g.yer.il)].filter(Boolean).join(' / ')].filter(Boolean).join(' · '); const [renk, ic, metin, ek] = (DURUM_NOT[g.durum] || DURUM_NOT.iptal)(g); const harita = g.yer.adres || g.yer.ad ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([g.yer.ad, g.yer.adres, g.yer.ilce, g.yer.il].filter(Boolean).join(' '))}` : '';
     const satir = (l, v) => h('div', null, h('dt', null, l), h('dd', null, v || '—')); const yazilir = ['yapilacak', 'duzeltme', 'incelemede'].includes(g.durum); const altta = detayEl.scrollTop;
-    detayEl.replaceChildren(h('div.detay-ic', null, h('div.detay-ust', null, h('button.dg-ikon.geri', { type: 'button', 'aria-label': 'Listeye dön', onclick: listeye }, ikon('geri')), h('div', null, h('h1', null, g.konu || 'Görev'), h('div.detay-meta', null, h('span.no', null, g.no), isaret(g), oncelikli(g), sure(g)))),
+    detayEl.replaceChildren(h('div.detay-ic', null, h('div.detay-ust', null, h('button.dg-ikon.geri', { type: 'button', 'aria-label': 'Listeye Dön', onclick: listeye }, ikon('geri')), h('div', null, h('h1', null, g.konu || 'Görev'), h('div.detay-meta', null, h('span.no', null, g.no), isaret(g), oncelikli(g), sure(g)))),
       h('div.not', { sinif: renk }, ikon(ic), h('div', null, h('p', null, metin), ek && h('p.vurgu', null, ek))),
-      h('dl.bilgiler', null, satir('Şube / Birim', okunur(g.yer.ad)), satir('Kategori', g.kategori), satir('Tür', g.tur), satir('Görev Tarihi', tarih(g.tarih)), satir('İstenen Başlangıç', tarih(g.istenen)), satir('Hedef Tamamlanma', tarih(g.hedef)), g.tamamlanma && ['incelemede', 'onaylandi'].includes(g.durum) ? satir('Tamamlanma', tarih(g.tamamlanma)) : null, yer && h('div.tam', null, h('dt', null, 'Adres'), h('dd', null, yer, harita && h('a', { href: harita, target: '_blank', rel: 'noopener noreferrer' }, ikon('konum'), 'Yol Tarifi')))),
-      h('h2.ara-baslik', null, 'Yazışma ve Dosyalar'), g.mesajlar.length ? h('ol.akis', null, g.mesajlar.map((m) => mesajOge(g.no, m))) : h('p.bos-yazi', null, 'Henüz not veya dosya yok.'), yazilir && acik.yazma.el)); acik.yazma.durum(g); detayEl.scrollTop = altta;
+      h('dl.bilgiler', null, satir('Şube / Birim', g.yer.ad && bolunur(okunur(g.yer.ad))), satir('Kategori', g.kategori), satir('Tür', g.tur), satir('Görev Tarihi', tarih(g.tarih)), satir('İstenen Başlangıç', tarih(g.istenen)), satir('Hedef Tamamlanma', tarih(g.hedef)), g.tamamlanma && ['incelemede', 'onaylandi'].includes(g.durum) ? satir('Tamamlanma', tarih(g.tamamlanma)) : null, yer && h('div.tam', null, h('dt', null, 'Adres'), h('dd', null, h('span', null, yer), harita && h('a', { href: harita, target: '_blank', rel: 'noopener noreferrer' }, ikon('konum'), 'Yol Tarifi')))),
+      acik.hakedis.el, h('h2.ara-baslik', null, 'Yazışma ve Dosyalar'), g.mesajlar.length ? h('ol.akis', null, g.mesajlar.map((m) => mesajOge(g.no, m))) : h('p.bos-yazi', null, 'Henüz not veya dosya yok.'), yazilir && acik.yazma.el)); acik.yazma.durum(g); acik.hakedis.guncelle(g); detayEl.scrollTop = altta;
   }
-  const listeye = async () => { if (acik && acik.yazma.dolu() && !(await sor('Yazdıklarınız Gönderilmedi', 'Henüz göndermediğiniz bir not veya dosya var. Listeye dönerseniz silinir.', 'Listeye Dön'))) return; acik = null; history.replaceState(null, '', location.pathname); bosDetay(); listeCiz(); };
-  const KARAR = { gonderildi: ['Onaya gönderildi', 'gonder', 'sari'], onaylandi: ['Onaylandı', 'onay', 'yesil'], duzeltme: ['Düzeltme istendi', 'don', 'kirmizi'] };
+  const listeye = async () => { if (acik && acik.yazma.dolu() && !(await sor('Yazdıklarınız Gönderilmedi', 'Henüz göndermediğiniz bir not veya dosya var. Listeye dönerseniz silinir.', 'Listeye Dön'))) return; if (!(await hakedisBirak('Listeye dönerseniz'))) return; acik = null; history.replaceState(null, '', location.pathname); bosDetay(); listeCiz(); };
+  const KARAR = { gonderildi: ['Onaya gönderildi', 'gonder', 'sari'], onaylandi: ['Onaylandı', 'onay', 'yesil'], duzeltme: ['Düzeltme istendi', 'don', 'kirmizi'], hakedis: ['Hakediş kurumca güncellendi', 'dosya', 'mavi'] };
   function mesajOge(no, m) {
     const firma = m.yon === 'firma'; const k = m.tur === 'karar' ? KARAR[m.karar] || KARAR.gonderildi : null; const foto = m.tur === 'dosya' && /^image\//.test(m.mime); let resim = null;
     if (foto) { resim = h('button.kucuk-foto', { type: 'button', 'aria-label': `${m.ad} büyüt`, onclick: () => fotoAc(no, m) }, h('span.iskelet')); K.dosyaAc(no, m.id, true).then((b) => { const u = URL.createObjectURL(b); const im = h('img', { alt: m.ad, src: u, onload: () => { resim.replaceChildren(im); URL.revokeObjectURL(u); }, onerror: () => { URL.revokeObjectURL(u); resim.replaceChildren(ikon('dosya')); } }); }).catch(() => resim.replaceChildren(ikon('dosya'))); }
     return h('li', { sinif: `${firma ? 'biz' : 'kurum'}${k ? ` karar ${k[2]}` : ''}` }, h('span.akis-i', null, ikon(k ? k[1] : firma ? 'kamyon' : 'kurum')), h('div.balon', null, h('div.balon-ust', null, h('b', null, firma ? m.gonderen : 'Kurum Yetkilisi'), h('small', null, zaman(m.zaman))), k && h('p.karar-ad', null, k[0]), m.metin && h('p', null, m.metin), m.tur === 'dosya' && h('div.dosya', null, resim || h('span.dosya-i', null, ikon('dosya')), h('div.dosya-ad', null, h('b', null, m.ad), h('small', null, DOSYA.boyut(m.boyut))), h('button.dg-ikon', { type: 'button', title: 'İndir', 'aria-label': `${m.ad} indir`, onclick: (e) => isle(async () => { const b = await K.dosyaAc(no, m.id); const u = URL.createObjectURL(b); h('a', { href: u, download: DOSYA.adTemizle(m.ad, /pdf/.test(b.type) ? 'pdf' : 'jpg') }).click(); setTimeout(() => URL.revokeObjectURL(u), 4000); }, e.currentTarget) }, ikon('indir')))));
   }
   const fotoAc = (no, m) => isle(async () => { const u = URL.createObjectURL(await K.dosyaAc(no, m.id)); pencere('foto-p', (kapa) => [h('div.foto-ust', null, h('b', null, m.ad), h('button.dg-ikon', { type: 'button', 'aria-label': 'Kapat', onclick: kapa }, ikon('carpi'))), h('img', { src: u, alt: m.ad })], () => URL.revokeObjectURL(u)); });
+
+  /* ---------------- Hakediş tablosu ----------------
+     Kalemler Excel gibi bir tabloya girilir ve yazıldıkça kaydedilir. Onaya gönderilince kilitlenir; düzeltme istenirse yeniden açılır. */
+  let fiyat = null; // hazır kalemler: { liste, zaman }
+  const hazirKalemler = async () => { if (!fiyat || Date.now() - fiyat.zaman > 60000) fiyat = { liste: await K.kalemListesi(), zaman: Date.now() }; return fiyat.liste; };
+  const HAK_NOT = { yapilacak: 'Yaptığınız işi kalem kalem girin. Yazdıklarınız kendiliğinden kaydedilir; siz onaya gönderince kurum inceler.', incelemede: 'Gönderdiğiniz hakediş inceleniyor, bu aşamada değiştirilemez.', onaylandi: 'Onaylanan hakediş.', iptal: '' }; HAK_NOT.duzeltme = HAK_NOT.yapilacak;
+  function hakedisAlani(no) {
+    let T = null, tur = '', son = [], kirli = false, is = null, bekle = 0; const kutu = h('div'), not = h('p.hak-not');
+    const xl = h('button.dg.kucuk', { type: 'button', onclick: () => { const l = tur === 'duz' && T ? T.oku() : son; if (!l.length) { bildir('Tabloda kalem yok.', 'hata'); return; } const u = URL.createObjectURL(HAKEDIS.xlsx(l, `Hakediş ${no}`)); h('a', { href: u, download: `hakedis-${String(no).replace(/[^\w-]+/g, '-')}.xlsx` }).click(); setTimeout(() => URL.revokeObjectURL(u), 4000); } }, ikon('indir'), 'Excel’e Aktar');
+    const el = h('section.hak', { 'aria-label': 'Hakediş' }, h('div.hak-bas', null, h('h2.ara-baslik', null, 'Hakediş'), xl), not, kutu);
+    const degisti = () => { kirli = true; T.durum('Kaydediliyor…'); clearTimeout(bekle); bekle = setTimeout(kaydet, 900); };
+    async function kaydet() {
+      clearTimeout(bekle); while (is) await is; if (!kirli || !T) return !kirli; kirli = false; const t = T; let tamam = true;
+      is = (async () => {
+        try {
+          const l = t.oku(); const y = await K.hakedis(no, { kalemler: l, bilinen: son.map((k) => k.id), degisen: HAKEDIS.degisen(l, son) }); son = y; if (acik && acik.no === no && acik.veri) acik.veri.kalemler = y;
+          if (!kirli && T === t) { if (!HAKEDIS.ayni(y, t.oku())) t.yaz(y); if (t.gecersiz()) t.durum('Kırmızı işaretli değerler kaydedilmedi', 'kotu'); else t.durum(`Kaydedildi · ${new Date().toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })}`, 'iyi'); }
+        } catch (e) {
+          tamam = false; kirli = true; if (e.kod === 401) { kapat(e.message); return; } if (T === t) t.durum(e.kod ? e.message : 'Kaydedilemedi, yeniden denenecek', 'kotu'); if (e.kod === 409 || e.kod === 404) tazele(); else bekle = setTimeout(kaydet, e.kod === 429 ? 30000 : 8000);
+        }
+      })(); await is; is = null; return tamam;
+    }
+    async function guncelle(g) {
+      const y = ['yapilacak', 'duzeltme'].includes(g.durum) ? 'duz' : 'oku'; not.textContent = y === 'oku' && !g.kalemler.length ? 'Bu görev için hakediş kalemi girilmedi.' : HAK_NOT[g.durum]; xl.hidden = y === 'oku' && !g.kalemler.length; el.hidden = g.durum === 'iptal' && !g.kalemler.length;
+      if (tur === y) { if (T && !kirli && !is && !HAKEDIS.ayni(g.kalemler, son)) { son = g.kalemler; T.yaz(son); } return; }
+      tur = y; son = g.kalemler; kirli = false; clearTimeout(bekle); T = null; let hazir = [];
+      if (y === 'duz') { kutu.replaceChildren(h('div.iskelet')); try { hazir = await hazirKalemler(); } catch (e) { if (e.kod === 401) { kapat(e.message); return; } bildir('Hazır kalemler alınamadı; kalemleri elle yazabilirsiniz.', 'hata'); } if (tur !== y || T) return; }
+      T = HAKEDIS.tablo({ kalemler: son, hazir, duzenle: y === 'duz', degisti, bildir }); kutu.replaceChildren(...(y === 'duz' || son.length ? [T.el] : []));
+    }
+    // Onaya göndermeden önce: eksik satırı gösterir, bekleyen değişikliği kaydeder. Sorun varsa null döner
+    async function kontrol() {
+      if (tur === 'duz' && T) { const e = T.dogrula(); if (e.length) { bildir(`Hakediş tablosunda ${e[0].m}.`, 'hata'); return null; } if ((kirli || is) && !(await kaydet())) { bildir('Hakediş kaydedilemedi. Bağlantınızı kontrol edip yeniden deneyin.', 'hata'); return null; } }
+      return { adet: son.length, toplam: HAKEDIS.toplam(son) };
+    }
+    return { el, guncelle, kaydet, kontrol, dolu: () => kirli || !!is };
+  }
+  // Görevden çıkarken bekleyen hakediş değişikliği kaydedilir; kaydedilemezse sorulur
+  const hakedisBirak = async (ne) => !acik.hakedis.dolu() || (await acik.hakedis.kaydet()) || !acik || sor('Hakediş Kaydedilemedi', `Hakediş tablosundaki son değişiklikler kaydedilemedi. ${ne} silinir.`, 'Yine de Çık');
+  const hakedisOzet = (hk) => (hk.adet ? h('dl.sor-ozet', null, h('div', null, h('dt', null, 'Hakediş'), h('dd', null, `${hk.adet} kalem`)), h('div', null, h('dt', null, 'Toplam (KDV hariç)'), h('dd', null, `${HAKEDIS.yaz(hk.toplam, 'para')} ₺`))) : h('p.sor-uyari', null, ikon('bilgi'), h('span', null, 'Hakediş tablosuna kalem girmediniz. Onaya gönderdikten sonra kalem ekleyemezsiniz.')));
 
   /* ---------------- Not, dosya ve onaya gönderme ---------------- */
   function yazmaAlani(no) {
@@ -146,19 +188,21 @@
     const gB = h('button.dg', { type: 'button', onclick: () => { if (!ta.value.trim() && !dosyalar.length) { ta.focus(); bildir('Önce bir not yazın veya dosya seçin.', 'hata'); return; } if (!hazirMi()) return; isle(async () => { if (ta.value.trim()) { await K.mesaj(no, ta.value.trim()); ta.value = ''; yaz(); } await dosyaYolla(); await bitti('Gönderildi'); }, gB); } }, ikon('gonder'), 'Notu Gönder');
     const tB = h('button.dg.ana', { type: 'button', onclick: async () => {
       if (!ta.value.trim() && !dosyalar.length && !mesajVar) { ta.focus(); bildir('Göndermeden önce yaptığınız işi yazın veya fotoğraf ekleyin.', 'hata'); return; } if (!hazirMi()) return;
-      if (!(await sor('Onaya Gönder', 'İşi tamamladığınızı bildiriyorsunuz. Kurum inceleyip onaylayacak veya düzeltme isteyecek. Devam edilsin mi?', 'Onaya Gönder'))) return; isle(async () => { await dosyaYolla(); await K.gonder(no, ta.value.trim()); await bitti('Onaya gönderildi'); }, tB);
+      const hk = await acik.hakedis.kontrol(); if (!hk || !acik || acik.no !== no) return;
+      if (!(await sor('Onaya Gönder', 'İşi tamamladığınızı bildiriyorsunuz. Kurum inceleyip onaylayacak veya düzeltme isteyecek. Devam edilsin mi?', 'Onaya Gönder', hakedisOzet(hk)))) return;
+      isle(async () => { await dosyaYolla(); try { await K.gonder(no, ta.value.trim(), hk.toplam); } catch (e) { if (e.kod === 409) tazele(); throw e; } await bitti('Onaya gönderildi'); }, tB);
     } }, ikon('onay'), 'İşi Tamamladım, Onaya Gönder');
     const el = h('div.yazma', null, h('label', { htmlFor: 'yeni-not' }, 'Not veya dosya ekleyin'), ta, say, secili, h('div.yazma-alt', null, h('button.dg.kucuk', { type: 'button', onclick: () => dosyaG.click() }, ikon('ekle'), 'Fotoğraf / PDF'), h('button.dg.kucuk.kamera', { type: 'button', onclick: () => kameraG.click() }, ikon('kamera'), 'Fotoğraf Çek'), h('span.bosluk'), gB, tB), h('p.kucuk-not', null, 'Fotoğraflardaki konum bilgisi gönderilmeden silinir. PDF en fazla 10 MB.'), dosyaG, kameraG);
     ta.addEventListener('paste', (e) => { const f = [...(e.clipboardData ? e.clipboardData.files : [])]; if (f.length) { e.preventDefault(); ekle(f); } });
     ['dragover', 'dragleave', 'drop'].forEach((o) => el.addEventListener(o, (e) => { if (!e.dataTransfer || ![...e.dataTransfer.types].includes('Files')) return; e.preventDefault(); el.classList.toggle('ustunde', o === 'dragover'); if (o === 'drop') ekle([...e.dataTransfer.files]); }));
     return { el, dolu: () => !!ta.value.trim() || dosyalar.length > 0, durum: (g) => { durum = g.durum; const son = g.mesajlar.filter((m) => m.karar === 'duzeltme').reduce((a, m) => (m.zaman > a ? m.zaman : a), ''); mesajVar = g.mesajlar.some((m) => m.yon === 'firma' && m.tur !== 'karar' && m.zaman > son); tB.hidden = durum === 'incelemede'; gB.classList.toggle('ana', durum === 'incelemede'); } };
   }
-  window.addEventListener('beforeunload', (e) => { if (ben && acik && acik.yazma.dolu()) e.preventDefault(); });
+  window.addEventListener('beforeunload', (e) => { if (!ben || !acik) return; const hk = acik.hakedis.dolu(); if (hk) acik.hakedis.kaydet(); if (hk || acik.yazma.dolu()) e.preventDefault(); });
 
   /* ---------------- Başlangıç ---------------- */
   let yenileZ = 0;
   // Kurum bir karar verdiğinde veya mesaj yazdığında liste ve açık görev kendiliğinden tazelenir; yazılan not korunur
-  const tazele = () => { clearTimeout(yenileZ); yenileZ = setTimeout(async () => { if (!ben) return; try { liste = await K.gorevler(); listeCiz(); if (acik && acik.veri) { const v = await K.gorev(acik.no); if (acik && v.no === acik.no && JSON.stringify(v) !== JSON.stringify(acik.veri)) { const once = acik.veri.durum; acik.veri = v; const g = liste.find((x) => x.no === v.no); if (g) g.yeni = 0; listeCiz(); const od = document.activeElement; detayCiz(); if (od && od.isConnected) od.focus({ preventScroll: true }); if (once !== v.durum) bildir(`Görevin durumu değişti: ${(DUR[v.durum] || DUR.iptal)[0]}`); } } } catch (e) { if (e.kod === 401) kapat(e.message); else if (e.kod === 404 && acik) { acik = null; bosDetay(); listeCiz(); bildir('Açık olan görev artık size atanmış değil.', 'hata'); } } }, 350); };
+  const tazele = () => { clearTimeout(yenileZ); yenileZ = setTimeout(async () => { if (!ben) return; try { liste = await K.gorevler(); listeCiz(); if (acik && acik.veri) { const v = await K.gorev(acik.no); if (acik && v.no === acik.no && JSON.stringify(v) !== JSON.stringify(acik.veri)) { const once = acik.veri.durum; acik.veri = v; const g = liste.find((x) => x.no === v.no); if (g) g.yeni = 0; listeCiz(); const od = document.activeElement; const sec = od && 'selectionStart' in od && od.selectionStart != null ? [od.selectionStart, od.selectionEnd] : null; detayCiz(); if (od && od.isConnected) { od.focus({ preventScroll: true }); if (sec) od.setSelectionRange(...sec); } if (once !== v.durum) bildir(`Görevin durumu değişti: ${(DUR[v.durum] || DUR.iptal)[0]}`); } } } catch (e) { if (e.kod === 401) kapat(e.message); else if (e.kod === 404 && acik) { acik = null; bosDetay(); listeCiz(); bildir('Açık olan görev artık size atanmış değil.', 'hata'); } } }, 350); };
   if (!K) { kok.replaceChildren(h('main.giris', null, h('div.giris-ust', null, marka()), h('div.kapali', null, ikon('kilit'), h('h1', null, 'Firma Ekranı Kapalı'), h('p.alt', null, 'Bu ekran henüz kullanıma açılmadı. Sizinle çalışan kurum yetkilisine başvurun.')))); return; }
   window.addEventListener('hashchange', () => { const n = decodeURIComponent(location.hash.slice(1)); if (ben && n && (!acik || acik.no !== n) && liste.some((g) => g.no === n)) ac(n); });
   const davetMi = () => { const d = !ben && K.parolaBelirle && /^#davet=([\w-]{20,})$/.exec(location.hash); if (d) { history.replaceState(null, '', location.pathname); parolaEkrani(d[1]); } return !!d; }; // bağlantı adres çubuğunda kalmaz

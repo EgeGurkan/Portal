@@ -39,6 +39,8 @@
       { sheet: 'Talep_İşEmirleri', ds: 'isEmirleri', label: 'İş emirleri' },
       { sheet: 'Talep_Görevler', ds: 'gorevler', label: 'Görevler' },
       { sheet: 'Talep_GörevYorumları', parent: 'gorevler', field: 'yorumlar', fk: 'gorev_no', label: 'Görev yorumları' },
+      { sheet: 'Talep_HakedişKalemleri', parent: 'gorevler', field: 'hakedisKalem', fk: 'gorev_no', label: 'Görevlerin hakediş kalemleri' },
+      { sheet: 'Talep_BirimFiyatlar', ds: 'birimFiyatlar', label: 'Birim fiyat listesi (hazır hakediş kalemleri)' },
       { sheet: 'Talep_Firmalar', ds: 'firmalar', label: 'Görev atanan firmalar' },
       { sheet: 'Talep_FirmaDönüşleri', ds: 'firmaMesaj', label: 'Firma dönüşleri: not, dosya ve kararlar (dosya içerikleri hariç)' },
     ] },

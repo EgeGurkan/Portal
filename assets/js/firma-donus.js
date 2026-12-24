@@ -23,13 +23,13 @@
   FD.bekliyor = (g) => g.statu === 'Görev Onayda' && g.firmaDurum === S.bekliyor;
   FD.ekle = (g, { tur = 'not', karar = '', metin = '', dosya = null, id } = {}) => { const f = FD.firma(g); if (!f) return null; return DB.add('firmaMesaj', { id: id || nid(), gorevNo: String(g.gorevNo), firmaId: String(f.id), yon: 'kurum', tur, karar, metin, ad: dosya ? dosya.ad : '', boyut: dosya ? dosya.boyut : 0, mime: dosya ? dosya.mime : '', gonderen: ME.ad, sicil: String(ME.sicil), zaman: simdi(), okundu: '' }); };
   // Yeni atamada / yönlendirmede göreve yazılan alanlar
-  FD.atama = (firma) => ({ firmaId: String((DB.grup('firmalar', 'ad', firma)[0] || {}).id || ''), firmaDurum: '', firmaGonderim: '', firmaKarar: '' });
+  FD.atama = (firma) => ({ firmaId: String((DB.grup('firmalar', 'ad', firma)[0] || {}).id || ''), firmaDurum: '', firmaGonderim: '', firmaKarar: '', hakedis: 0, hakedisKalem: [] });
 
   /* ---------------- Kararlar ---------------- */
   // Görev kapanınca firmaya yazılan alanlar (pano ve toplu işlemler de kullanır)
-  FD.kapanis = (g) => (g.firmaDurum || FD.acik(g) ? { firmaDurum: S.onay, firmaKarar: simdi() } : {});
+  FD.kapanis = (g) => ({ ...(g.firmaDurum || FD.acik(g) ? { firmaDurum: S.onay, firmaKarar: simdi() } : {}), ...((g.hakedisKalem || []).length && !(Number(g.hakedis) > 0) ? { hakedis: HAKEDIS.toplam(g.hakedisKalem) } : {}) });
   FD.onayYaz = (g, statu, not) => { const acik = FD.acik(g); DB.update('gorevler', g.gorevNo, { statu, tamamlanma: g.tamamlanma || bugun(), ...FD.kapanis(g) }); if (acik) FD.ekle(g, { tur: 'karar', karar: 'onaylandi', metin: not || '' }); };
-  FD.onayla = (g, sonra) => PAGES.checklistDialog(g.gorevNo, 'Görev onayı', (not) => { FD.onayYaz(g, 'Kapalı', not); APP.undoToast(FD.acik(g) ? 'Görev onaylandı; firma kendi ekranında onayı görür' : 'Görev onaylandı ve kapatıldı', () => APP.rerender()); sonra(); }, { firmaNotu: FD.acik(g) });
+  FD.onayla = (g, sonra) => PAGES.checklistDialog(g.gorevNo, 'Görev onayı', (not) => { FD.onayYaz(g, 'Kapalı', not); APP.undoToast(FD.acik(g) ? 'Görev onaylandı; firma kendi ekranında onayı görür' : 'Görev onaylandı ve kapatıldı', () => APP.rerender()); sonra(); }, { firmaNotu: FD.acik(g), ust: HAKEDISKURUM.ozetHtml(g) });
   FD.duzeltme = (g, sonra) => {
     const f = FD.firma(g); const foot = document.createElement('div'); foot.style.display = 'contents'; foot.innerHTML = `<button class="btn" data-close>Vazgeç</button><button class="btn btn-danger" data-ok>${icon('undo', 'sm')}Düzeltme İste</button>`;
     const m = modal({ title: 'Düzeltme İste', icon: 'undo', foot, body: `<p class="muted" style="margin-top:0">${esc(g.gorevNo)} · ${esc(g.konu)}. Görev yeniden açılır; yazdığınız açıklamayı <b>${esc(f ? f.ad : g.firma)}</b> kendi ekranında görür.</p><div class="field"><label for="fd_n">Neyin düzeltilmesi gerekiyor? <span class="req">*</span></label><textarea class="textarea" id="fd_n" maxlength="${DOSYA.METIN}" style="min-height:120px" placeholder="Örn. Cephe tabelasının sol harfi yanmıyor, kontrol edip fotoğraf ekleyin."></textarea></div>` });
@@ -46,7 +46,7 @@
   }
 
   /* ---------------- Görev kartındaki sekme ---------------- */
-  const KARAR = { gonderildi: ['İşi tamamladı ve onaya gönderdi', 'send', 'cur'], onaylandi: ['Onaylandı', 'check', 'done'], duzeltme: ['Düzeltme istendi', 'undo', 'bad'] };
+  const KARAR = { gonderildi: ['İşi tamamladı ve onaya gönderdi', 'send', 'cur'], onaylandi: ['Onaylandı', 'check', 'done'], duzeltme: ['Düzeltme istendi', 'undo', 'bad'], hakedis: ['Hakediş kalemleri düzenlendi', 'receipt', ''] };
   function mesajHtml(m) {
     const firma = m.yon === 'firma'; const k = m.tur === 'karar' ? KARAR[m.karar] || [m.karar, 'info', ''] : null; const foto = /^image\//.test(m.mime || '');
     return `<li class="fd-m ${firma ? 'firma' : 'kurum'} ${k ? `karar ${k[2]}` : ''}" data-fm="${esc(m.id)}"><span class="fd-ic">${icon(k ? k[1] : m.tur === 'dosya' ? (foto ? 'image' : 'file') : firma ? 'truck' : 'user', 'sm')}</span><div class="fd-g"><div class="fd-b"><b>${esc(firma ? m.gonderen || 'Firma' : m.gonderen || 'Kurum')}</b><small>${firma ? 'Firma' : 'Kurum'} · ${esc(zaman(m.zaman))}${firma || !m.okundu ? '' : ' · firma gördü'}</small></div>${k ? `<p class="fd-k">${esc(k[0])}</p>` : ''}${m.metin ? `<p>${esc(m.metin)}</p>` : ''}${m.tur === 'dosya' ? `<div class="fd-d">${foto ? '<button type="button" class="fd-foto" data-fm-a="gor" aria-label="Fotoğrafı büyüt"><span class="skeleton"></span></button>' : ''}<div class="fd-dt"><b>${esc(m.ad)}</b><small class="muted">${esc(DOSYA.boyut(Number(m.boyut)))}</small></div><button type="button" class="icon-btn sm" data-fm-a="gor" title="Görüntüle" aria-label="Görüntüle">${icon('eye', 'sm')}</button><button type="button" class="icon-btn sm" data-fm-a="indir" title="İndir" aria-label="İndir">${icon('download', 'sm')}</button></div>` : ''}</div></li>`;
@@ -56,7 +56,7 @@
     const izin = YETKI.can('talep'); const erisim = FD.erisim(f); const l = FD.mesajlar(g); const acik = ['Açık', 'Görev Onayda'].includes(g.statu); const once = sirala(DB.grup('firmaMesaj', 'gorevNo', g.gorevNo).filter((m) => !f || String(m.firmaId) !== String(f.id)));
     // Firmanın yazdıkları burada görülünce okundu sayılır
     if (izin && g.isEmriSahibi === ME.ad) l.forEach((m) => { if (m.yon === 'firma' && !m.okundu) DB.sessiz('firmaMesaj', m.id, { okundu: simdi() }); });
-    const ozet = FD.bekliyor(g) ? `<div class="notice warning">${icon('clock', 'sm')}<span><b>${esc(f.ad)}</b> işi tamamladığını bildirdi${g.firmaGonderim ? ` (${esc(zaman(g.firmaGonderim))})` : ''}. İnceleyip sayfanın üstündeki düğmelerle onaylayın veya düzeltme isteyin.</span></div>` : g.firmaDurum === S.duzeltme && acik ? `<div class="notice danger">${icon('undo', 'sm')}<span>Düzeltme istendi; firmanın yeniden göndermesi bekleniyor.</span></div>` : '';
+    const ozet = FD.bekliyor(g) ? `<div class="notice warning">${icon('clock', 'sm')}<span><b>${esc(f.ad)}</b> işi tamamladığını bildirdi${g.firmaGonderim ? ` (${esc(zaman(g.firmaGonderim))})` : ''}. İnceleyip sayfanın üstündeki düğmelerle onaylayın veya düzeltme isteyin. Hakediş: ${(g.hakedisKalem || []).length ? `<a href="#/r/gorev/${esc(encodeURIComponent(g.gorevNo))}?tab=hakedis">${esc(HAKEDIS.ozet(g.hakedisKalem))}</a>` : 'firma kalem girmedi'}.</span></div>` : g.firmaDurum === S.duzeltme && acik ? `<div class="notice danger">${icon('undo', 'sm')}<span>Düzeltme istendi; firmanın yeniden göndermesi bekleniyor.</span></div>` : '';
     h.innerHTML = '';
     const c = document.createElement('div'); c.className = 'card fd-card'; c.innerHTML = `<div class="card-head"><h3>${icon('truck')} Firma Dönüşleri <span class="count-pill">${l.length}</span></h3><div class="actions">${g.firmaDurum ? badge(g.firmaDurum) : ''}</div></div><div class="card-body">
       ${ozet}${!f ? '' : erisim ? '' : `<div class="notice">${icon('lock', 'sm')}<span><b>${esc(f.ad)}</b> için firma ekranı erişimi kapalı; firma bu görevi göremez.</span>${YETKI.isAdmin() ? '<button type="button" class="btn btn-sm" data-fd="ac">Erişimi Aç</button>' : '<small class="muted">Erişimi yönetici açar.</small>'}</div>`}
@@ -74,7 +74,7 @@
     c.addEventListener('click', async (e) => {
       const a = e.target.closest('[data-fm-a]'); if (a) { const m = DB.get('firmaMesaj', a.closest('[data-fm]').dataset.fm); if (!m) return; if (a.dataset.fmA === 'gor') goster(m); else { const v = await al(m); if (v) UI.download(DOSYA.adTemizle(m.ad, v.tur === 'application/pdf' ? 'pdf' : 'jpg'), new Blob([v.buf], { type: v.tur })); } return; }
       const b = e.target.closest('[data-fd]'); if (!b) return; if (!YETKI.can('talep')) { YETKI.deny('talep'); return; }       if (b.dataset.fd === 'gonder') gonder();
-      if (b.dataset.fd === 'ac') { if (!(await UI.confirmBox('Firma Ekranı Erişimi', `<b>${esc(f.ad)}</b> kendisine atanmış bütün görevleri firma ekranında görebilecek. Hakediş, değerlendirme, yorum ve iç notlar gösterilmez.`, 'Erişimi Aç'))) return; DB.update('firmalar', f.id, { disErisim: 'Açık' }); APP.undoToast('Firma ekranı erişimi açıldı', () => APP.rerender()); yenile(); }
+      if (b.dataset.fd === 'ac') { if (!(await UI.confirmBox('Firma Ekranı Erişimi', `<b>${esc(f.ad)}</b> kendisine atanmış bütün görevleri firma ekranında görebilecek. Firma, görevin hakediş kalemlerini kendisi girer; değerlendirme, yorum ve iç notlar gösterilmez.`, 'Erişimi Aç'))) return; DB.update('firmalar', f.id, { disErisim: 'Açık' }); APP.undoToast('Firma ekranı erişimi açıldı', () => APP.rerender()); yenile(); }
     });
   }
 
@@ -96,7 +96,7 @@
   FD.bildirimler = () => {
     const out = []; if (!DB.firmaMesaj.length) return out;
     DB.grup('gorevler', 'isEmriSahibi', ME.ad).forEach((g) => {
-      if (FD.bekliyor(g)) { out.push({ id: `fd-${g.gorevNo}-${g.firmaGonderim}`, tone: 'warning', ic: 'truck', text: `<b>${esc(g.firma)}</b> işi tamamladığını bildirdi, onayınızı bekliyor`, sub: `${esc(g.gorevNo)} · ${esc(g.konu)}`, route: `#/r/gorev/${g.gorevNo}?tab=firma`, d: String(g.firmaGonderim || g.tarih).slice(0, 10) }); return; }
+      if (FD.bekliyor(g)) { out.push({ id: `fd-${g.gorevNo}-${g.firmaGonderim}`, tone: 'warning', ic: 'truck', text: `<b>${esc(g.firma)}</b> işi tamamladığını bildirdi, onayınızı bekliyor`, sub: `${esc(g.gorevNo)} · ${esc(g.konu)}${(g.hakedisKalem || []).length ? ` · Hakediş ${esc(UI.fmtMoney(HAKEDIS.toplam(g.hakedisKalem)))}` : ''}`, route: `#/r/gorev/${g.gorevNo}?tab=firma`, d: String(g.firmaGonderim || g.tarih).slice(0, 10) }); return; }
       const y = FD.mesajlar(g).filter((m) => m.yon === 'firma' && m.tur !== 'karar' && !m.okundu); if (y.length) { const s = y[y.length - 1]; out.push({ id: `fdm-${s.id}`, tone: 'info', ic: 'truck', text: `<b>${esc(g.firma)}</b> ${y.length > 1 ? `${y.length} yeni not / dosya` : s.tur === 'dosya' ? 'yeni dosya' : 'yeni not'} ekledi`, sub: `${esc(g.gorevNo)} · ${esc(g.konu)}`, route: `#/r/gorev/${g.gorevNo}?tab=firma`, d: s.zaman.slice(0, 10) }); }
     });
     return out.slice(0, 12);

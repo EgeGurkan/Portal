@@ -86,6 +86,8 @@
     cikis: async () => {}, acik: async () => null,
   };
 
+  // Birim fiyat listesi olmayan eski örnek veriye liste bir kez eklenir
+  window.addEventListener('db:yuklendi', () => { DEMO_KALEM.tamamla().then((l) => { if (!l || DB.birimFiyatlar.length) return; l.forEach((r) => DB.DS.birimFiyatlar.push(r)); DB.tazele(); if (document.getElementById('app')) APP.rerender(); }).catch(() => {}); });
   // Daha önce yüklenmiş örnek verideki örnek firmalara firma ekranı erişimi açılır (gerçek veriye dokunulmaz)
   window.addEventListener('db:yuklendi', () => {
     if (LS.get('demoTamam', 0) === 1 || !DB.subeler.length) return; LS.set('demoTamam', 1); if (!DB.firmalar.some((f) => !f.disErisim)) return;

@@ -300,9 +300,10 @@
   let auditSrc = 'Elle'; let replaying = false; let auditSeq = 0; const IZ = TAB_ID.slice(0, 4); // aynı anda iki sekmede / bilgisayarda yazılan geçmiş kayıtlarının numarası çakışmaz
   const undoStack = []; let group = null;
   const sv = (v) => (v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
+  const OZETLE = { hakedisKalem: (l) => (window.HAKEDIS && Array.isArray(l) ? HAKEDIS.ozet(l) : sv(l)) }; const gs = (alan, v) => (OZETLE[alan] ? OZETLE[alan](v) : sv(v)).slice(0, 500); // geçmişte uzun listeler yerine okunur özet
   function audit(ds, id, alan, eski, yeni, ham) {
     if (NO_AUDIT.has(ds) || !DS.degisiklikler) return;
-    const e = { id: `D${Date.now().toString(36)}${IZ}${(auditSeq++).toString(36)}`, zaman: new Date().toISOString(), ds, kayit: String(id), alan, eski: sv(eski).slice(0, 500), yeni: sv(yeni).slice(0, 500), kim: ME.ad, sicil: ME.sicil, kaynak: replaying ? 'Geri Al' : auditSrc };
+    const e = { id: `D${Date.now().toString(36)}${IZ}${(auditSeq++).toString(36)}`, zaman: new Date().toISOString(), ds, kayit: String(id), alan, eski: gs(alan, eski), yeni: gs(alan, yeni), kim: ME.ad, sicil: ME.sicil, kaynak: replaying ? 'Geri Al' : auditSrc };
     // Süreli yetkiyi "değişiklikleri onayıma gelsin" ile alan kişinin değişiklikleri yönetici onayına düşer
     const yt = !replaying && window.YETKI && YETKI.denetimli ? YETKI.denetimli(ds) : null;
     if (yt) { e.onay = 'Bekliyor'; e.ytId = yt; e.ham = JSON.stringify(ham !== undefined ? ham : eski === undefined ? null : eski); }
@@ -370,6 +371,7 @@
   function nextTalepNo() { return siradaki('talepler', () => `BO-${Y}-T${maxNo(DS.talepler, 'talepNo', '-T') + 1}`); }
   function nextIsEmriNo() { return siradaki('isEmirleri', () => `BO-${Y}-E${maxNo(DS.isEmirleri, 'isEmriNo', '-E') + 1}`); }
   function nextGorevNo() { return siradaki('gorevler', () => `BO-${Y}-G${maxNo(DS.gorevler, 'gorevNo', '-G') + 1}`); }
+  function nextKalemId() { return siradaki('birimFiyatlar', () => `BF-${maxNo(DS.birimFiyatlar, 'id', '-') + 1}`); }
   function nextFirmaId() { return siradaki('firmalar', () => `FRM-${maxNo(DS.firmalar, 'id', '-') + 1}`); }
 
   /* ---------------- Kişi listeleri: Kullanıcılar tablosundan gelir ---------------- */
@@ -381,5 +383,5 @@
   };
   const ADRESLER = []; // satın alma formundaki hazır teslim adresleri: [kısa ad, adres]
 
-  window.DB = { computed: COMPUTED, ...DS, DS, KEYS, ME, ROLLER, YONETICI_ROLLER, DISIPLINLER, KISI, ADRESLER, BIRIMLER, KATEGORI, KATEGORI_SA, BIRIM_OLCU, SA_PHASES, SA_PHASE, PROJE_TUR, PROJE_TUR_ESKI, isTadilat, LOC, IL, TODAY, Y, iso, ago, ahead, addDays, trTitle, trUpper, LS, get, grup, hafiza, tazele: () => degisti(), sonIslem, update, sessiz, add, remove, upsert, normalize, snapshotInfo, resetAll, load, hasData, replaceData, clearData, metaInfo, flush, disKontrol, undo, canUndo, lastUndoAge, withSource, history, saveInfo, KV, kaynak: KAYNAK.ad, disUygula, nextSaNo, nextTalepNo, nextIsEmriNo, nextGorevNo, nextFirmaId, siradaki };
+  window.DB = { computed: COMPUTED, ...DS, DS, KEYS, ME, ROLLER, YONETICI_ROLLER, DISIPLINLER, KISI, ADRESLER, BIRIMLER, KATEGORI, KATEGORI_SA, BIRIM_OLCU, SA_PHASES, SA_PHASE, PROJE_TUR, PROJE_TUR_ESKI, isTadilat, LOC, IL, TODAY, Y, iso, ago, ahead, addDays, trTitle, trUpper, LS, get, grup, hafiza, tazele: () => degisti(), sonIslem, update, sessiz, add, remove, upsert, normalize, snapshotInfo, resetAll, load, hasData, replaceData, clearData, metaInfo, flush, disKontrol, undo, canUndo, lastUndoAge, withSource, history, saveInfo, KV, kaynak: KAYNAK.ad, disUygula, nextSaNo, nextTalepNo, nextIsEmriNo, nextGorevNo, nextFirmaId, nextKalemId, siradaki };
 })();

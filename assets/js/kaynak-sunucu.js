@@ -54,9 +54,9 @@
 
   /* ---------------- Kayıt numaraları ----------------
      Sıradaki numaralar sunucudan önceden ayrılır; iki kişi aynı anda kayıt açsa da numaralar çakışmaz. */
-  const havuz = {}, istenen = {}; const NUMARALI = new Set(['satinAlma', 'talepler', 'isEmirleri', 'gorevler', 'firmalar', 'notlar', 'atolyeler', 'yetkiTalepleri']);
+  const havuz = {}, istenen = {}; const NUMARALI = new Set(['satinAlma', 'talepler', 'isEmirleri', 'gorevler', 'firmalar', 'birimFiyatlar', 'notlar', 'atolyeler', 'yetkiTalepleri']);
   function doldur(ds) { if (istenen[ds]) return; istenen[ds] = true; json('/numara', { yontem: 'POST', govde: { kume: ds, adet: 5 } }).then((j) => { havuz[ds] = (havuz[ds] || []).concat(j.numaralar); }).catch(() => {}).finally(() => { istenen[ds] = false; }); }
-  KK.numara = (ds) => { if (!NUMARALI.has(ds)) return ''; const h = havuz[ds] = havuz[ds] || []; const n = h.shift() || ''; if (h.length < 3) doldur(ds); return n; };
+  KK.numara = (ds) => { if (!NUMARALI.has(ds)) return ''; const h = havuz[ds] = havuz[ds] || []; while (h.length && DB.get(ds, h[0])) h.shift(); const n = h.shift() || ''; /* toplu eklemede yerelden verilmiş numara atlanır */ if (h.length < 3) doldur(ds); return n; };
 
   /* ---------------- Dosya içerikleri ---------------- */
   KK.kv = {
